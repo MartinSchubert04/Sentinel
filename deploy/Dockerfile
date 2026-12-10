@@ -12,7 +12,9 @@ RUN if [ -f package.json ]; then \
       (if [ -f package-lock.json ]; then npm ci; else npm install; fi) && npm run build; \
     else mkdir -p dist; fi
 
-FROM golang:1.27-alpine AS build
+# Debian (glibc) y no alpine: en amd64 purego (NVML) deja el binario con enlace dinámico y el
+# intérprete tiene que ser el de glibc (/lib64/ld-linux-x86-64.so.2), que es el que tienen los servers.
+FROM golang:1.27 AS build
 ARG VERSION=dev
 ENV CGO_ENABLED=0
 WORKDIR /src
