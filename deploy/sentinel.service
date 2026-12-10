@@ -1,0 +1,48 @@
+# Servicio de Sentinel. Lo instala deploy/install.sh.
+#
+# Corre como root porque lee docker.sock, el journal de todo el sistema, la energía de la CPU
+# (RAPL, solo root) y `tailscale status`; el resto del sistema le queda de solo lectura.
+# Las direcciones donde escucha van en /etc/default/sentinel, por ejemplo:
+#   SENTINEL_LISTEN=127.0.0.1:8787,172.17.0.1:8787
+# (172.17.0.1 es la IP de docker0: la usa Home Assistant como host.docker.internal).
+
+[Unit]
+Description=Sentinel: monitor de la infraestructura de la casa
+After=network-online.target docker.service tailscaled.service
+Wants=network-online.target
+
+[Service]
+Environment=SENTINEL_LISTEN=127.0.0.1:8787
+Environment=SENTINEL_DATA=/mnt/data/sentinel
+EnvironmentFile=-/etc/default/sentinel
+ExecStart=/usr/local/bin/sentinel server --data ${SENTINEL_DATA} --listen ${SENTINEL_LISTEN}
+Restart=always
+RestartSec=5
+
+# Endurecimiento: todo de solo lectura menos la carpeta de datos.
+ProtectSystem=strict
+ReadWritePaths=/mnt/data/sentinel
+ProtectHome=read-only
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+UMask=0077
+# Liviano: si se pasa de esto, systemd lo frena antes que afecte al resto.
+MemoryHigh=256M
+MemoryMax=512M
+CPUWeight=50
+Nice=5
+
+[Install]
+WantedBy=multi-user.target
