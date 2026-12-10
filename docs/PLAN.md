@@ -40,7 +40,7 @@ internal/sysinfo/      lectura del sistema por OS (Linux /proc /sys, Windows API
 internal/agent/        modo agente: mide poco y barato y empuja al server
 internal/apps/         apps vivas del server: Docker + servicios + tailscale serve → links
 internal/logs/         ingesta (journald y Docker de cada equipo, Sentinel) + FTS5 + búsqueda (v0.3)
-internal/ha/           Home Assistant por WebSocket                                          (v0.4)
+internal/home/         Hogar: Home Assistant por WebSocket, solo lectura                     (v0.4)
 internal/netmap/       red: equipos, tipo, mapa, DNS por equipo, conexiones del server        (v0.5)
 web/                   Svelte; `npm run build` deja web/dist, que embebe internal/server
 deploy/                Dockerfile de build, sentinel.service, install.sh, ejemplos
@@ -98,6 +98,24 @@ amount}]`), `adjustments`, `previous_balance`, `subtotal`, `public_lighting`,
 | POST `/api/apps/refresh` · GET `/api/apps/icon/{id}` | revisar ya · el logo |
 | topic `apps.list` · `apps.stats` | la lista visible cuando cambia · `[{id, cpu, ram, uptime}]` mientras alguien mira |
 
+### home (Hogar: Home Assistant, solo lectura)
+| GET `/api/home/status` | `{configured, state: unconfigured\|connecting\|connected\|auth_invalid\|error, error?, url, ha_version?, location?, user?: {name, is_admin, is_owner}, since, retry_at?, last_data?, mode: subscribe_entities\|state_changed, missing: [{command, what, reason: unauthorized\|unknown_command\|error, error, admin}], caps: {areas, devices, registry, integrations, history}, entities, tracked}` |
+| GET `/api/home/areas` | `[{id, name, floor?, devices, entities}]` (vacío sin permiso de áreas) |
+| GET `/api/home/devices?area=&q=` | `[{id, name, manufacturer?, model?, area_id?, integration?, service?, entities, unavailable}]` (cuántas entidades y cuántas no disponibles) |
+| GET `/api/home/entities?area=&domain=&device_class=&device=&q=&hidden=1` | `[Entity]`: `{id, name, domain, state, num?, unit?, device_class?, state_class?, category?, area_id?, device_id?, integration?, tracked?, hidden?, last_changed, last_updated}` (epoch ms); `area=-` = sin área; sin `hidden=1` no vienen las ocultas |
+| GET `/api/home/entity/{id}?range=24h\|7d[&history=0]` | `{entity: Entity + attributes, device?, area?, history: {range, source: sentinel\|ha, step, numeric, points: [{t, v, lo, hi}], states: [{t, s}], error?}}`; 404 si no existe |
+| GET `/api/home/summary` | `{status, entities, hidden, devices, areas, lights, lights_on, low_battery, out_of_range (con `rule`), problems, stale, unavailable: [{domain, name, unavailable, unknown, total, since, entities}], unavailable_count, integrations_failed: [{domain, name, title, state, reason?}], integrations: {dominio: nombre}, recent, last_event, battery_low, stale_hours}` |
+| topic `home.status` | Status, cuando cambia la conexión |
+| topic `home.states` | `{changed: [Entity], removed: [id]}`, juntados cada 300 ms, solo si alguien escucha |
+| topic `home.entity.<id>` | la entidad con atributos, en cada cambio, solo si alguien escucha |
+
+Comandos de HA que usa (ninguno pide administrador): `get_config`, `auth/current_user`,
+`config/{area,floor,device,entity}_registry/list`, `entity/source`, `config_entries/get`,
+`manifest/list`, `subscribe_entities` (o `subscribe_events` de `state_changed` + `get_states`),
+`subscribe_events` de `*_registry_updated` y `history/history_during_period`. Si alguno
+falla, va a `missing` y se sigue sin eso. Historia propia (tablas `home_minute`, `home_hour`)
+solo de sensores numéricos seguidos (`home.track_classes`, `home.track`, tope 300); el resto
+se le pide a HA al abrir el panel.
 ### logs
 | Método y ruta | Qué |
 |---|---|

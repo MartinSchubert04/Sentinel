@@ -1,0 +1,665 @@
+<script lang="ts">
+  // Hogar: lo que ve Home Assistant, en vivo y solo para mirar. Arriba los números, después
+  // "Necesita atención" (integraciones caídas, sin dato, baterías, fuera de rango) y la casa
+  // por áreas, con una tarjeta por dispositivo. Tocar una entidad abre su detalle.
+  // La lista llega una vez y después se actualiza con home.states (solo lo que cambia).
+  import { Search, House, ChevronDown, ChevronRight, Settings as SettingsIcon } from "@lucide/svelte";
+  import PageHeader from "../components/PageHeader.svelte";
+  import StatTile from "../components/StatTile.svelte";
+  import Banner from "../components/Banner.svelte";
+  import Empty from "../components/Empty.svelte";
+  import StateBadge from "../components/StateBadge.svelte";
+  import Select from "../components/Select.svelte";
+  import EntityDrawer from "./home/EntityDrawer.svelte";
+  import { get } from "../lib/api";
+  import { resource } from "../lib/resource.svelte";
+  import { subscribe } from "../lib/stream.svelte";
+  import { tick } from "../lib/now.svelte";
+  import { route, href, go } from "../lib/router.svelte";
+  import { ago, num } from "../lib/format";
+  import { domainLabel, entityIcon, entityValue, noData, shortName, activeState } from "../lib/home";
+  import type { HomeArea, HomeDevice, HomeEntity, HomeStatesDelta, HomeStatus, HomeSummary } from "../lib/types";
+
+  const status = resource(() => get<HomeStatus>("/api/home/status"), { every: 15_000 });
+  const list = resource(() => get<HomeEntity[]>("/api/home/entities"), { every: 300_000 });
+  const areas = resource(() => get<HomeArea[]>("/api/home/areas"), { every: 300_000 });
+  const devices = resource(() => get<HomeDevice[]>("/api/home/devices"), { every: 300_000 });
+  const summary = resource(() => get<HomeSummary>("/api/home/summary"), { every: 30_000 });
+  $effect(() => subscribe<HomeStatus>("home.status", (s) => {
+    status.set(s);
+    if (s.state === "connected") {
+      list.reload();
+      areas.reload();
+      devices.reload();
+      summary.reload();
+    }
+  }));
+
+  // Entidades en vivo: la lista de la API más los cambios de home.states.
+  let ents = $state<Record<string, HomeEntity>>({});
+  let listAt = 0;
+  $effect(() => {
+    if (list.data && list.at !== listAt) {
+      listAt = list.at;
+      const m: Record<string, HomeEntity> = {};
+      for (const e of list.data) m[e.id] = e;
+      ents = m;
+    }
+  });
+  $effect(() =>
+    subscribe<HomeStatesDelta>("home.states", (d) => {
+      for (const e of d.changed) ents[e.id] = e;
+      for (const id of d.removed) delete ents[id];
+    }),
+  );
+
+  const st = $derived(status.data);
+  const all = $derived(Object.values(ents));
+  const devMap = $derived(new Map((devices.data ?? []).map((d) => [d.id, d])));
+  const areaMap = $derived(new Map((areas.data ?? []).map((a) => [a.id, a])));
+  const sum = $derived(summary.data);
+  const intName = (d?: string) => (d ? (sum?.integrations[d] ?? d) : "");
+  const until = (t: number, now: number) => {
+    const s = Math.max(0, Math.round((t - now) / 1000));
+    return s < 60 ? `en ${s} s` : `en ${Math.round(s / 60)} min`;
+  };
+
+  // ---------- filtros ----------
+  let q = $state("");
+  let domain = $state("");
+  const area = $derived(route.parts[1] ?? "");
+  const NO_AREA = "sin-area";
+
+  const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
+  const filtered = $derived.by(() => {
+    const n = fold(q.trim());
+    return all.filter((e) => {
+      if (domain && e.domain !== domain) return false;
+      if (area === NO_AREA ? !!e.area_id : area && e.area_id !== area) return false;
+      if (n && !fold(`${e.name} ${e.id} ${e.integration ?? ""} ${devMap.get(e.device_id ?? "")?.name ?? ""}`).includes(n)) return false;
+      return true;
+    });
+  });
+  const domains = $derived.by(() => {
+    const c = new Map<string, number>();
+    for (const e of all) c.set(e.domain, (c.get(e.domain) ?? 0) + 1);
+    return [...c.entries()].sort((a, b) => domainLabel(a[0]).localeCompare(domainLabel(b[0]), "es"));
+  });
+  const domainOptions = $derived([{ value: "", label: "Todos los tipos" }, ...domains.map(([d, n]) => ({ value: d, label: domainLabel(d), hint: `${d} · ${n}` }))]);
+
+  const areaCounts = $derived.by(() => {
+    const c = new Map<string, number>();
+    for (const e of all) c.set(e.area_id || NO_AREA, (c.get(e.area_id || NO_AREA) ?? 0) + 1);
+    return c;
+  });
+
+  // ---------- agrupado: área → dispositivo → entidades ----------
+  interface Group {
+    key: string;
+    title: string;
+    sub: string;
+    device?: HomeDevice;
+    main: HomeEntity[];
+    extra: HomeEntity[];
+  }
+  interface Section {
+    id: string;
+    name: string;
+    groups: Group[];
+  }
+  const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, "es");
+  const sections = $derived.by(() => {
+    const secs = new Map<string, Map<string, HomeEntity[]>>();
+    for (const e of filtered) {
+      const a = e.area_id && areaMap.has(e.area_id) ? e.area_id : NO_AREA;
+      const g = e.device_id && devMap.has(e.device_id) ? `d:${e.device_id}` : `x:${e.domain}`;
+      if (!secs.has(a)) secs.set(a, new Map());
+      const m = secs.get(a)!;
+      if (!m.has(g)) m.set(g, []);
+      m.get(g)!.push(e);
+    }
+    const out: Section[] = [];
+    for (const [a, groups] of secs) {
+      const gs: Group[] = [];
+      for (const [key, es] of groups) {
+        es.sort(byName);
+        const dev = key.startsWith("d:") ? devMap.get(key.slice(2)) : undefined;
+        // Las de diagnóstico y configuración van plegadas, salvo que no haya otras.
+        let main = es.filter((e) => !e.category);
+        let extra = es.filter((e) => !!e.category);
+        if (!main.length) [main, extra] = [extra, []];
+        gs.push({
+          key,
+          title: dev ? dev.name : domainLabel(key.slice(2)),
+          sub: dev ? [dev.manufacturer, dev.model].filter(Boolean).join(" · ") : "Sin dispositivo",
+          device: dev,
+          main,
+          extra,
+        });
+      }
+      gs.sort((x, y) => Number(!x.device) - Number(!y.device) || x.title.localeCompare(y.title, "es"));
+      out.push({ id: a, name: a === NO_AREA ? "Sin área" : (areaMap.get(a)?.name ?? a), groups: gs });
+    }
+    out.sort((x, y) => Number(x.id === NO_AREA) - Number(y.id === NO_AREA) || x.name.localeCompare(y.name, "es"));
+    return out;
+  });
+
+  let open = $state<Record<string, boolean>>({});
+  let selected = $state<string | null>(null);
+  const sel = $derived(selected ? ents[selected] : undefined);
+
+  // ---------- tiles (en vivo) ----------
+  const unavailable = $derived(all.filter((e) => e.state === "unavailable").length);
+  const lights = $derived(all.filter((e) => e.domain === "light"));
+  const lightsOn = $derived(lights.filter((e) => e.state === "on").length);
+  const unavailGroups = $derived((sum?.unavailable ?? []).filter((g) => g.unavailable > 0));
+  const unavailNamed = $derived(unavailGroups.filter((g) => g.domain));
+
+  const attentionCount = $derived(
+    sum ? sum.integrations_failed.length + unavailGroups.length + sum.low_battery.length + sum.out_of_range.length + sum.problems.length + sum.stale.length : 0,
+  );
+  const ENTRY_STATE: Record<string, string> = {
+    setup_error: "Error al arrancar",
+    setup_retry: "Reintentando arrancar",
+    migration_error: "Error al migrar",
+    failed_unload: "No se pudo descargar",
+  };
+
+  const connTone = $derived(!st ? "info" : st.state === "connected" ? "ok" : st.state === "connecting" ? "info" : st.state === "unconfigured" ? "warn" : "crit");
+  const connLabel = $derived(
+    !st ? "Cargando…" : st.state === "connected" ? `Conectado${st.ha_version ? ` · HA ${st.ha_version}` : ""}` : st.state === "connecting" ? "Conectando…" : st.state === "unconfigured" ? "Sin configurar" : st.state === "auth_invalid" ? "Token rechazado" : "Sin conexión",
+  );
+  const missing = $derived(st?.missing ?? []);
+  const hasData = $derived(all.length > 0);
+  const staleNote = $derived(st && st.state !== "connected" && st.last_data ? `datos de ${ago(st.last_data, tick.now)}` : "");
+</script>
+
+<PageHeader title="Hogar" sub={st?.location ? `${st.location}: lo que ve Home Assistant, en vivo.` : "Lo que ve Home Assistant, en vivo. Solo para mirar."}>
+  <StateBadge tone={connTone} label={connLabel} title={st?.user ? `Usuario de HA: ${st.user.name}${st.user.is_admin ? " (administrador)" : ""}` : undefined} />
+  {#if st?.configured}
+    <label class="inbox search">
+      <Search size={14} />
+      <input placeholder="Buscar" bind:value={q} aria-label="Buscar entidades" />
+    </label>
+    <div class="dom"><Select bind:value={domain} options={domainOptions} label="Filtrar por tipo" compact /></div>
+  {/if}
+</PageHeader>
+
+{#if status.loading}
+  <div class="tiles">{#each Array(5) as _, i (i)}<StatTile label="…" value={null} loading />{/each}</div>
+{:else if status.error && !st}
+  <Banner text="No se pudo leer el estado de Hogar: {status.error}" retry={status.reload} />
+{:else if st && !st.configured}
+  <div class="panel">
+    <Empty icon={House} title="Falta conectar Home Assistant" text="Sentinel lee Home Assistant con el token de un usuario. Alcanza con un usuario sin administrador: Sentinel solo mira, no prende ni apaga nada.">
+      <ol class="steps">
+        <li>En Home Assistant, creá un usuario para Sentinel (Configuración → Personas → Usuarios). No hace falta que sea administrador.</li>
+        <li>Entrá a HA con ese usuario y andá a tu perfil → Seguridad → Tokens de acceso de larga duración → Crear token.</li>
+        <li>Copiá el token y pegalo en Settings → Hogar → Token de acceso. Revisá que la URL sea la de HA vista desde este equipo.</li>
+      </ol>
+    </Empty>
+    <div class="cta"><a class="btn sm primary" href={href("settings", "home")}><SettingsIcon size={13} /> Cargá el token en Settings → Hogar</a></div>
+  </div>
+{:else if st}
+  {#if st.state === "auth_invalid"}
+    <div class="gap"><Banner text="Home Assistant rechazó el token. Puede que se haya borrado o vencido: creá uno nuevo y cargalo en Settings → Hogar." /></div>
+  {:else if st.state === "error"}
+    <div class="gap"><Banner text="Sin conexión con Home Assistant: {st.error}. Se reintenta solo{st.retry_at ? ` (${until(st.retry_at, tick.now)})` : ''}.{staleNote ? ` Lo que se ve son ${staleNote}.` : ''}" retry={status.reload} /></div>
+  {:else if st.state === "connecting" && !hasData}
+    <div class="gap"><Banner tone="info" text="Conectando con Home Assistant en {st.url}…" /></div>
+  {/if}
+  {#if missing.length}
+    <div class="gap">
+      <Banner tone="warn">
+        <div class="missing">
+          <strong>El usuario de HA{st.user ? ` (${st.user.name})` : ""} no puede hacer todo. Lo que depende de esto no se muestra; lo demás anda.</strong>
+          <ul>
+            {#each missing as x (x.command)}
+              <li>
+                {x.reason === "unauthorized" ? "No tiene permiso para" : x.reason === "unknown_command" ? "Esta versión de HA no deja" : "Falló"}
+                {x.what || x.command}
+                <span class="meta mono">{x.command}</span>
+              </li>
+            {/each}
+          </ul>
+        </div>
+      </Banner>
+    </div>
+  {/if}
+
+  <div class="tiles">
+    <StatTile label="Entidades" help="Entidades de Home Assistant que se muestran acá. Las ocultas (por HA o por Settings → Hogar → Ocultar) no cuentan." value={hasData ? { v: num(all.length), u: "" } : null} loading={list.loading} sub={sum?.hidden ? `${num(sum.hidden)} ${sum.hidden === 1 ? "oculta" : "ocultas"}` : undefined} stale={staleNote} />
+    <StatTile label="Dispositivos" help="Dispositivos del registro de HA que tienen alguna entidad visible." value={devices.data ? { v: num(devices.data.length), u: "" } : null} loading={devices.loading} sub={st.caps.devices ? (areas.data ? `en ${num(areas.data.length)} áreas` : undefined) : "Sin permiso para verlos"} />
+    <StatTile label="No disponibles" help="Entidades en unavailable: HA no tiene dato porque el equipo o la integración no responde. Abajo, agrupadas por integración." value={hasData ? { v: num(unavailable), u: "" } : null} loading={list.loading} sub={unavailNamed.length ? `en ${unavailNamed.slice(0, 2).map((g) => g.name).join(", ")}${unavailNamed.length > 2 ? ` y ${unavailNamed.length - 2} más` : ""}` : unavailable ? undefined : hasData ? "Todo responde" : undefined} />
+    <StatTile label="Batería baja" help="Sensores de batería por debajo del umbral de Settings → Hogar, o binary_sensor de batería en on." value={sum ? { v: num(sum.low_battery.length), u: "" } : null} loading={summary.loading} sub={sum ? `menos de ${num(sum.battery_low)} %` : undefined} />
+    <StatTile label="Luces prendidas" help="Entidades light en on, en vivo." value={hasData ? { v: num(lightsOn), u: "" } : null} loading={list.loading} sub={lights.length ? `de ${num(lights.length)} luces` : hasData ? "No hay luces" : undefined} />
+  </div>
+
+  {#if sum}
+    <section class="panel att">
+      <div class="panel-head">
+        <h2>Necesita atención</h2>
+        {#if attentionCount}<span class="sub">{attentionCount} {attentionCount === 1 ? "cosa" : "cosas"}</span>{/if}
+      </div>
+      {#if !attentionCount}
+        <div class="panel-body"><StateBadge tone="ok" label="Nada para revisar: todo responde, las baterías están bien y los sensores en rango." /></div>
+      {:else}
+        <ul class="att-list">
+          {#each sum.integrations_failed as x (x.domain + x.title)}
+            <li class="row">
+              <span></span>
+              <StateBadge tone="crit" label={ENTRY_STATE[x.state] ?? x.state} />
+              <span class="what"><strong>{x.name}</strong>{#if x.title && x.title !== x.name}<span class="meta"> · {x.title}</span>{/if}</span>
+              <span class="meta ellipsis">{x.reason ?? "La integración no arrancó"}</span>
+            </li>
+          {/each}
+          {#each unavailGroups as g (g.domain)}
+            {@const key = `u:${g.domain}`}
+            {@const allDown = g.unavailable === g.total}
+            <li class="grp">
+              <button class="row btnrow" aria-expanded={!!open[key]} onclick={() => (open[key] = !open[key])}>
+                {#if open[key]}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
+                <StateBadge tone={allDown ? "crit" : "warn"} label={allDown ? "Caída" : "No disponibles"} />
+                <span class="what"><strong>{g.name}</strong>{#if g.domain && g.domain !== g.name.toLowerCase()}<span class="meta mono dom-id">{g.domain}</span>{/if}</span>
+                <span class="meta">{allDown ? `las ${g.total} entidades sin dato` : `${g.unavailable} de ${g.total} entidades sin dato`}{g.unknown ? `, ${g.unknown} sin valor todavía` : ""} · desde {ago(g.since, tick.now)}</span>
+              </button>
+              {#if open[key]}
+                <ul class="sub-list">
+                  {#each g.entities as r (r.id)}
+                    <li><button class="link" onclick={() => (selected = r.id)}>{r.name}</button> <span class="meta mono">{r.id}</span> <span class="meta">{r.state === "unknown" ? "sin dato" : "no disponible"} {ago(r.last_changed, tick.now)}</span></li>
+                  {/each}
+                </ul>
+              {/if}
+            </li>
+          {/each}
+          {#each sum.low_battery as r (r.id)}
+            <li class="row">
+              <span></span>
+              <StateBadge tone="warn" label="Batería baja" />
+              <button class="what link" onclick={() => (selected = r.id)}>{r.device || r.name}</button>
+              <span class="meta"><span class="num">{r.num != null ? `${num(r.num)} %` : "en on"}</span>{r.device ? ` · ${r.name}` : ""}</span>
+            </li>
+          {/each}
+          {#each sum.out_of_range as r (r.id)}
+            <li class="row">
+              <span></span>
+              <StateBadge tone="warn" label="Fuera de rango" />
+              <button class="what link" onclick={() => (selected = r.id)}>{r.name}</button>
+              <span class="meta"><span class="num">{r.num != null ? num(r.num, 1) : r.state} {r.unit ?? ""}</span> · regla <span class="mono">{r.rule}</span></span>
+            </li>
+          {/each}
+          {#each sum.problems as r (r.id)}
+            <li class="row">
+              <span></span>
+              <StateBadge tone="crit" label="Problema" />
+              <button class="what link" onclick={() => (selected = r.id)}>{r.name}</button>
+              <span class="meta">desde {ago(r.last_changed, tick.now)}</span>
+            </li>
+          {/each}
+          {#each sum.stale as r (r.id)}
+            <li class="row">
+              <span></span>
+              <StateBadge tone="warn" label="Sin actualizar" />
+              <button class="what link" onclick={() => (selected = r.id)}>{r.name}</button>
+              <span class="meta">último dato {ago(r.last_updated, tick.now)} (más de {num(sum.stale_hours)} h)</span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  {/if}
+
+  {#if st.caps.areas && areas.data?.length}
+    <nav class="areas" aria-label="Áreas">
+      <a href={href("hogar")} class="area" aria-current={!area ? "page" : undefined}>Todas <span class="meta num">{all.length}</span></a>
+      {#each areas.data as a (a.id)}
+        <a href={href("hogar", a.id)} class="area" aria-current={area === a.id ? "page" : undefined} title={a.floor ? `Piso: ${a.floor}` : undefined}>{a.name} <span class="meta num">{areaCounts.get(a.id) ?? 0}</span></a>
+      {/each}
+      {#if areaCounts.get(NO_AREA)}
+        <a href={href("hogar", NO_AREA)} class="area" aria-current={area === NO_AREA ? "page" : undefined}>Sin área <span class="meta num">{areaCounts.get(NO_AREA)}</span></a>
+      {/if}
+    </nav>
+  {:else if hasData && !st.caps.areas}
+    <p class="meta note">Sin permiso para ver las áreas: las entidades se agrupan {st.caps.registry && st.caps.devices ? "por dispositivo" : "por tipo"}.</p>
+  {/if}
+
+  {#if list.loading}
+    <div class="grid">{#each Array(6) as _, i (i)}<div class="panel"><span class="skeleton" style="height: 120px"></span></div>{/each}</div>
+  {:else if list.error && !list.data}
+    <Banner text="No se pudo cargar la lista de entidades: {list.error}" retry={list.reload} />
+  {:else if !hasData}
+    <div class="panel"><Empty icon={House} title="Todavía no hay entidades" text="Aparecen cuando Sentinel se conecta a Home Assistant." /></div>
+  {:else if !sections.length}
+    <div class="panel">
+      <Empty title="Nada para mostrar" text={q ? `Ninguna entidad coincide con "${q}".` : "No hay entidades con este filtro."} />
+      {#if area || domain || q}<div class="cta"><button class="btn sm" onclick={() => { q = ""; domain = ""; go("hogar"); }}>Ver todo</button></div>{/if}
+    </div>
+  {:else}
+    {#each sections as s (s.id)}
+      <section class="area-sec">
+        {#if st.caps.areas && (sections.length > 1 || !area)}<h2 class="section-label">{s.name}</h2>{/if}
+        <div class="grid">
+          {#each s.groups as g (g.key)}
+            {@const k = `${s.id}/${g.key}`}
+            <div class="panel card">
+              <div class="card-head">
+                <div class="titles">
+                  <span class="name ellipsis" title={g.title}>{g.title}</span>
+                  <span class="meta ellipsis">{g.sub}</span>
+                </div>
+                {#if g.device?.unavailable}<StateBadge tone={g.device.unavailable >= g.device.entities ? "crit" : "warn"} label={g.device.unavailable >= g.device.entities ? "No responde" : `${g.device.unavailable} sin dato`} />{/if}
+              </div>
+              <ul class="ents">
+                {#each open[k] ? [...g.main, ...g.extra] : g.main as e (e.id)}
+                  {@const Icon = entityIcon(e)}
+                  {@const v = entityValue(e)}
+                  <li>
+                    <button class="ent" class:nodata={noData(e.state)} onclick={() => (selected = e.id)} title={e.id}>
+                      <span class="eic" class:on={activeState(e.state)}><Icon size={15} /></span>
+                      <span class="ename ellipsis">{shortName(e.name, g.device?.name)}</span>
+                      <span class="eval ellipsis" class:num={e.num != null}>{v.v}{#if v.u}<span class="unit"> {v.u}</span>{/if}</span>
+                      <span class="eago meta">{ago(e.last_changed, tick.now).replace("hace ", "")}</span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+              {#if g.extra.length}
+                <button class="more" onclick={() => (open[k] = !open[k])}>{open[k] ? "Ocultar diagnóstico y configuración" : `+${g.extra.length} de diagnóstico y configuración`}</button>
+              {/if}
+            </div>
+          {/each}
+        </div>
+      </section>
+    {/each}
+  {/if}
+
+  {#if sum?.recent.length}
+    <section class="panel recent">
+      <div class="panel-head"><h2>Últimos cambios</h2><span class="sub">sin contar sensores que miden</span></div>
+      <ul>
+        {#each sum.recent as c (c.id + c.ts)}
+          {@const e = ents[c.id]}
+          <li>
+            <button class="link ellipsis" onclick={() => (selected = c.id)}>{c.name}</button>
+            <span class="meta">{c.from ? `${e ? entityValue({ ...e, state: c.from, num: undefined }).v : c.from} → ` : ""}{e ? entityValue({ ...e, state: c.state, num: undefined }).v : c.state}</span>
+            <span class="meta num">{ago(c.ts, tick.now)}</span>
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+{/if}
+
+{#if selected}
+  <EntityDrawer
+    id={selected}
+    base={sel}
+    deviceName={sel?.device_id ? devMap.get(sel.device_id)?.name : undefined}
+    areaName={sel?.area_id ? areaMap.get(sel.area_id)?.name : undefined}
+    integrationName={intName(sel?.integration) || undefined}
+    onclose={() => (selected = null)}
+  />
+{/if}
+
+<style>
+  .search {
+    width: 200px;
+    height: 28px;
+  }
+  .dom {
+    width: 190px;
+  }
+  .gap {
+    margin-bottom: 12px;
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .steps {
+    text-align: left;
+    max-width: 60ch;
+    margin: 4px 0 0;
+    padding-left: 20px;
+    font-size: 13px;
+    color: var(--text-2);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .cta {
+    display: flex;
+    justify-content: center;
+    padding: 0 16px 24px;
+  }
+  .cta .btn {
+    text-decoration: none;
+  }
+  .missing ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .missing .mono {
+    font-size: 11.5px;
+    margin-left: 4px;
+  }
+  .att {
+    margin-bottom: 16px;
+  }
+  .att-list,
+  .sub-list,
+  .ents,
+  .recent ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .att-list {
+    padding: 4px 0;
+  }
+  .row {
+    display: grid;
+    grid-template-columns: 14px 150px minmax(160px, max-content) minmax(0, 1fr);
+    align-items: center;
+    gap: 12px;
+    padding: 6px 14px;
+    font-size: 13px;
+  }
+  .btnrow {
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+  }
+  .btnrow:hover {
+    background: var(--hover);
+  }
+  .what {
+    min-width: 0;
+  }
+  .dom-id {
+    margin-left: 6px;
+    font-size: 11.5px;
+  }
+  .sub-list {
+    padding: 2px 14px 8px 54px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 12.5px;
+  }
+  .link {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: var(--text);
+    cursor: pointer;
+    text-align: left;
+  }
+  .link:hover {
+    text-decoration: underline;
+  }
+  .areas {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  .area {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 11px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--text-2);
+    text-decoration: none;
+    font-size: 13px;
+  }
+  .area:hover {
+    border-color: var(--line-strong);
+    color: var(--text);
+    text-decoration: none;
+  }
+  .area[aria-current="page"] {
+    background: var(--sel);
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  .note {
+    margin-bottom: 12px;
+  }
+  .area-sec {
+    margin-bottom: 18px;
+  }
+  .area-sec .section-label {
+    margin-bottom: 8px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 10px;
+    align-items: start;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px 6px;
+  }
+  .titles {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+  }
+  .name {
+    font-weight: 600;
+  }
+  .titles .meta {
+    font-size: 12px;
+  }
+  .ents {
+    padding: 0 4px 6px;
+  }
+  .ent {
+    display: grid;
+    grid-template-columns: 22px minmax(0, 1fr) auto 52px;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    height: 30px;
+    padding: 0 8px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .ent:hover {
+    background: var(--hover);
+  }
+  .eic {
+    display: grid;
+    place-items: center;
+    color: var(--text-2);
+  }
+  .eic.on {
+    color: var(--accent);
+  }
+  .eval {
+    max-width: 140px;
+    text-align: right;
+  }
+  .eval .unit {
+    color: var(--text-3);
+  }
+  .eago {
+    text-align: right;
+    font-size: 11.5px;
+  }
+  .nodata .eval,
+  .nodata .ename {
+    color: var(--text-3);
+  }
+  .more {
+    margin: 0 12px 10px;
+    align-self: flex-start;
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    font-size: 12px;
+    color: var(--text-2);
+    cursor: pointer;
+  }
+  .more:hover {
+    color: var(--text);
+    text-decoration: underline;
+  }
+  .recent {
+    margin-top: 4px;
+  }
+  .recent ul {
+    padding: 4px 0;
+  }
+  .recent li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 90px;
+    gap: 12px;
+    padding: 5px 14px;
+    font-size: 13px;
+  }
+  .recent li .num {
+    text-align: right;
+  }
+  @media (max-width: 760px) {
+    .row,
+    .btnrow {
+      grid-template-columns: 1fr;
+      gap: 4px;
+    }
+    .search,
+    .dom {
+      width: 100%;
+    }
+  }
+</style>

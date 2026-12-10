@@ -265,6 +265,10 @@
   {/if}
 </div>
 
+{#if has("home")}
+  <div class="row two">{#await import("./home/OverviewCard.svelte") then { default: HomeCard }}<HomeCard />{/await}</div>
+{/if}
+
 <style>
   .tiles {
     display: grid;

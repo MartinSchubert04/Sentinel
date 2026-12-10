@@ -7,6 +7,7 @@
 
 import type { Agent, App, AppOverride, Bill, BusEvent, Field, HostPoint, HostRange, HostSummary, Plug, PlugInput, PowerPoint, Range } from "../types";
 import * as D from "./data";
+import { homeEntity, homeHandle, homeTick } from "./home";
 import * as L from "./logs";
 
 const MIN = 60_000;
@@ -699,6 +700,8 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
   }
   if (p === "/api/apps/refresh" && method === "POST") return json(visibleApps(q.get("all") === "1"));
 
+  const h = homeHandle(p, q);
+  if (h) return json(h.body, h.status);
   // logs
   const logs = { "/api/logs/search": L.search, "/api/logs/histogram": L.histogram, "/api/logs/facets": L.facets }[p];
   if (logs) {
@@ -731,6 +734,7 @@ export function install() {
   setInterval(powerLoop, 2000);
   setInterval(hostLoop, 3000);
   setInterval(appsLoop, 10_000);
+  setInterval(homeLoop, 3000);
   L.tailLoop(
     () => [...sources].filter((s) => s.readyState === 1).flatMap((s) => s.topics),
     (t, data) => {
@@ -738,4 +742,14 @@ export function install() {
       lastEvents.delete(t); // como Bus.Forget: el tail no se repite al conectarse
     },
   );
+}
+
+/** Como internal/home: home.states con lo que cambió y home.entity.<id> solo si alguien mira. */
+function homeLoop() {
+  const changed = homeTick();
+  if (watching("home.states")) publish("home.states", { changed, removed: [] });
+  for (const e of changed) {
+    const topic = `home.entity.${e.id}`;
+    if (watching(topic)) publish(topic, homeEntity(e.id));
+  }
 }

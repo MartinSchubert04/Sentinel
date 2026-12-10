@@ -35,6 +35,7 @@
     facturas: () => import("./views/Bills.svelte"),
     equipo: () => import("./views/HostDetail.svelte"),
     logs: () => import("./views/Logs.svelte"),
+    hogar: () => import("./views/Home.svelte"),
     settings: () => import("./views/Settings.svelte"),
   };
   let loaded = $state<Record<string, Component<any>>>({});
@@ -60,6 +61,7 @@
     if (a === "energia") return { v: b === "facturas" ? "facturas" : "energia" };
     if (a === "equipos") return b ? { v: "equipo", id: b } : { v: "equipos" };
     if (a === "apps") return { v: "apps" };
+    if (a === "hogar" && has("home")) return { v: "hogar" };
     if (a === "logs" && has("logs")) return { v: "logs" };
     if (a === "settings") return { v: "settings", tab: b };
     const later = NAV.find((n) => n.path[0] === a && ["hogar", "red", "logs", "alertas"].includes(n.id));
@@ -71,7 +73,7 @@
 
   // Título de la pestaña del navegador según la vista.
   $effect(() => {
-    const names: Record<string, string> = { resumen: "Resumen", energia: "Energía", facturas: "Facturas", equipos: "Equipos", equipo: "Equipo", apps: "Apps", logs: "Logs", settings: "Settings" };
+    const names: Record<string, string> = { resumen: "Resumen", energia: "Energía", facturas: "Facturas", equipos: "Equipos", equipo: "Equipo", apps: "Apps", logs: "Logs", hogar: "Hogar", settings: "Settings" };
     document.title = `${names[view.v] ?? "Sentinel"} · Sentinel`;
   });
 </script>

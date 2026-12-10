@@ -3,6 +3,7 @@ module github.com/MartinSchubert04/sentinel
 go 1.27.4
 
 require (
+	github.com/coder/websocket v1.8.16
 	github.com/dslipak/pdf v0.0.2
 	github.com/ebitengine/purego v0.11.3
 	modernc.org/sqlite v1.64.0

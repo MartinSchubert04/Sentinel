@@ -20,12 +20,13 @@ import type {
   SubsidyCap,
   Tariff,
 } from "../types";
+import { homeSettingsSection } from "./home";
 
 export const info: Info = {
   version: "0.0.0",
   hostname: "server",
   tailnet: { suffix: "example.ts.net", host: "server.example.ts.net" },
-  modules: ["power", "hosts", "billing", "apps", "logs"],
+  modules: ["power", "hosts", "billing", "apps", "logs", "home"],
   ingest_dropped: 0,
 };
 
@@ -753,6 +754,7 @@ export const settings: SettingsDoc = {
   secrets: {},
 };
 
+settings.sections.push(homeSettingsSection);
 // Igual que logs.Settings() en Go.
 settings.sections.push({
   id: "logs",
@@ -826,6 +828,7 @@ export const storage = (): Storage => ({
     { name: "apps", share: 0.05, bytes: 0.4 * MB },
     { name: "billing", share: 0.05, bytes: 3.2 * MB },
     { name: "core", share: 0.05, bytes: 1.1 * MB },
+    { name: "home", share: 0.05, bytes: 18 * MB },
     { name: "hosts", share: 0.05, bytes: 41 * MB },
     { name: "logs", share: 0.6, bytes: 312 * MB },
     { name: "power", share: 0.05, bytes: 182 * MB },

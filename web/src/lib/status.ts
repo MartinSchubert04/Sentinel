@@ -57,7 +57,7 @@ export const MODULE_LABEL: Record<string, string> = {
   hosts: "Equipos",
   apps: "Apps",
   logs: "Logs",
-  ha: "Hogar",
+  home: "Hogar",
   netmap: "Red",
   alerts: "Alertas",
 };

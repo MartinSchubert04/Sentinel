@@ -584,6 +584,163 @@ export interface AppStats {
   uptime: number;
 }
 
+// ---------- hogar (Home Assistant) ----------
+
+export type HomeConnState = "unconfigured" | "connecting" | "connected" | "error" | "auth_invalid";
+
+/** Algo que HA no dejó hacer al usuario del token (o que esa versión no tiene). */
+export interface HomeMissing {
+  command: string;
+  /** Qué se pierde, en castellano. */
+  what: string;
+  reason: "unauthorized" | "unknown_command" | "error";
+  error?: string;
+  admin?: boolean;
+}
+
+/** GET /api/home/status y topic home.status. */
+export interface HomeStatus {
+  configured: boolean;
+  state: HomeConnState;
+  error?: string;
+  url: string;
+  ha_version?: string;
+  location?: string;
+  user?: { name: string; is_admin: boolean; is_owner: boolean };
+  /** ms: desde cuándo está en este estado. */
+  since?: number;
+  retry_at?: number;
+  last_data?: number;
+  mode?: "subscribe_entities" | "state_changed";
+  missing: HomeMissing[];
+  caps: { areas: boolean; devices: boolean; registry: boolean; integrations: boolean; history: boolean };
+  entities: number;
+  tracked: number;
+}
+
+/** Una entidad de HA (GET /api/home/entities; con attributes en /entity/{id} y home.entity.<id>). */
+export interface HomeEntity {
+  id: string;
+  name: string;
+  domain: string;
+  state: string;
+  num?: number;
+  unit?: string;
+  device_class?: string;
+  state_class?: string;
+  /** config | diagnostic */
+  category?: string;
+  area_id?: string;
+  device_id?: string;
+  integration?: string;
+  /** epoch en ms */
+  last_changed: number;
+  last_updated: number;
+  tracked?: boolean;
+  hidden?: boolean;
+  attributes?: Record<string, unknown>;
+}
+
+export interface HomeArea {
+  id: string;
+  name: string;
+  floor?: string;
+  devices: number;
+  entities: number;
+}
+
+export interface HomeDevice {
+  id: string;
+  name: string;
+  manufacturer?: string;
+  model?: string;
+  area_id?: string;
+  integration?: string;
+  service?: boolean;
+  entities: number;
+  unavailable: number;
+}
+
+/** topic home.states: lo que cambió (cada 300 ms como mucho). */
+export interface HomeStatesDelta {
+  changed: HomeEntity[];
+  removed: string[];
+}
+
+export interface HomePoint {
+  /** ms */
+  t: number;
+  v: number;
+  lo: number;
+  hi: number;
+}
+
+export interface HomeHistory {
+  range: "24h" | "7d";
+  source: "sentinel" | "ha" | "";
+  /** segundos por punto */
+  step: number;
+  numeric: boolean;
+  points: HomePoint[];
+  /** tramos de estado: cada uno vale desde t hasta el siguiente */
+  states: { t: number; s: string }[];
+  error?: string;
+}
+
+/** GET /api/home/entity/{id}?range=24h|7d */
+export interface HomeEntityDetail {
+  entity: HomeEntity;
+  device: HomeDevice | null;
+  area: HomeArea | null;
+  history: HomeHistory | null;
+}
+
+export interface HomeRef {
+  id: string;
+  name: string;
+  state: string;
+  num?: number;
+  unit?: string;
+  area_id?: string;
+  device?: string;
+  last_changed: number;
+  last_updated: number;
+  /** el rango que no cumple ("temperature=0..40") */
+  rule?: string;
+}
+
+export interface HomeChange {
+  id: string;
+  name: string;
+  state: string;
+  from?: string;
+  ts: number;
+}
+
+/** GET /api/home/summary */
+export interface HomeSummary {
+  status: HomeStatus;
+  entities: number;
+  hidden: number;
+  devices: number;
+  areas: number;
+  lights: number;
+  lights_on: HomeRef[];
+  low_battery: HomeRef[];
+  out_of_range: HomeRef[];
+  stale: HomeRef[];
+  problems: HomeRef[];
+  unavailable: { domain: string; name: string; unavailable: number; unknown: number; total: number; entities: HomeRef[]; since: number }[];
+  unavailable_count: number;
+  integrations_failed: { domain: string; name: string; title: string; state: string; reason?: string }[];
+  last_event: HomeChange | null;
+  recent: HomeChange[];
+  battery_low: number;
+  stale_hours: number;
+  /** dominio de integración → nombre ("esphome" → "ESPHome") */
+  integrations: Record<string, string>;
+}
+
 // ---------- logs (internal/logs) ----------
 
 export type LogLevel = "debug" | "info" | "notice" | "warn" | "error" | "crit";
