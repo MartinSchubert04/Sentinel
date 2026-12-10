@@ -3,6 +3,7 @@ package hosts
 import (
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -64,6 +65,18 @@ func (m *Module) Routes(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, map[string]any{"range": rng, "points": pts})
 	})
 	mux.HandleFunc("POST /api/hosts/push", m.handlePush)
+	mux.HandleFunc("POST /api/hosts/{id}/agent-update", func(w http.ResponseWriter, r *http.Request) {
+		s, err := m.requestUpdate(r.PathValue("id"))
+		var eu errUpdate
+		switch {
+		case errors.As(err, &eu):
+			writeErr(w, eu.code, eu.msg)
+		case err != nil:
+			writeErr(w, http.StatusInternalServerError, err.Error())
+		default:
+			writeJSON(w, http.StatusAccepted, s)
+		}
+	})
 }
 
 func (m *Module) handleHost(w http.ResponseWriter, r *http.Request) {

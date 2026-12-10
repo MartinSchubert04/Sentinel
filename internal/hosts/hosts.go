@@ -4,8 +4,9 @@
 // (núcleos, procesos, discos...) solo mientras alguien lo mira: una pestaña o Home Assistant
 // (ha.go: endpoint chato para sensores REST y el package de HA que los arma).
 //
-// Topics: hosts.live.<id> (resumen en cada push), hosts.detail.<id> (lo caro) y hosts.removed
-// ({id}, al dar de baja un equipo). El detalle se le pide al agente solo si alguien está
+// Topics: hosts.live.<id> (resumen en cada push), hosts.detail.<id> (lo caro), hosts.removed
+// ({id}, al dar de baja un equipo) y hosts.agent_update (pedidos de actualización de los
+// agentes desde la UI, update.go). El detalle se le pide al agente solo si alguien está
 // suscripto a hosts.detail.<id>: la lista de equipos, el módulo de energía y las alertas
 // escuchan hosts.live. y no hacen medir caro a nadie. Al arrancar se publica una vez el
 // resumen de los equipos conocidos que todavía no mandaron datos.
@@ -44,6 +45,13 @@ type Module struct {
 	haUntil map[string]time.Time
 	now     func() time.Time
 	err     error // de la migración, se devuelve en Start
+
+	// Actualización de los agentes desde la UI (update.go).
+	updates    map[string]*AgentUpdate
+	ghLatest   string    // último release de GitHub (X.Y.Z), si se consultó
+	ghChecked  time.Time // última consulta a GitHub
+	ghBusy     bool
+	releaseURL string
 }
 
 type host struct {
@@ -60,6 +68,9 @@ type host struct {
 	// Addr es la IP desde la que llegó el último push de un agente remoto (la usa el módulo
 	// net para reconocer el equipo en la red). Vacía para el server.
 	Addr string `json:"addr,omitempty"`
+	// SelfUpdate: el agente se puede actualizar desde la UI (lo informa en cada push). nil si
+	// todavía no mandó nada desde que arrancó el server o si es un agente viejo.
+	SelfUpdate *bool `json:"self_update"`
 
 	detail   *core.HostDetail
 	detailTS int64
@@ -70,7 +81,8 @@ type host struct {
 
 func New(env core.Env) core.Module {
 	m := &Module{env: env, hosts: map[string]*host{}, tokens: map[string]string{}, names: map[string]string{},
-		powerW: map[string]float64{}, haUntil: map[string]time.Time{}, now: time.Now}
+		powerW: map[string]float64{}, haUntil: map[string]time.Time{}, now: time.Now,
+		updates: map[string]*AgentUpdate{}, releaseURL: releaseURL}
 	if m.err = m.init(); m.err != nil {
 		env.Log.Log("error", "hosts", "no se pudo preparar la base", "err", m.err)
 	}
@@ -85,6 +97,9 @@ var migrations = []string{
 	CREATE TABLE hosts_minute (host TEXT NOT NULL, ts INTEGER NOT NULL, n INTEGER NOT NULL` + colDefs() + `, PRIMARY KEY(host, ts)) WITHOUT ROWID;
 	CREATE TABLE hosts_hour (host TEXT NOT NULL, ts INTEGER NOT NULL, n INTEGER NOT NULL` + colDefs() + `, PRIMARY KEY(host, ts)) WITHOUT ROWID;
 	CREATE INDEX hosts_minute_ts ON hosts_minute(ts);`,
+	// Un renglón por agente: el último pedido de actualización (update.go).
+	`CREATE TABLE hosts_updates (id TEXT PRIMARY KEY, version TEXT NOT NULL, state TEXT NOT NULL,
+		error TEXT NOT NULL DEFAULT '', requested INTEGER NOT NULL, finished INTEGER NOT NULL DEFAULT 0);`,
 }
 
 func ptr(f float64) *float64 { return &f }
@@ -137,6 +152,16 @@ func (m *Module) Settings() []core.Section {
 					"tiempo entre lecturas, HA recibe esos datos vacíos. El cambio vale desde la próxima lectura.",
 				Default: 120, Min: ptr(30), Max: ptr(3600),
 			},
+			{
+				Key: "hosts.agent_latest_github", Label: "Última versión desde GitHub", Type: "bool",
+				Help: "Para saber si un agente está atrasado se compara su versión con la última. Apagado, " +
+					"la última es la versión de este server (se publican juntos). Prendido, se consulta " +
+					"además el último release de GitHub, como mucho cada 6 h, y vale el más nuevo de los " +
+					"dos; si no hay red o GitHub no responde, queda la del server. El botón Update del " +
+					"detalle de cada host instala esa versión. El cambio vale desde la próxima consulta " +
+					"(en menos de un minuto).",
+				Default: false,
+			},
 		},
 	}}
 }
@@ -153,6 +178,7 @@ func (m *Module) Start(ctx context.Context) error {
 	clean := time.NewTicker(time.Hour)
 	defer clean.Stop()
 	m.cleanup(ctx)
+	m.refreshLatest(ctx)
 	m.publishKnown()
 	for {
 		select {
@@ -164,6 +190,8 @@ func (m *Module) Start(ctx context.Context) error {
 		case <-tick.C:
 			m.flushAll(false)
 			m.checkOnline()
+			m.expireUpdates()
+			m.refreshLatest(ctx)
 		case <-clean.C:
 			m.cleanup(ctx)
 		}
@@ -205,7 +233,10 @@ func (m *Module) init() error {
 			m.hosts[h.ID] = h
 		}
 	}
-	return known.Err()
+	if err := known.Err(); err != nil {
+		return err
+	}
+	return m.loadUpdates()
 }
 
 func deref(s *string) string {
@@ -258,9 +289,19 @@ func (m *Module) acceptFrom(p core.AgentPayload, addr string) core.AgentResponse
 	if p.Detail != nil {
 		h.detail, h.detailTS = p.Detail, now.Unix()
 	}
+	h.SelfUpdate = nil
+	if p.SelfUpdate != nil {
+		v := *p.SelfUpdate
+		h.SelfUpdate = &v
+	}
+	updateTo, updCh := m.stepUpdateLocked(p.ID, &p, now)
 	done, ok := h.acc.add(now.Unix(), p.Metrics)
 	sum := m.summaryLocked(h, now)
 	m.mu.Unlock()
+
+	if updCh != nil {
+		m.announce(*updCh, "")
+	}
 
 	if ok {
 		m.flush(p.ID, done)
@@ -292,6 +333,7 @@ func (m *Module) acceptFrom(p core.AgentPayload, addr string) core.AgentResponse
 		Interval: iv,
 		Detail:   detail,
 		Logs:     store.Bool(m.env.Settings, "hosts.logs", true),
+		Update:   updateTo,
 	}
 	// Seguridad: el módulo security decide cuándo pedir los hechos y los recibe (el server
 	// mismo los junta en proceso, sin pasar por acá).
@@ -309,6 +351,10 @@ type Summary struct {
 	RAM    float64  `json:"ram"` // % usado
 	Temp   *float64 `json:"temp"`
 	PowerW *float64 `json:"power_w"` // lo que mide su enchufe, si tiene uno asociado
+	// Latest: la última versión de los agentes (solo en los agentes; ver update.go).
+	Latest string `json:"latest,omitempty"`
+	// Update: el último pedido de actualización del agente, si hubo.
+	Update *AgentUpdate `json:"update,omitempty"`
 }
 
 func (m *Module) summaryLocked(h *host, now time.Time) Summary {
@@ -336,6 +382,13 @@ func (m *Module) summaryLocked(h *host, now time.Time) Summary {
 	}
 	if w, ok := m.powerW[h.ID]; ok {
 		s.PowerW = &w
+	}
+	if s.Kind == "agent" {
+		s.Latest = m.latestLocked()
+		if u := m.updates[h.ID]; u != nil {
+			c := *u
+			s.Update = &c
+		}
 	}
 	return s
 }
@@ -485,6 +538,7 @@ func (m *Module) deleteAgent(id string) (bool, error) {
 	}
 	n, _ := res.RowsAffected()
 	m.env.DB.Exec(`DELETE FROM hosts_known WHERE id=?`, id)
+	m.env.DB.Exec(`DELETE FROM hosts_updates WHERE id=?`, id)
 	m.mu.Lock()
 	for h, a := range m.tokens {
 		if a == id {
@@ -494,6 +548,7 @@ func (m *Module) deleteAgent(id string) (bool, error) {
 	delete(m.names, id)
 	delete(m.hosts, id)
 	delete(m.haUntil, id)
+	delete(m.updates, id)
 	m.mu.Unlock()
 	if n > 0 {
 		m.env.Log.Log("info", "hosts", "agente dado de baja", "id", id)

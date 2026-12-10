@@ -408,6 +408,21 @@ export interface HostSummary {
   temp: number | null;
   /** Lo que mide su enchufe, si tiene uno asociado. */
   power_w: number | null;
+  /** El agente se puede actualizar desde la UI. null: agente anterior al auto-update o sin noticias desde que arrancó el server. */
+  self_update?: boolean | null;
+  /** Última versión de los agentes (X.Y.Z); solo en los agentes. */
+  latest?: string;
+  /** Último pedido de actualización del agente, si hubo. */
+  update?: AgentUpdate | null;
+}
+
+/** Pedido de actualización de un agente (POST /api/hosts/{id}/agent-update). */
+export interface AgentUpdate {
+  version: string;
+  state: "updating" | "done" | "failed";
+  error?: string;
+  requested: number;
+  finished?: number;
 }
 
 export interface Disk {

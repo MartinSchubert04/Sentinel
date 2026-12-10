@@ -47,7 +47,8 @@ const (
 )
 
 // Main corre `sentinel agent [flags]` hasta que llega SIGINT/SIGTERM (o el administrador de
-// servicios de Windows lo detiene). `sentinel agent update` actualiza el binario (update.go).
+// servicios de Windows lo detiene). `sentinel agent update` actualiza el binario (update.go);
+// `sentinel agent restart` reinicia el servicio (lo usa el auto-update de Windows).
 //
 //	--server URL        server de Sentinel (https://sentinel.example.ts.net)
 //	--token-file PATH   archivo con el token del equipo (o SENTINEL_TOKEN, o la credencial
@@ -59,6 +60,9 @@ const (
 func Main(args []string) error {
 	if len(args) > 0 && args[0] == "update" {
 		return runUpdate(args[1:])
+	}
+	if len(args) > 0 && args[0] == "restart" { // lo lanza el auto-update de Windows
+		return restartService()
 	}
 	fs := flag.NewFlagSet("agent", flag.ContinueOnError)
 	server := fs.String("server", "", "URL del server de Sentinel, por ejemplo https://sentinel.example.ts.net")
@@ -89,6 +93,7 @@ func Main(args []string) error {
 	run := func(ctx context.Context) {
 		l := newLoop(*id, *interval, opts)
 		l.freeOS = true
+		l.upd.report, l.upd.capable = true, selfUpdateCapable()
 		defer l.close()
 		defer cl.close()
 		l.run(ctx, cl.push, true)
@@ -202,6 +207,7 @@ type loop struct {
 	freeOS   bool           // devolver la memoria después de cada detalle (solo en modo agente)
 	logsErr  string         // último error al arrancar los logs (para no repetirlo)
 	sec      secJob         // hechos de seguridad pedidos por el server
+	upd      updJob         // actualización pedida por el server
 }
 
 // secJob junta los hechos de seguridad en otra goroutine (tardan unos segundos: apt list,
@@ -269,6 +275,10 @@ func (l *loop) build() *core.AgentPayload {
 		p.Detail = l.r.Detail()
 	}
 	p.Security = l.sec.take()
+	if l.upd.report {
+		p.SelfUpdate = &l.upd.capable
+		p.UpdateError = l.upd.poll()
+	}
 	p.Logs = nil
 	if l.logs {
 		if !l.tail.running() && len(l.pending) == 0 { // journalctl terminó solo: se retoma del cursor
@@ -306,6 +316,7 @@ func (l *loop) apply(r core.AgentResponse) {
 	if r.Security {
 		l.sec.start()
 	}
+	l.upd.handle(r.Update)
 }
 
 func (l *loop) setLogs(on bool) {

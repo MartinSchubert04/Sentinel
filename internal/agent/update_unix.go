@@ -6,7 +6,13 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"syscall"
 )
+
+// openNoFollow abre path para leer sin seguir un link en el último componente.
+func openNoFollow(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+}
 
 // replaceBinary pone tmp en lugar de exe con un rename (atómico en el mismo sistema de
 // archivos): el proceso que corre sigue con el binario viejo hasta que se reinicia.

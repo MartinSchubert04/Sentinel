@@ -414,8 +414,23 @@ function powerLoop() {
   publish("power.live", { devices: devs, total_w: r1(devs.reduce((a, d) => a + d.w, 0)) });
 }
 
+// Updates pedidos desde la UI: el mock los termina a los 12 s (el de "nas" queda Updating).
+const mockUpdates = new Set<string>();
+function finishUpdates() {
+  const now = Math.round(Date.now() / 1000);
+  for (const h of D.hosts) {
+    const u = h.update;
+    if (!u || u.state !== "updating" || !mockUpdates.has(h.id) || now - u.requested < 12) continue;
+    mockUpdates.delete(h.id);
+    h.version = u.version;
+    h.update = { ...u, state: "done", finished: now };
+    publish("hosts.agent_update", { id: h.id, name: h.name, version: u.version, state: "done", error: "" });
+  }
+}
+
 let hostTick = 0;
 function hostLoop() {
+  finishUpdates();
   tickHosts();
   hostTick++;
   for (const h of D.hosts) {
@@ -699,6 +714,25 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
     const h = D.hosts.findIndex((x) => x.id === m![1]);
     if (h >= 0) D.hosts.splice(h, 1);
     return json({ ok: true });
+  }
+  m = p.match(/^\/api\/hosts\/([^/]+)\/agent-update$/);
+  if (m && method === "POST") {
+    // Mismas reglas que internal/hosts/update.go; el mock lo da por hecho a los 12 s.
+    const h = D.hosts.find((x) => x.id === m![1]);
+    if (!h) return fail(404, "host desconocido");
+    if (h.kind === "server") return fail(400, "el server no tiene agente propio: se actualiza con el deploy");
+    if (h.update?.state === "updating") return json(h, 202);
+    const hint = h.os === "windows" ? '& "$env:ProgramFiles\\Sentinel\\sentinel.exe" agent update (PowerShell como administrador)' : "sudo sentinel agent update";
+    if (!h.online) return fail(409, "el host está offline: pedilo cuando vuelva");
+    if (h.self_update == null) return fail(409, "este agente es anterior al auto-update: necesita un update manual una vez: " + hint);
+    if (!h.self_update) return fail(409, "este agente necesita un update manual una vez: " + hint);
+    if (h.version === D.AGENT_LATEST) return fail(409, `ya está en la última versión (${D.AGENT_LATEST})`);
+    await wait(250);
+    h.update = { version: D.AGENT_LATEST, state: "updating", requested: Math.round(Date.now() / 1000) };
+    mockUpdates.add(h.id);
+    publish(`hosts.live.${h.id}`, h);
+    publish("hosts.agent_update", { id: h.id, name: h.name, version: D.AGENT_LATEST, state: "updating", error: "" });
+    return json(h, 202);
   }
   m = p.match(/^\/api\/hosts\/([^/]+)\/ha-package\.yaml$/);
   if (m) {

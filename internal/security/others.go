@@ -190,7 +190,7 @@ func sentinelRuns(in sentinelIn) []*run {
 		}
 		agents.add(sev, s.ID, fmt.Sprintf("Agente de %s desactualizado (%s; el server es %s)", nz(s.Name, s.ID), s.Version, in.version),
 			fmt.Sprintf("El agente de %s es la %s y el server la %s: le pueden faltar arreglos y datos nuevos (como el informe de seguridad).", nz(s.Name, s.ID), s.Version, in.version),
-			"Actualizalo en ese host (Linux con sudo; en Windows, PowerShell como administrador).",
+			"Actualizalo con el botón Update del detalle del host o, si el agente no se puede actualizar solo, en ese host (Linux con sudo; en Windows, PowerShell como administrador).",
 			agentUpdateCmd(s.OS), "#/hosts/"+url.PathEscape(s.ID))
 	}
 	agents.Note = fmt.Sprintf("%d agentes atrasados respecto de la %s", behind, in.version)

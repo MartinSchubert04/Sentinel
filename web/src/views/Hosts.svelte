@@ -1,13 +1,16 @@
 <script lang="ts">
   // Hosts: una tarjeta por host con lo básico en vivo. La tarjeta lleva al detalle.
-  import { Server, Thermometer, Cpu, MemoryStick, Zap } from "@lucide/svelte";
+  import { Server, Thermometer, Cpu, MemoryStick, Zap, Download, LoaderCircle } from "@lucide/svelte";
   import PageHeader from "../components/PageHeader.svelte";
   import Banner from "../components/Banner.svelte";
   import Empty from "../components/Empty.svelte";
   import StateBadge from "../components/StateBadge.svelte";
   import Sparkline from "../components/Sparkline.svelte";
   import Meter from "../components/Meter.svelte";
-  import { get } from "../lib/api";
+  import { get, errText } from "../lib/api";
+  import { agentVer, canUpdate, requestUpdate, vtag } from "../lib/agentupdate";
+  import { ask } from "../lib/confirm.svelte";
+  import { toast } from "../lib/toast.svelte";
   import { resource } from "../lib/resource.svelte";
   import { hostsLive, seedHosts, watchHosts } from "../lib/live.svelte";
   import { tick } from "../lib/now.svelte";
@@ -44,9 +47,36 @@
       .map((h) => hostsLive[h.id] ?? { host: h, ts: 0, cpu: [] })
       .sort((a, b) => Number(b.host.online) - Number(a.host.online) || (a.host.kind === "server" ? -1 : 1)),
   );
+
+  // Agentes atrasados que se pueden actualizar desde acá.
+  const outdated = $derived(cards.map((c) => c.host).filter(canUpdate));
+  let updatingAll = $state(false);
+  async function updateAll() {
+    const list = outdated;
+    const latest = list[0]?.latest ?? "";
+    if (!(await ask({ title: `¿Actualizar ${list.length} agentes a ${vtag(latest)}?`, body: `${list.map((h) => h.name).join(", ")}. Cada uno baja la versión del release de GitHub, verifica el SHA-256 y se reinicia solo.`, confirm: "Update all" }))) return;
+    updatingAll = true;
+    const failed: string[] = [];
+    for (const h of list) {
+      try {
+        await requestUpdate(h);
+      } catch (e) {
+        failed.push(`${h.name}: ${errText(e)}`);
+      }
+    }
+    updatingAll = false;
+    if (failed.length) toast(`No se pudo pedir el update a ${failed.join("; ")}`, "crit", 8000);
+    else toast(`Update pedido a ${list.length} agentes`, "info");
+  }
 </script>
 
-<PageHeader title="Hosts" sub="El server y los hosts con el agente instalado." />
+<PageHeader title="Hosts" sub="El server y los hosts con el agente instalado.">
+  {#if outdated.length > 1}
+    <button class="btn sm" onclick={updateAll} disabled={updatingAll} title="Pide el update a la última versión a los {outdated.length} agentes atrasados que se pueden actualizar desde acá.">
+      <Download size={13} /> {updatingAll ? "Pidiendo…" : `Update all (${outdated.length})`}
+    </button>
+  {/if}
+</PageHeader>
 
 {#if hosts.loading}
   <div class="grid">
@@ -63,11 +93,21 @@
     {#each cards as s (s.host.id)}
       {@const h = s.host}
       {@const st = hostStatus(h, tick.now)}
+      {@const av = agentVer(h)}
       <a class="panel card" class:off={!h.online} href={href("hosts", h.id)}>
         <div class="top">
           <div class="id">
             <span class="name ellipsis">{h.name}</span>
-            <span class="meta mono">{OS_LABEL[h.os] ?? h.os} · {h.arch}{h.kind === "server" ? " · server" : ""}</span>
+            <span class="meta mono">
+              {OS_LABEL[h.os] ?? h.os} · {h.arch}{h.kind === "server" ? " · server" : ""}
+              {#if av.kind === "updating"}
+                <span class="chip info upd" title="Actualizando el agente a {vtag(av.latest)}"><LoaderCircle size={11} /> Updating</span>
+              {:else if av.kind === "failed"}
+                <span class="chip crit upd" title="Falló el update a {vtag(av.latest)}: {av.error ?? 'sin motivo'}">Failed</span>
+              {:else if ["behind", "manual", "offline"].includes(av.kind)}
+                <span class="chip warn upd" title="Agente {vtag(av.version)}; la última es {vtag(av.latest)}{av.kind === 'manual' ? '. Necesita un update manual una vez (ver el detalle del host)' : ''}.">{vtag(av.version)} → {vtag(av.latest)}</span>
+              {/if}
+            </span>
           </div>
           <StateBadge tone={st.tone} label={st.label} />
         </div>
@@ -130,6 +170,13 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
+  }
+  .upd {
+    height: 16px;
+    margin-left: 4px;
+    padding: 0 4px;
+    font-size: 10.5px;
+    vertical-align: 1px;
   }
   .name {
     font-size: 15px;

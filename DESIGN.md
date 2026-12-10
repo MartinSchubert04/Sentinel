@@ -87,6 +87,7 @@ diría un sysadmin argentino).
 | Apariencia (pestaña) / Tema | Theme | Settings, paleta ("Theme: Nord") |
 | Toda la casa (suma de los enchufes) | Total medido | Energía (selector, "Ahora", total de "Por equipo"); toda la casa es la factura |
 | No responde (dispositivo de HA) | Offline | Hogar |
+| Actualizar / Al día / Actualizando / Falló (agente) | Update / Up to date / Updating / Failed ("Update a v1.2.1", "Update all", "Update manual") | Detalle del host, Hosts, Settings → Hosts |
 
 ## 2. Colores y roles
 

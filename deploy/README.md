@@ -29,6 +29,13 @@ sudo sh deploy/install-agent.sh --update --binary ./sentinel   # o un binario pr
 sudo sh deploy/install-agent.sh --uninstall
 ```
 
+Instala también `sentinel-agent-update.path` y `.service`: el camino para actualizar el agente
+desde la UI (botón Update del host). El agente no es root: deja la versión pedida en su
+StateDirectory y esa unit la instala como root (detalle en `docs/PLAN.md`, "Auto-update del
+agente"). Un agente instalado antes necesita, una vez,
+`sudo sentinel agent update && sudo sentinel agent update` (la primera baja la versión nueva y
+la segunda instala las units).
+
 ## Agente en Windows (PC main)
 
 1. En Settings → Equipos, dar de alta el equipo con id `pc_main` (si en Settings → Energía
@@ -52,6 +59,9 @@ Get-Content token.txt | .\install-agent.ps1 -Server https://sentinel.example.ts.
   se cae), el binario en `%ProgramFiles%\Sentinel` y en `%ProgramData%\Sentinel` (solo SYSTEM
   y Administradores) el token, el marcador del Event Log y `agent.log`.
 - Para mirar: `Get-Service SentinelAgent`, `Get-Content $env:ProgramData\Sentinel\agent.log`.
+- Update desde la UI: el servicio (LocalSystem) baja la versión pedida, la verifica, deja el
+  `.exe` viejo como `sentinel.exe.old` y se reinicia. Un agente instalado antes necesita una
+  vez `.\install-agent.ps1 -Update` (o `sentinel.exe agent update` como administrador).
 - Sin instalar nada, para probar: `$env:SENTINEL_TOKEN='...'; .\sentinel.exe agent --server
   https://sentinel.example.ts.net --id pc_main` (Ctrl+C para cortar). No hace falta ser
   administrador: todo se mide igual salvo PawnIO.

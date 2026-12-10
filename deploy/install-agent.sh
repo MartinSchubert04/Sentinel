@@ -10,6 +10,11 @@
 # esta arquitectura, la verifica (SHA-256 de SHA256SUMS y que corra) y reinicia el servicio.
 # Con --binary instala ese binario y reinicia.
 #
+# También instala sentinel-agent-update.path y .service (si están al lado de este script):
+# el camino para actualizar el agente desde la UI (botón Update del host). El agente no es
+# root; deja un pedido en su StateDirectory y esa unit lo atiende como root. Si no están,
+# `sentinel agent update` las instala igual.
+#
 # El token (Settings → Equipos en la UI) se lee de la entrada estándar para que no quede en
 # el historial ni en la lista de procesos. Binario: --binary (por defecto ./sentinel); para
 # la Raspberry Pi, compilado con GOARCH=arm64.
@@ -17,6 +22,8 @@ set -eu
 
 server= id=$(hostname -s | tr '[:upper:]' '[:lower:]') bin= uninstall= update=
 unit=$(dirname "$0")/sentinel-agent.service
+updpath=$(dirname "$0")/sentinel-agent-update.path
+updsvc=$(dirname "$0")/sentinel-agent-update.service
 while [ $# -gt 0 ]; do
 	case $1 in
 	--server) server=$2; shift 2 ;;
@@ -29,9 +36,19 @@ while [ $# -gt 0 ]; do
 done
 [ "$(id -u)" = 0 ] || { echo "correr como root (sudo)" >&2; exit 1; }
 
+# install_update_units instala las units del auto-update si están al lado del script.
+install_update_units() {
+	[ -f "$updpath" ] && [ -f "$updsvc" ] || return 0
+	install -m 0644 "$updpath" /etc/systemd/system/sentinel-agent-update.path
+	install -m 0644 "$updsvc" /etc/systemd/system/sentinel-agent-update.service
+	systemctl daemon-reload
+	systemctl enable --now sentinel-agent-update.path
+}
+
 if [ -n "$uninstall" ]; then
-	systemctl disable --now sentinel-agent 2>/dev/null || true
-	rm -f /etc/systemd/system/sentinel-agent.service /etc/sentinel/agent.token /etc/sentinel/agent.env
+	systemctl disable --now sentinel-agent sentinel-agent-update.path 2>/dev/null || true
+	rm -f /etc/systemd/system/sentinel-agent.service /etc/systemd/system/sentinel-agent-update.path \
+		/etc/systemd/system/sentinel-agent-update.service /etc/sentinel/agent.token /etc/sentinel/agent.env
 	rmdir /etc/sentinel 2>/dev/null || true
 	systemctl daemon-reload
 	echo "Agente quitado. El binario queda en /usr/local/bin/sentinel (si lo usa otra cosa)."
@@ -40,6 +57,7 @@ fi
 
 if [ -n "$update" ]; then
 	[ -f /etc/systemd/system/sentinel-agent.service ] || { echo "el agente no está instalado: instalarlo con --server" >&2; exit 1; }
+	install_update_units
 	if [ -z "$bin" ]; then
 		exec /usr/local/bin/sentinel agent update
 	fi
@@ -67,6 +85,7 @@ printf 'SENTINEL_SERVER=%s\nSENTINEL_ID=%s\n' "$server" "$id" > /etc/sentinel/ag
 install -m 0644 "$unit" /etc/systemd/system/sentinel-agent.service
 systemctl daemon-reload
 systemctl enable sentinel-agent
+install_update_units
 systemctl restart sentinel-agent
 sleep 2
 systemctl --no-pager --lines=5 status sentinel-agent || true

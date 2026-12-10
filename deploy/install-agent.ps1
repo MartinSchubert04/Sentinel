@@ -17,6 +17,10 @@
 #
 # -Update sin -Binary corre `sentinel agent update`: baja la última release de GitHub, la
 # verifica (SHA-256) y reinicia el servicio. Con -Binary instala ese binario.
+# Desde la versión que trae el auto-update, el agente también se actualiza desde la UI (botón
+# Update del host): como corre como LocalSystem, baja la versión pedida, la verifica, renombra
+# el .exe en uso a sentinel.exe.old, pone el nuevo y reinicia el servicio. Un agente anterior
+# necesita un -Update a mano una vez.
 #
 # -PawnIODir (opcional) es la carpeta con IntelMSR.bin y LpcIO.bin (de PawnIO.Modules) si el
 # driver PawnIO está instalado: temperatura y potencia de la CPU más precisas y el

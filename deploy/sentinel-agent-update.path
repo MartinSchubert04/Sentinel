@@ -1,0 +1,18 @@
+# Auto-update del agente de Sentinel en Linux, parte 1 de 2.
+#
+# El agente corre sin root (DynamicUser) y no puede reemplazar su binario ni reiniciarse.
+# Cuando el server le pide una versión (botón Update de la UI), deja la versión en
+# update-request de su StateDirectory. Esta unit vigila ese archivo y arranca
+# sentinel-agent-update.service, que hace la actualización como root.
+#
+# Con DynamicUser el StateDirectory real es /var/lib/private/sentinel-agent
+# (/var/lib/sentinel-agent es un link). Los instalan install-agent.sh y "sentinel agent update".
+[Unit]
+Description=Sentinel agent: pedido de actualización desde la UI
+
+[Path]
+PathExists=/var/lib/private/sentinel-agent/update-request
+Unit=sentinel-agent-update.service
+
+[Install]
+WantedBy=paths.target

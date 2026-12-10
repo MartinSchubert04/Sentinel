@@ -48,6 +48,14 @@ func appendPayload(b []byte, p *core.AgentPayload) ([]byte, error) {
 		}
 		b = append(append(b, `,"logs":`...), j...)
 	}
+	if p.SelfUpdate != nil {
+		b = append(b, `,"self_update":`...)
+		b = strconv.AppendBool(b, *p.SelfUpdate)
+	}
+	if p.UpdateError != "" {
+		b = append(b, `,"update_error":`...)
+		b = appendString(b, p.UpdateError)
+	}
 	return append(b, '}'), nil
 }
 

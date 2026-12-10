@@ -9,6 +9,10 @@ import (
 	"golang.org/x/sys/windows/svc/mgr"
 )
 
+// openNoFollow: en Windows el pedido por archivo no se usa (el agente se actualiza solo);
+// readRequest ya comprobó con Lstat que es un archivo común.
+func openNoFollow(path string) (*os.File, error) { return os.Open(path) }
+
 // replaceBinary pone tmp en lugar de exe. Windows no deja pisar un .exe que está corriendo
 // (el servicio, o este mismo proceso) pero sí renombrarlo: el viejo queda como .old y se
 // borra en la próxima actualización.

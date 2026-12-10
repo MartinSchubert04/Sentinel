@@ -10,6 +10,7 @@
   import Banner from "../components/Banner.svelte";
   import Empty from "../components/Empty.svelte";
   import StateBadge from "../components/StateBadge.svelte";
+  import AgentVersion from "../components/AgentVersion.svelte";
   import Meter from "../components/Meter.svelte";
   import VirtualList from "../components/VirtualList.svelte";
   import { get } from "../lib/api";
@@ -202,6 +203,7 @@
   back={{ href: href("hosts"), label: "Hosts" }}
 >
   {#if st}<StateBadge tone={st.tone} label={st.label} />{/if}
+  {#if host}<AgentVersion {host} />{/if}
   {#if has("logs")}<a class="btn sm" href={logsHref(`host:${id}`)}>Ver logs</a>{/if}
 </PageHeader>
 

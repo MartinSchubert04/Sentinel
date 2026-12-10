@@ -42,7 +42,10 @@ const r4 = (v: number) => Math.round(v * 10000) / 10000;
 
 // ---------- equipos ----------
 
-export const RAM_TOTAL: Record<string, number> = { server: 32 * GB, hub: 8 * GB, escritorio: 64 * GB, notebook: 16 * GB };
+export const RAM_TOTAL: Record<string, number> = { server: 32 * GB, hub: 8 * GB, escritorio: 64 * GB, notebook: 16 * GB, nas: 16 * GB };
+
+/** Última versión de los agentes en el mock (la del server). */
+export const AGENT_LATEST = "1.2.1";
 
 function host(id: string, name: string, os: string, arch: string, kind: "server" | "agent", online: boolean, cpu: number, ram: number, temp: number | null): HostSummary {
   const h: HostSummary = {
@@ -51,7 +54,7 @@ function host(id: string, name: string, os: string, arch: string, kind: "server"
     hostname: id === "server" ? "server" : `${id}-pc`,
     os,
     arch,
-    version: "0.0.0",
+    version: AGENT_LATEST,
     kind,
     last_seen: 0,
     interval: 10,
@@ -66,11 +69,18 @@ function host(id: string, name: string, os: string, arch: string, kind: "server"
   return h;
 }
 
+/** Versión del agente: hub al día, escritorio atrasado (se actualiza desde la UI), nas
+ * actualizándose, notebook sin el camino de auto-update (necesita un update manual). */
+function agentState(h: HostSummary, version: string, selfUpdate: boolean | null, update: HostSummary["update"] = null): HostSummary {
+  return { ...h, version, self_update: selfUpdate, latest: AGENT_LATEST, update };
+}
+
 export const hosts: HostSummary[] = [
   host("server", "Server", "linux", "amd64", "server", true, 14, 52, 47),
-  host("hub", "Hub", "linux", "arm64", "agent", true, 6, 38, 51),
-  host("escritorio", "Escritorio", "windows", "amd64", "agent", true, 22, 61, 44),
-  host("notebook", "Notebook", "windows", "amd64", "agent", false, 0, 0, null),
+  agentState(host("hub", "Hub", "linux", "arm64", "agent", true, 6, 38, 51), AGENT_LATEST, true),
+  agentState(host("escritorio", "Escritorio", "windows", "amd64", "agent", true, 22, 61, 44), "1.1.4", true),
+  agentState(host("nas", "NAS", "linux", "amd64", "agent", true, 3, 44, 39), "1.2.0", true, { version: AGENT_LATEST, state: "updating", requested: Math.round(Date.now() / 1000) - 40 }),
+  agentState(host("notebook", "Notebook", "windows", "amd64", "agent", false, 0, 0, null), "1.1.0", false),
 ];
 
 // ---------- enchufes ----------
@@ -87,6 +97,7 @@ export const agents: Agent[] = [
   { id: "hub", name: "Hub", created: Math.round(Date.now() / 1000 - 86400 * 40), last_seen: 0 },
   { id: "escritorio", name: "Escritorio", created: Math.round(Date.now() / 1000 - 86400 * 20), last_seen: 0 },
   { id: "notebook", name: "Notebook", created: Math.round(Date.now() / 1000 - 86400 * 9), last_seen: Math.round(Date.now() / 1000 - 3600 * 27) },
+  { id: "nas", name: "NAS", created: Math.round(Date.now() / 1000 - 86400 * 60), last_seen: 0 },
 ];
 
 // ---------- apps ----------
@@ -595,6 +606,13 @@ export const settings: SettingsDoc = {
           type: "bool",
           help: "Si está activo, cada host (el server también) lee sus logs de journald y de los containers de Docker y los manda junto con las métricas para la sección Logs. Apagado, los agentes dejan de leerlos desde el próximo envío y no se guarda nada nuevo. Qué se guarda y por cuánto tiempo se elige en Settings → Logs. En Windows todavía no se leen.",
           default: true,
+        },
+        {
+          key: "hosts.agent_latest_github",
+          label: "Última versión desde GitHub",
+          type: "bool",
+          help: "Para saber si un agente está atrasado se compara su versión con la última. Apagado, la última es la versión de este server (se publican juntos). Prendido, se consulta además el último release de GitHub, como mucho cada 6 h, y vale el más nuevo de los dos; si no hay red o GitHub no responde, queda la del server. El botón Update del detalle de cada host instala esa versión. El cambio vale desde la próxima consulta (en menos de un minuto).",
+          default: false,
         },
       ],
     },

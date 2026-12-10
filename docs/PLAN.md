@@ -90,11 +90,13 @@ amount}]`), `adjustments`, `previous_balance`, `subtotal`, `public_lighting`,
 `subsidy_informed`, `total`, `due_dates`. Sin titular, dirección ni número de cuenta.
 
 ### hosts (equipos)
-| GET `/api/hosts` | `[{id, name, hostname, os, arch, version, kind: server\|agent, online, last_seen, interval, cpu, ram, temp, power_w, addr, metrics: HostMetrics}]` |
+| GET `/api/hosts` | `[{id, name, hostname, os, arch, version, kind: server\|agent, online, last_seen, interval, cpu, ram, temp, power_w, addr, metrics: HostMetrics, self_update: bool\|null, latest?, update?: {version, state: updating\|done\|failed, error?, requested, finished?}}]` (`latest` y `update` solo en los agentes; ver "Auto-update del agente") |
 | GET `/api/hosts/{id}` | `{host: <resumen>, detail: HostDetail \| null, detail_ts, temp_warn}` (el último detalle que llegó; `temp_warn` es el setting `hosts.temp_warn`) |
 | GET `/api/hosts/{id}/history?range=1h\|24h\|7d\|30d\|12m` | `{range, points: [{t, w, cpu, load1, ram_used, ram_total, swap_used, temp, net_rx, net_tx, disk_used, disk_total, cpu_w, gpu_w, gpu_util, gpu_temp, containers, fan_rpm}]}`: un punto por minuto (1h), 10 min (24h), hora (7d), 6 h (30d) o día (12m). `w` es la potencia del enchufe asociado al equipo (`core.Hooks.HostPower`; null sin enchufe); `cpu_w` y `gpu_w` se completan con lo del enchufe donde el equipo no los tiene |
 | GET/POST `/api/hosts/agents` · DELETE `/api/hosts/agents/{id}` | agentes `[{id, name, created, last_seen}]`; el alta (`{id, name}`) devuelve además `token`, una sola vez |
 | POST `/api/hosts/push` | ingesta de agentes (ver abajo) |
+| POST `/api/hosts/{id}/agent-update` | pide actualizar el agente a la última versión: 202 con el resumen (`update.state: updating`; si ya había uno corriendo, el mismo). 400 para `server`, 404 si no existe, 409 si está offline, si no tiene auto-update (`self_update` false o null: el mensaje trae el comando manual) o si ya está en la última |
+| topic `hosts.agent_update` | `{id, name, version, state, error}` en cada cambio de un pedido (también va al log de Sentinel; los fallos como error) |
 | topic `hosts.live.<id>` | el resumen, en cada push |
 | topic `hosts.removed` | `{id}` al borrar un agente (y se olvida su `hosts.live.<id>`) |
 | topic `hosts.detail.<id>` | `HostDetail`; el server se lo pide al agente solo si hay alguien suscripto a ese topic por nombre o por un prefijo de segmento (`Bus.Subscribers`; un stream sin topics no cuenta) o si Home Assistant leyó el equipo hace poco (ver abajo) |
@@ -420,7 +422,11 @@ el equipo en Settings → Hosts), cuerpo JSON (gzip si `Content-Encoding: gzip`)
   "security": { ...solo si el server lo pidió: core.SecurityFacts... } }
 ```
 
-Respuesta: `{ "interval": 10, "detail": false, "logs": true, "security": false }`. El server le dice al agente
+Desde la versión con auto-update el cuerpo suma `"self_update": true|false` (siempre) y
+`"update_error": "..."` (solo si falló un pedido de actualización).
+
+Respuesta: `{ "interval": 10, "detail": false, "logs": true, "security": false, "update": "1.3.0" }`
+(`update` solo mientras hay un pedido). El server le dice al agente
 cada cuánto mandar y si hace falta el detalle (solo cuando alguien mira ese equipo en la UI):
 así el agente casi no hace nada la mayor parte del tiempo.
 
@@ -456,11 +462,66 @@ equipo apenas empieza.
 | Temperatura y potencia de CPU | hwmon, RAPL de `/sys` | zonas térmicas de ACPI y RAPL (contadores del kernel, sin drivers) o PawnIO si está |
 | GPU | NVML (amd64) | NVML (`nvml.dll`) |
 | Logs (`source`) | journald (`journald`, unit = unidad o contenedor), cursor en `StateDirectory` | Event Log System y Application, advertencia o más (`eventlog`, unit = proveedor), marcador por canal en `%ProgramData%\Sentinel` |
-| Actualizar | `sentinel agent update` o `install-agent.sh --update` | `sentinel agent update` o `install-agent.ps1 -Update` |
+| Actualizar | botón Update de la UI (`sentinel-agent-update.path`/`.service`), `sentinel agent update` o `install-agent.sh --update` | botón Update de la UI (el servicio se actualiza solo), `sentinel agent update` o `install-agent.ps1 -Update` |
 
 `sentinel agent update` baja de la última release de GitHub el asset
 `sentinel-<os>-<arch>[.exe]`, lo verifica contra `SHA256SUMS` y corriéndolo (`version`), lo
-reemplaza y reinicia el servicio. Los assets los deja `deploy/Dockerfile`.
+reemplaza y reinicia el servicio. Los assets los deja `deploy/Dockerfile`. `--version X.Y.Z`
+pide una release puntual; nunca baja de versión salvo con `--allow-downgrade` (la UI no lo
+usa). En Linux, como root, además instala o pone al día las units del auto-update (abajo),
+aunque ya esté en la última.
+
+### Auto-update del agente
+
+El botón Update (detalle del host, Settings → Hosts, "Update all" en Hosts) hace
+`POST /api/hosts/{id}/agent-update`. El server guarda el pedido (`hosts_updates`, uno por
+agente) y en la respuesta de cada push de ese agente manda `update: "X.Y.Z"` hasta que:
+
+- el agente vuelve con `version` ≥ X.Y.Z → `done`;
+- el agente manda `update_error` → `failed` con ese motivo;
+- pasan 10 minutos desde el pedido (con o sin pushes) → `failed` ("el agente no volvió con la
+  versión X en 10 minutos").
+
+La última versión es la del server (se publican con el mismo tag). Con el setting
+`hosts.agent_latest_github` se consulta también `releases/latest` de GitHub, como mucho cada
+6 h, y vale la más nueva de las dos; sin red queda la del server.
+
+El agente solo acepta una versión `X.Y.Z` (nada de sufijos, rutas ni flags), más nueva que la
+suya; nunca ejecuta otra cosa de la respuesta. Baja `sentinel-<os>-<arch>` de la release de
+**esa** versión y lo verifica contra el `SHA256SUMS` de la misma release. Un agente viejo
+ignora `update` y no manda `self_update`: la UI muestra "Update manual" con el comando.
+
+| | Linux | Windows |
+|---|---|---|
+| `self_update` | corre con `STATE_DIRECTORY` y `sentinel-agent-update.path` está habilitada (`paths.target.wants`) | corre como servicio con token elevado (LocalSystem) y puede escribir la carpeta del `.exe` |
+| Qué hace el agente | escribe `update-request` (solo `X.Y.Z\n`, con un rename) en su StateDirectory y borra el `update-result` anterior | `doUpdate` en otra goroutine: baja, verifica, renombra el `.exe` en uso a `.old`, pone el nuevo y lanza `sentinel agent restart` (proceso aparte) que reinicia `SentinelAgent` |
+| Quién reemplaza el binario | `sentinel-agent-update.service` (oneshot, root) | el agente (LocalSystem) |
+| Error | el updater deja `update-result` (`{version, ok, error, ts}`) y el agente lo manda en `update_error` | el de `doUpdate` o el de lanzar el reinicio, en `update_error` |
+
+Units de Linux (`deploy/`, copiadas en `internal/agent/units.go`; un test comprueba que sean
+iguales):
+
+- `sentinel-agent-update.path`: `PathExists=/var/lib/private/sentinel-agent/update-request`
+  (con `DynamicUser` el StateDirectory real está en `/var/lib/private`).
+- `sentinel-agent-update.service`: `Type=oneshot`, corre
+  `sentinel agent update --request /var/lib/private/sentinel-agent/update-request`. Lee el
+  archivo sin seguir links (`O_NOFOLLOW`, archivo común, 64 bytes como mucho) y lo borra antes
+  de hacer nada; si no es una versión `X.Y.Z` lo descarta sin repetir el contenido. Escribe
+  `update-result` con un temporal nuevo y un rename (no sigue un link que haya dejado el
+  agente). `ProtectSystem=strict` con escritura solo en `/usr/local/bin`,
+  `/etc/systemd/system` y el StateDirectory del agente.
+
+Las instalan `install-agent.sh` (instalación y `--update`) y `sentinel agent update` como root
+si faltan o cambiaron (`systemctl enable --now sentinel-agent-update.path`).
+
+**Primera vez** (agentes instalados antes del auto-update): un update manual.
+
+- Linux: `sudo sentinel agent update && sudo sentinel agent update`. La primera pasada (el
+  binario viejo) baja la versión nueva; la segunda, ya con el binario nuevo, instala las units
+  y reinicia el agente, que desde ahí informa `self_update: true`. Con `install-agent.sh
+  --update` desde una copia nueva de `deploy/` alcanza con una.
+- Windows: `& "$env:ProgramFiles\Sentinel\sentinel.exe" agent update` (o
+  `install-agent.ps1 -Update`) en PowerShell como administrador, una vez.
 
 ## Versiones
 

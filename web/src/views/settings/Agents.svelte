@@ -1,6 +1,7 @@
 <script lang="ts">
   // Settings → Hosts → Agentes: dar de alta un equipo genera su token, que se muestra
-  // una sola vez junto con la dirección del server y una prueba con curl.
+  // una sola vez junto con la dirección del server y una prueba con curl. La tabla muestra
+  // también la versión de cada agente frente a la última, con el botón Update.
   import { Plus, Trash2, Copy, Check, CircleAlert, KeyRound, Server } from "@lucide/svelte";
   import Banner from "../../components/Banner.svelte";
   import Empty from "../../components/Empty.svelte";
@@ -12,9 +13,20 @@
   import { tick } from "../../lib/now.svelte";
   import { ago, dayYear } from "../../lib/format";
   import { app, has } from "../../lib/app.svelte";
-  import type { Agent, Plug } from "../../lib/types";
+  import { hostsLive, seedHosts, watchHosts } from "../../lib/live.svelte";
+  import { vtag } from "../../lib/agentupdate";
+  import AgentVersion from "../../components/AgentVersion.svelte";
+  import type { Agent, HostSummary, Plug } from "../../lib/types";
 
   const agents = resource(() => get<Agent[]>("/api/hosts/agents"), { every: 30_000 });
+  // Versión y estado del update de cada agente: el resumen de /api/hosts, en vivo.
+  const hosts = resource(() => get<HostSummary[]>("/api/hosts"), { every: 60_000 });
+  $effect(() => {
+    const list = hosts.data;
+    if (!list) return;
+    seedHosts(list);
+    return watchHosts(list.filter((h) => h.kind === "agent").map((h) => h.id));
+  });
   // Enchufes que esperan su equipo: asociados a un id que no es de ningún agente, o sin
   // equipo (su propio id se sugiere, como "pc_main" para el enchufe "PC main").
   const plugs = resource(() => (has("power") ? get<Plug[]>("/api/power/plugs").catch(() => [] as Plug[]) : Promise.resolve([] as Plug[])));
@@ -111,7 +123,7 @@
   <div class="panel-head">
     <div>
       <h2>Agentes</h2>
-      <p class="sub">Hosts que mandan sus datos al server (el hub, las PCs). El server se mide solo y no aparece acá.</p>
+      <p class="sub">Hosts que mandan sus datos al server (el hub, las PCs). El server se mide solo y no aparece acá. Update baja la última versión del agente en ese host y lo reinicia.</p>
     </div>
     <span class="grow"></span>
     <button class="btn sm" onclick={start}><Plus size={14} /> Agregar host</button>
@@ -125,12 +137,20 @@
   {:else}
     <div class="table-wrap">
       <table class="data">
-        <thead><tr><th>Nombre</th><th>Id</th><th>Último dato</th><th>Alta</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+        <thead><tr><th>Nombre</th><th>Id</th><th>Versión</th><th>Última</th><th>Update</th><th>Último dato</th><th>Alta</th><th><span class="sr-only">Acciones</span></th></tr></thead>
         <tbody>
           {#each agents.data as a (a.id)}
             <tr>
               <td>{a.name}</td>
               <td class="mono muted">{a.id}</td>
+              {#if hostsLive[a.id]?.host.version}
+                {@const h = hostsLive[a.id].host}
+                <td class="mono">{vtag(h.version)}</td>
+                <td class="mono muted">{vtag(h.latest ?? "")}</td>
+                <td><AgentVersion host={h} compact /></td>
+              {:else}
+                <td class="muted" colspan="3">Todavía no mandó datos</td>
+              {/if}
               <td>{a.last_seen ? ago(a.last_seen, tick.now) : "Nunca"}</td>
               <td>{dayYear(a.created)}</td>
               <td class="actions"><button class="icon-btn del" title="Borrar" onclick={() => remove(a)}><Trash2 size={14} /></button></td>

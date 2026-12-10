@@ -17,6 +17,12 @@ type AgentPayload struct {
 	// Security: hechos de seguridad (security.go), solo si el server los pidió. Un agente
 	// viejo no lo manda.
 	Security *SecurityFacts `json:"security,omitempty"`
+	// SelfUpdate: el agente se puede actualizar solo cuando el server se lo pide
+	// (AgentResponse.Update). nil en un agente viejo; false si le falta el camino (en Linux,
+	// las units sentinel-agent-update.path y .service, que instala `sentinel agent update`).
+	SelfUpdate *bool `json:"self_update,omitempty"`
+	// UpdateError: por qué falló el último AgentResponse.Update (vacío si no falló o no hubo).
+	UpdateError string `json:"update_error,omitempty"`
 }
 
 // AgentResponse le dice al agente cómo seguir.
@@ -27,6 +33,10 @@ type AgentResponse struct {
 	// Security: juntar y mandar los hechos de seguridad en el próximo push (cada
 	// security.every o con un escaneo a pedido). Un server viejo no lo manda.
 	Security bool `json:"security,omitempty"`
+	// Update: versión (X.Y.Z) a la que se tiene que actualizar el agente, bajándola de la
+	// release de GitHub de esa versión. Se repite en cada respuesta hasta que el agente vuelve
+	// con esa versión o el pedido vence. Un agente viejo lo ignora.
+	Update string `json:"update,omitempty"`
 }
 
 // HostMetrics es el resumen barato que va en cada push. Punteros nil = no se puede medir.

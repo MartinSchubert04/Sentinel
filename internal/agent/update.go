@@ -27,12 +27,18 @@ import (
 // Windows, sentinel-agent con systemd en Linux). Se corre como administrador o root, a mano
 // o desde los instaladores (install-agent.ps1 -Update, install-agent.sh --update).
 //
+// Nunca baja de versión (salvo --allow-downgrade, que la UI no usa) y solo acepta versiones
+// X.Y.Z. El pedido que llega desde la UI pasa por selfupdate.go: en Windows lo hace el agente
+// mismo (corre como LocalSystem); en Linux el agente no es root y deja un archivo de pedido
+// que atiende sentinel-agent-update.service con `agent update --request` (request.go).
+//
 // Los assets de una release se llaman como los deja deploy/Dockerfile:
 // sentinel-<os>-<arch> (sentinel-windows-amd64.exe en Windows) y SHA256SUMS con el formato
 // de sha256sum.
 
 const (
 	defaultRepo = "MartinSchubert04/sentinel"
+	defaultAPI  = "https://api.github.com"
 	maxBinary   = 200 << 20
 )
 
@@ -76,82 +82,138 @@ var verifyBinary = func(path, want string) error {
 	return nil
 }
 
-func trimV(s string) string { return strings.TrimPrefix(strings.TrimSpace(s), "v") }
+func trimV(s string) string { return core.TrimV(s) }
+
+// updateOpts son las opciones de una actualización (flags de `agent update`, o lo que arma
+// el agente cuando el server le pide actualizarse).
+type updateOpts struct {
+	repo, api string
+	version   string // X.Y.Z; vacía = la última release
+	check     bool
+	force     bool
+	downgrade bool // permitir bajar de versión (solo con --allow-downgrade, a mano)
+	noRestart bool
+	binary    string
+	out       io.Writer
+}
 
 func runUpdate(args []string) error {
 	fs := flag.NewFlagSet("agent update", flag.ContinueOnError)
-	repo := fs.String("repo", defaultRepo, "repositorio de GitHub de las releases (dueño/nombre)")
-	version := fs.String("version", "", "versión a instalar (vX.Y.Z); por defecto, la última release")
-	check := fs.Bool("check", false, "solo decir si hay una versión nueva")
-	force := fs.Bool("force", false, "instalar aunque sea la misma versión")
-	noRestart := fs.Bool("no-restart", false, "no reiniciar el servicio")
-	binary := fs.String("binary", "", "binario a reemplazar (por defecto, este mismo)")
-	api := fs.String("api", "https://api.github.com", "API de GitHub")
+	o := updateOpts{out: os.Stdout}
+	fs.StringVar(&o.repo, "repo", defaultRepo, "repositorio de GitHub de las releases (dueño/nombre)")
+	fs.StringVar(&o.version, "version", "", "versión a instalar (X.Y.Z); por defecto, la última release")
+	fs.BoolVar(&o.check, "check", false, "solo decir si hay una versión nueva")
+	fs.BoolVar(&o.force, "force", false, "instalar aunque sea la misma versión")
+	fs.BoolVar(&o.downgrade, "allow-downgrade", false, "permitir instalar una versión más vieja que esta")
+	fs.BoolVar(&o.noRestart, "no-restart", false, "no reiniciar el servicio")
+	fs.StringVar(&o.binary, "binary", "", "binario a reemplazar (por defecto, este mismo)")
+	fs.StringVar(&o.api, "api", defaultAPI, "API de GitHub")
+	request := fs.String("request", "", "archivo de pedido que deja el agente (lo usa sentinel-agent-update.service)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if *request != "" {
+		return runRequest(*request, o)
+	}
+	// Linux como root: instala o pone al día el camino para que el agente se actualice desde
+	// la UI (units sentinel-agent-update.*). Antes de mirar la versión, así también sirve
+	// cuando ya está la última.
+	unitsChanged := false
+	if o.binary == "" && !o.check {
+		var err error
+		if unitsChanged, err = ensureUpdateUnits(o.out); err != nil {
+			fmt.Fprintf(o.out, "No se pudo instalar el auto-update: %v\n", err)
+		}
+	}
+	tag, err := doUpdate(o)
+	if err == nil && tag == "" && unitsChanged && !o.noRestart {
+		// Misma versión pero units nuevas: el agente lo informa (self_update) al arrancar.
+		return restartService()
+	}
+	return err
+}
+
+// doUpdate baja, verifica e instala la versión pedida (o la última). Devuelve la versión
+// instalada, o "" si no hizo falta instalar nada.
+func doUpdate(o updateOpts) (string, error) {
+	out := o.out
+	if out == nil {
+		out = io.Discard
+	}
+	if o.repo == "" {
+		o.repo = defaultRepo
+	}
+	if o.api == "" {
+		o.api = defaultAPI
+	}
 	hc := &http.Client{Timeout: 5 * time.Minute}
-	path := "/repos/" + *repo + "/releases/latest"
-	if *version != "" {
-		path = "/repos/" + *repo + "/releases/tags/v" + trimV(*version)
+	path := "/repos/" + o.repo + "/releases/latest"
+	if o.version != "" {
+		if _, ok := core.ParseSemver(o.version); !ok {
+			return "", fmt.Errorf("versión inválida %q: tiene que ser X.Y.Z", o.version)
+		}
+		path = "/repos/" + o.repo + "/releases/tags/v" + trimV(o.version)
 	}
 	var rel release
-	if err := getJSON(hc, strings.TrimRight(*api, "/")+path, &rel); err != nil {
-		return fmt.Errorf("release: %w", err)
+	if err := getJSON(hc, strings.TrimRight(o.api, "/")+path, &rel); err != nil {
+		return "", fmt.Errorf("release: %w", err)
 	}
 	if rel.Tag == "" {
-		return errors.New("release: la respuesta de GitHub no trae la versión")
+		return "", errors.New("release: la respuesta de GitHub no trae la versión")
 	}
 	cur := core.Version
-	if trimV(rel.Tag) == trimV(cur) && !*force {
-		fmt.Printf("Ya está la versión %s.\n", rel.Tag)
-		return nil
+	if trimV(rel.Tag) == trimV(cur) && !o.force {
+		fmt.Fprintf(out, "Ya está la versión %s.\n", rel.Tag)
+		return "", nil
 	}
-	if *check {
-		fmt.Printf("Hay una versión nueva: %s (esta es %s).\n", rel.Tag, cur)
-		return nil
+	if core.CompareSemver(rel.Tag, cur) < 0 && !o.downgrade {
+		return "", fmt.Errorf("la release %s es más vieja que esta (%s): no se baja de versión sin --allow-downgrade", rel.Tag, cur)
+	}
+	if o.check {
+		fmt.Fprintf(out, "Hay una versión nueva: %s (esta es %s).\n", rel.Tag, cur)
+		return "", nil
 	}
 	name := assetName(runtime.GOOS, runtime.GOARCH)
 	binURL, sumsURL := rel.asset(name), rel.asset("SHA256SUMS")
 	if binURL == "" {
-		return fmt.Errorf("la release %s no tiene %s", rel.Tag, name)
+		return "", fmt.Errorf("la release %s no tiene %s", rel.Tag, name)
 	}
 	if sumsURL == "" {
-		return fmt.Errorf("la release %s no tiene SHA256SUMS: no se puede verificar el binario", rel.Tag)
+		return "", fmt.Errorf("la release %s no tiene SHA256SUMS: no se puede verificar el binario", rel.Tag)
 	}
 	want, err := expectedSum(hc, sumsURL, name)
 	if err != nil {
-		return err
+		return "", err
 	}
 
-	exe := *binary
+	exe := o.binary
 	if exe == "" {
 		if exe, err = os.Executable(); err != nil {
-			return err
+			return "", err
 		}
 	}
 	if real, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = real
 	}
 	tmp := exe + ".new"
-	fmt.Printf("Bajando %s %s…\n", name, rel.Tag)
+	fmt.Fprintf(out, "Bajando %s %s…\n", name, rel.Tag)
 	if err := download(hc, binURL, tmp, want); err != nil {
 		os.Remove(tmp)
-		return err
+		return "", err
 	}
 	if err := verifyBinary(tmp, rel.Tag); err != nil {
 		os.Remove(tmp)
-		return err
+		return "", err
 	}
 	if err := replaceBinary(exe, tmp); err != nil {
 		os.Remove(tmp)
-		return fmt.Errorf("reemplazar %s: %w", exe, err)
+		return "", fmt.Errorf("reemplazar %s: %w", exe, err)
 	}
-	fmt.Printf("Instalada la versión %s en %s.\n", rel.Tag, exe)
-	if *noRestart {
-		return nil
+	fmt.Fprintf(out, "Instalada la versión %s en %s.\n", rel.Tag, exe)
+	if o.noRestart {
+		return rel.Tag, nil
 	}
-	return restartService()
+	return rel.Tag, restartService()
 }
 
 func getJSON(hc *http.Client, url string, v any) error {
