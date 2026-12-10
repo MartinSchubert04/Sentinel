@@ -28,12 +28,12 @@ type Module interface {
 
 // Env es lo que recibe cada módulo al crearse.
 type Env struct {
-	DB       *sql.DB   // la base compartida (SQLite, WAL)
-	Bus      *Bus      // eventos en vivo hacia la UI (SSE)
-	Settings *Store    // valores de los settings
-	DataDir  string    // carpeta de datos (la base, archivos subidos)
-	Log      Logger    // log propio de Sentinel; también entra en la sección Logs
-	Prune    *Budget   // presupuesto de espacio de la base
+	DB       *sql.DB // la base compartida (SQLite, WAL)
+	Bus      *Bus    // eventos en vivo hacia la UI (SSE)
+	Settings *Store  // valores de los settings
+	DataDir  string  // carpeta de datos (la base, archivos subidos)
+	Log      Logger  // log propio de Sentinel; también entra en la sección Logs
+	Prune    *Budget // presupuesto de espacio de la base
 	// Ingest manda líneas de log al módulo logs (las de los agentes, Docker, HA...).
 	// No bloquea: si el módulo logs está atrasado, descarta y cuenta lo descartado.
 	Ingest func(lines []LogLine)
@@ -41,11 +41,11 @@ type Env struct {
 
 // LogLine es una línea de log normalizada, venga de donde venga.
 type LogLine struct {
-	TS     int64             `json:"ts"`               // epoch en milisegundos
-	Host   string            `json:"host"`             // id del equipo: "server", "hub", "main"...
-	Source string            `json:"source"`           // journald, docker, ha, adguard, mqtt, sentinel, windows
-	Unit   string            `json:"unit,omitempty"`   // unidad de systemd, contenedor, integración de HA, canal de Windows
-	Level  string            `json:"level"`            // debug, info, notice, warn, error, crit
+	TS     int64             `json:"ts"`             // epoch en milisegundos
+	Host   string            `json:"host"`           // id del equipo: "server", "hub", "main"...
+	Source string            `json:"source"`         // journald, docker, ha, adguard, mqtt, sentinel, windows
+	Unit   string            `json:"unit,omitempty"` // unidad de systemd, contenedor, integración de HA, canal de Windows
+	Level  string            `json:"level"`          // debug, info, notice, warn, error, crit
 	Msg    string            `json:"msg"`
 	Fields map[string]string `json:"fields,omitempty"` // pid, identifier, entity_id, client_ip, etc.
 }
@@ -193,9 +193,9 @@ type Store struct {
 // cuando la base se pasa, se llama a los pruners de los que más se pasaron de su parte.
 type Budget struct {
 	mu      sync.Mutex
-	parts   map[string]float64                                // módulo -> fracción del total
+	parts   map[string]float64                                      // módulo -> fracción del total
 	pruners map[string]func(ctx context.Context, bytes int64) error // borrar al menos bytes, lo más viejo primero
-	sizers  map[string]func() int64                            // bytes que ocupa hoy el módulo
+	sizers  map[string]func() int64                                 // bytes que ocupa hoy el módulo
 }
 
 func NewBudget() *Budget {
