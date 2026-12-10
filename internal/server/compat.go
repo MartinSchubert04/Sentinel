@@ -131,6 +131,9 @@ func (c *liveCompat) handle(w http.ResponseWriter, r *http.Request) {
 
 func buildLive(equipo string, sum compatSummary, det core.HostDetail, pw compatPower) map[string]any {
 	m := sum.Metrics
+	if sum.Hostname == "" {
+		sum.Hostname = compatHost
+	}
 	equipos := []map[string]string{{"id": "", "nombre": sum.Hostname}}
 	plug := -1
 	for i, d := range pw.Devices {

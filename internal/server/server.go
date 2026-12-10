@@ -182,8 +182,11 @@ func (s *Server) Run(ctx context.Context, mods []core.Module) error {
 	defer cancel()
 	go s.ts.loop(ctx)
 	go s.budgetLoop(ctx)
+	var wg sync.WaitGroup
 	for _, m := range mods {
+		wg.Add(1)
 		go func() {
+			defer wg.Done()
 			defer func() {
 				if r := recover(); r != nil {
 					s.log.Log("error", m.Name(), "el módulo se cayó", "panic", fmt.Sprint(r))
@@ -207,9 +210,19 @@ func (s *Server) Run(ctx context.Context, mods []core.Module) error {
 			return err
 		}
 	}
+	cancel()
 	shut, c2 := context.WithTimeout(context.Background(), 5*time.Second)
 	defer c2()
-	return srv.Shutdown(shut)
+	err := srv.Shutdown(shut)
+	// Los módulos guardan su minuto en curso al terminar: esperarlos antes de cerrar la base.
+	done := make(chan struct{})
+	go func() { wg.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-shut.Done():
+	}
+	s.log.Log("info", "core", "detenido")
+	return err
 }
 
 // ---------- chequeo del header Host ----------
