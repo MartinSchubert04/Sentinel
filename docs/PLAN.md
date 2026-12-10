@@ -22,7 +22,8 @@ PCs), apps, Home Assistant, red y logs. Sucesor de `consumo-pc`.
   direcciones. Ejemplos con valores inventados (`192.0.2.x`, `example.ts.net`).
 - **UI en castellano**, Svelte 5 + Vite + TS, embebida con `go:embed`. Sin atajos de teclado
   estilo vim (pedido explícito); sí búsqueda/paleta con Ctrl+K.
-- Se reemplazan **Beszel, Dozzle, Glances y Dashy** cuando Sentinel cubra todo (v1.0.0).
+- Desde v1.0.0 Sentinel reemplaza a **Beszel** (equipos), **Dozzle** (logs), **Glances**
+  (recursos del server, también para HA) y **Dashy** (apps).
   HA usaba la integración Glances y `/api/live` de consumo-pc: `/api/live` sigue (compat) y
   la integración Glances se reemplaza por el package de HA que arma Sentinel (ver "Home
   Assistant: sensores de un equipo"), con los mismos entity_id.
@@ -370,6 +371,8 @@ reemplaza y reinicia el servicio. Los assets los deja `deploy/Dockerfile`.
 | v0.2.0 | Logs |
 | v0.3.0 | Hogar (Home Assistant) |
 | v0.4.0 | Agentes completos (Windows, actualización, enchufe ↔ equipo) |
-| v0.5.0 | Red |
-| v0.6.0 | Alertas |
-| v1.0.0 | Reemplaza Beszel, Dozzle, Glances y Dashy; CI y releases |
+| v0.5.0 | Look estilo Neovim/Ethereon, acento a elección |
+| v0.6.0 | Red |
+| v0.7.0 | Datos de los equipos y la tarifa para Home Assistant (reemplazo de la integración Glances) |
+| v0.8.0 | Alertas |
+| v1.0.0 | Reemplaza Beszel, Dozzle, Glances y Dashy |

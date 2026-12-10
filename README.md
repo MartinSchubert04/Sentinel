@@ -54,26 +54,36 @@ Todas las apps vivas del server, en contenedores o no, con su logo, una descripc
 </td>
 <td valign="top">
 
-**🏠 Hogar** <sub>en camino</sub><br>
-Home Assistant por WebSocket: estados en vivo por área, clima, luces, presencia y dispositivos.
+**🏠 Hogar**<br>
+Home Assistant por WebSocket: estados en vivo por área, clima, luces, presencia y dispositivos, y qué integraciones o entidades se cayeron. Al revés también: le pasa a Home Assistant los datos de los equipos y la tarifa real, con los mismos nombres que la integración Glances.
 
 </td>
 </tr>
 <tr>
 <td valign="top">
 
-**🌐 Red** <sub>en camino</sub><br>
+**🌐 Red**<br>
 Mapa de la red con el tipo de cada equipo, quién está conectado, qué dominios consulta cada uno (AdGuard) y las conexiones del server en vivo.
 
 </td>
 <td valign="top">
 
-**📜 Logs** <sub>en camino</sub><br>
+**📜 Logs**<br>
 journald, Docker, Home Assistant y agentes en un solo lugar, con búsqueda tipo `host:server level:error "timeout"`, facetas, histograma, contexto y en vivo.
 
 </td>
 </tr>
+<tr>
+<td colspan="2" valign="top">
+
+**🔔 Alertas**<br>
+Equipo sin respuesta, disco o temperatura altos, app caída, integración de Home Assistant rota, tope del subsidio, errores en los logs. Cada regla con umbral, cuánto tiene que durar y silencio; avisa por Home Assistant, ntfy, Telegram, WhatsApp o webhook, agrupado y con horario silencioso.
+
+</td>
+</tr>
 </table>
+
+Reemplaza a Beszel, Dozzle, Glances y Dashy con un solo servicio.
 
 - **Un binario.** Go sin cgo, UI embebida, SQLite adentro. Nada que levantar aparte.
 - **Liviano.** Mide caro solo cuando alguien mira; la base tiene un tope (1 GB por defecto) y se poda sola.
