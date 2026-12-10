@@ -103,8 +103,9 @@ func (m *Module) Settings() []core.Section {
 			{
 				Key: "hosts.logs", Label: "Pedir logs a los agentes", Type: "bool",
 				Help: "Si está activo, los agentes mandan sus logs (journald, Docker, eventos de Windows) " +
-					"junto con las métricas y entran en la sección Logs. Apagado, los agentes no los leen.",
-				Default: true,
+					"junto con las métricas y entran en la sección Logs. Apagado, los agentes no los leen. " +
+					"Viene apagado hasta que exista la sección Logs: antes se descartarían.",
+				Default: false,
 			},
 		},
 	}}
@@ -242,7 +243,7 @@ func (m *Module) Accept(p core.AgentPayload) core.AgentResponse {
 	return core.AgentResponse{
 		Interval: iv,
 		Detail:   m.wantDetail(p.ID),
-		Logs:     store.Bool(m.env.Settings, "hosts.logs", true),
+		Logs:     store.Bool(m.env.Settings, "hosts.logs", false),
 	}
 }
 
