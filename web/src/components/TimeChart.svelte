@@ -67,12 +67,12 @@
 
   // Etiquetas del eje X según lo que abarca el gráfico (no lo que hay entre dos marcas):
   // segundos solo si dura menos de 2 minutos, HH:MM hasta 2 días, día hasta 70, si no el mes.
-  function axisX(u: uPlot, splits: number[]) {
+  function axisX(u: uPlot, splits: (number | null)[]): (string | null)[] {
     const d = u.data[0] as number[];
     const lo = u.scales.x.min ?? d[0];
     const hi = u.scales.x.max ?? d[d.length - 1];
     const span = (hi - lo) * 1000;
-    return splits.map((s) => (span < 120_000 ? clock(s * 1000) : span <= 2 * 86400_000 ? hourMin(s * 1000) : span <= 70 * 86400_000 ? day(s * 1000) : monthShort(s * 1000)));
+    return splits.map((s) => (s == null ? null : span < 120_000 ? clock(s * 1000) : span <= 2 * 86400_000 ? hourMin(s * 1000) : span <= 70 * 86400_000 ? day(s * 1000) : monthShort(s * 1000)));
   }
 
   // Con columnas, el eje es por categorías: una marca por columna (salteando si no entran),
@@ -83,6 +83,25 @@
     const w = u.bbox.width / devicePixelRatio;
     const k = Math.max(1, Math.ceil(d.length / Math.max(1, Math.floor(w / 56))));
     return d.filter((_, i) => (d.length - 1 - i) % k === 0);
+  }
+
+  // uPlot centra cada etiqueta en su marca: la que cae cerca del borde (la última de las 24 h,
+  // por ejemplo) se cortaba. Las que no entran enteras en el lienzo no se escriben (la marca
+  // queda).
+  let measure: CanvasRenderingContext2D | null = null;
+  function fitX(font: string) {
+    return (u: uPlot, splits: number[]): (number | null)[] => {
+      measure ??= document.createElement("canvas").getContext("2d");
+      if (!measure || !splits.length) return splits;
+      measure.font = font;
+      const labels = axisX(u, splits);
+      const left = u.bbox.left / devicePixelRatio;
+      return splits.map((s, i) => {
+        const half = measure!.measureText(labels[i] ?? "").width / 2;
+        const at = left + u.valToPos(s, "x");
+        return at - half < 0 || at + half > u.width ? null : s;
+      });
+    };
   }
 
   let xr: [number, number] | undefined = undefined;
@@ -140,6 +159,7 @@
           ticks: { show: true, stroke: grid, width: 1, size: 4 },
           values: axisX,
           splits: kind === "bars" ? barSplits : undefined,
+          filter: fitX(font),
           space: 70,
         },
         {

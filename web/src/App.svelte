@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, type Component } from "svelte";
+  import { onMount, untrack, type Component } from "svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import Statusline from "./components/Statusline.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
@@ -12,7 +12,8 @@
   import Apps from "./views/Apps.svelte";
   import Later from "./views/Later.svelte";
   import NotFound from "./views/NotFound.svelte";
-  import { app, has, loadInfo } from "./lib/app.svelte";
+  import { app, checkVersion, has, loadInfo } from "./lib/app.svelte";
+  import { stream } from "./lib/stream.svelte";
   import { route } from "./lib/router.svelte";
   import { startPower } from "./lib/live.svelte";
   import { startAlerts } from "./lib/alerts.svelte";
@@ -23,6 +24,11 @@
   onMount(() => {
     installTooltips();
     loadInfo();
+  });
+
+  // Cada vez que el stream vuelve después de un corte, ¿cambió la versión del server?
+  $effect(() => {
+    if (stream.restored) untrack(checkVersion);
   });
 
   $effect(() => {

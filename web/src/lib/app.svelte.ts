@@ -7,6 +7,8 @@ export const app = $state({
   error: "",
   sidebarCollapsed: localStorage.getItem("sentinel.sidebar") === "1",
   paletteOpen: false,
+  /** Versión del server distinta de la que cargó esta página ("" si es la misma). */
+  newVersion: "",
 });
 
 export async function loadInfo() {
@@ -15,6 +17,19 @@ export async function loadInfo() {
     app.error = "";
   } catch (e) {
     app.error = errText(e);
+  }
+}
+
+/** Vuelve a pedir /api/core/info y compara la versión con la de esta página. Se llama cuando el
+ *  stream vuelve después de un corte (el server se reinicia al instalar una versión nueva), así
+ *  no hace falta preguntar cada tanto. No recarga sola: se perdería lo que se está haciendo. */
+export async function checkVersion() {
+  if (!app.info) return loadInfo();
+  try {
+    const i = await get<Info>("/api/core/info");
+    app.newVersion = i.version && i.version !== app.info.version ? i.version : "";
+  } catch {
+    /* sin respuesta: se vuelve a probar en el próximo corte */
   }
 }
 

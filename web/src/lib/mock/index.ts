@@ -4,6 +4,8 @@
 // Se activa con `npm run dev:mock` o con VITE_MOCK=1; en el build de producción no entra.
 //
 // Para probar la reconexión del stream: en la consola, __sentinelMock.drop(8000).
+// Para probar el aviso de versión nueva: __sentinelMock.upgrade("1.2.3") (corta el stream y
+// vuelve con otra versión, como un server que se reinicia).
 
 import type { Agent, App, AppOverride, Bill, BusEvent, Field, HostPoint, HostRange, HostSummary, Plug, PlugInput, PowerPoint, Range } from "../types";
 import * as D from "./data";
@@ -750,6 +752,11 @@ export function install() {
   (window as unknown as { EventSource: unknown }).EventSource = MockEventSource;
   (window as unknown as { __sentinelMock: unknown }).__sentinelMock = {
     drop(ms = 6000) {
+      downUntil = Date.now() + ms;
+      sources.forEach((s) => s.drop());
+    },
+    upgrade(version = "9.9.9", ms = 2000) {
+      D.info.version = version;
       downUntil = Date.now() + ms;
       sources.forEach((s) => s.drop());
     },

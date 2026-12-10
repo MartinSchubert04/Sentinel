@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
-	"hash/fnv"
 	"path"
 	"slices"
 	"strings"
@@ -193,42 +192,6 @@ func stripANSI(s string) string {
 		}
 	}
 	return b.String()
-}
-
-// dedupKey: equipo + unidad + mensaje en minúsculas, con los números como # y los espacios juntos.
-func dedupKey(l *Line) uint64 {
-	h := fnv.New64a()
-	h.Write([]byte(l.Host))
-	h.Write([]byte{0})
-	h.Write([]byte(l.Unit))
-	h.Write([]byte{0})
-	var buf [64]byte
-	b := buf[:0]
-	digit, space := false, false
-	for _, r := range strings.ToLower(l.Msg) {
-		switch {
-		case r >= '0' && r <= '9':
-			if !digit {
-				b = append(b, '#')
-			}
-			digit, space = true, false
-			continue
-		case r == ' ' || r == '\t':
-			if !space {
-				b = append(b, ' ')
-			}
-			digit, space = false, true
-			continue
-		}
-		digit, space = false, false
-		b = utf8.AppendRune(b, r)
-		if len(b) > 48 {
-			h.Write(b)
-			b = b[:0]
-		}
-	}
-	h.Write(b)
-	return h.Sum64()
 }
 
 // flush escribe la cola en una transacción.

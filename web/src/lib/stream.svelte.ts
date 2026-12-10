@@ -16,6 +16,9 @@ export const stream = $state({
   latency: null as number | null,
   /** Desde cuándo está caído (ms), para el texto de la statusline. */
   downSince: 0,
+  /** Cuántas veces volvió después de cortarse. El server se reinicia en cada versión nueva:
+   *  quien quiera enterarse mira este número (ver lib/app.svelte.ts). */
+  restored: 0,
 });
 
 type Handler = (e: BusEvent) => void;
@@ -64,6 +67,7 @@ function connect() {
   if (stream.status === "live") stream.status = "connecting";
   es = new EventSource(`/api/stream?topics=${encodeURIComponent(topics)}`);
   es.onopen = () => {
+    if (stream.status === "reconnecting") stream.restored++;
     stream.status = "live";
     stream.downSince = 0;
   };

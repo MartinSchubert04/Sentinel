@@ -10,7 +10,7 @@
 // Ingest no bloquea: filtra (nivel mínimo, unidades ignoradas, tope de líneas por segundo
 // por equipo) y encola; lo que no entra se descarta y se cuenta. Una goroutine escribe la
 // cola una vez por segundo en una sola transacción. La misma línea (equipo + unidad +
-// mensaje con los números cambiados por #) repetida dentro de la ventana de dedupe se guarda
+// mensaje sin lo que cambia: números, fechas, IPs:puerto, ids; ver dedupe.go) repetida dentro de la ventana de dedupe se guarda
 // una vez, con un contador (repeat) y la hora de la última (last_ts).
 //
 // Tablas:
@@ -163,7 +163,7 @@ func (m *Module) Settings() []core.Section {
 			},
 			{
 				Key: "logs.dedupe", Label: "Ventana de líneas repetidas", Type: "duration", Unit: "s",
-				Help: "La misma línea (mismo equipo, unidad y mensaje, sin contar los números) repetida " +
+				Help: "La misma línea (mismo equipo, unidad y mensaje, sin contar números, fechas, IPs ni ids) repetida " +
 					"dentro de este tiempo desde la primera se guarda una sola vez, con la cantidad de " +
 					"repeticiones (×N) y la hora de la última. 0 guarda todas. Más larga ahorra espacio " +
 					"pero junta más.",

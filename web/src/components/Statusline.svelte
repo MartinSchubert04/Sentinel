@@ -4,6 +4,7 @@
   //   b: la ruta (~/equipos/hub)
   //   c: latencia del stream (si se mide) y hora del último dato
   //   alertas: cuántas hay abiertas (link a la vista), con un punto del color de la más grave
+  //   nueva: si el server se actualizó mientras la página estaba abierta, un aviso que recarga
   //   x, y: host y versión del server
   //   z: el estado en vivo (rojo y parpadeando si se cortó)
   import { app } from "../lib/app.svelte";
@@ -27,7 +28,8 @@
   );
   const lastTitle = $derived(stream.lastTs ? `Último dato recibido ${ago(stream.lastTs, tick.now)}` : "Todavía no llegó ningún dato");
   // La versión del server ya puede traer la "v" (v0.1.2): no se agrega dos veces.
-  const version = $derived(app.info?.version ? (app.info.version.startsWith("v") ? app.info.version : `v${app.info.version}`) : "—");
+  const vtag = (v: string) => (v.startsWith("v") ? v : `v${v}`);
+  const version = $derived(app.info?.version ? vtag(app.info.version) : "—");
   const late = $derived(stream.lastTs > 0 && tick.now - stream.lastTs > 30_000);
 
   /** La sección de la ruta: la de NAV con el camino más largo que coincide. Así las secciones
@@ -70,6 +72,16 @@
     >
       {#if d.total}<span class="dot {firing ? d.top : 'off'}"></span>{d.total} {d.total === 1 ? "alerta" : "alertas"}{:else}sin alertas{/if}
     </a>
+  {/if}
+  {#if app.newVersion}
+    <button
+      type="button"
+      class="seg up"
+      onclick={() => location.reload()}
+      title="El server ya tiene Sentinel {vtag(app.newVersion)} y esta página es de la {version}. Recargá para usar la nueva (lo que no guardaste se pierde)."
+    >
+      <span class="dot"></span>versión nueva · recargar
+    </button>
   {/if}
   <span class="seg x ellipsis" title="Server de Sentinel">{host}</span>
   <span class="seg y" title="Versión de Sentinel">{version}</span>
@@ -181,6 +193,21 @@
   .al .dot.info,
   .al .dot.off {
     background: var(--text-3);
+  }
+  /* Versión nueva: discreto como el de alertas, con el punto en azul de "info". */
+  .up {
+    flex: none;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .up:hover {
+    background: var(--surface-2);
+  }
+  .up:focus-visible {
+    outline-offset: -1px;
+  }
+  .up .dot {
+    background: var(--info);
   }
   .late {
     color: var(--warn);
