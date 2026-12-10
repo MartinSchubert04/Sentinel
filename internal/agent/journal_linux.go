@@ -33,7 +33,8 @@ type logTail struct {
 	cmd    *exec.Cmd
 	ch     chan logItem
 	notify chan struct{}
-	done   chan struct{}
+	done   chan struct{} // lo cierra stop
+	exited chan struct{} // lo cierra el lector cuando journalctl termina
 }
 
 func newLogTail(host string) *logTail {
@@ -55,7 +56,18 @@ func newLogTail(host string) *logTail {
 	return t
 }
 
-func (t *logTail) running() bool { return t.cmd != nil }
+// running dice si journalctl sigue vivo (si se murió solo, el loop lo vuelve a arrancar).
+func (t *logTail) running() bool {
+	if t.cmd == nil {
+		return false
+	}
+	select {
+	case <-t.exited:
+		return false
+	default:
+		return true
+	}
+}
 
 // full avisa cuando hay suficientes líneas esperando como para adelantar el push.
 func (t *logTail) full() <-chan struct{} { return t.notify }
@@ -83,11 +95,13 @@ func (t *logTail) start() error {
 	t.cmd = cmd
 	t.ch = make(chan logItem, maxLogsPerPush)
 	t.done = make(chan struct{})
-	go t.read(out, t.ch, t.done)
+	t.exited = make(chan struct{})
+	go t.read(out, t.ch, t.done, t.exited)
 	return nil
 }
 
-func (t *logTail) read(out io.Reader, ch chan<- logItem, done <-chan struct{}) {
+func (t *logTail) read(out io.Reader, ch chan<- logItem, done <-chan struct{}, exited chan<- struct{}) {
+	defer close(exited)
 	br := bufio.NewReaderSize(out, maxLineBytes)
 	for {
 		line, err := br.ReadSlice('\n')

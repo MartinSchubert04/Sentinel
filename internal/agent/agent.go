@@ -160,6 +160,7 @@ type loop struct {
 	tail     *logTail
 	pending  []core.LogLine // logs mandados y todavía no confirmados
 	freeOS   bool
+	logsErr  string // último error al arrancar los logs (para no repetirlo)
 }
 
 func newLoop(id string, interval time.Duration, opts sysinfo.Options) *loop {
@@ -187,6 +188,10 @@ func (l *loop) build() *core.AgentPayload {
 	}
 	p.Logs = nil
 	if l.logs {
+		if !l.tail.running() && len(l.pending) == 0 { // journalctl terminó solo: se retoma del cursor
+			l.tail.stop()
+			l.startLogs()
+		}
 		if len(l.pending) == 0 { // si el push anterior falló, se reintenta lo mismo
 			l.pending = l.tail.drain(l.pending[:0], maxLogsPerPush)
 		}
@@ -224,8 +229,15 @@ func (l *loop) setLogs(on bool) {
 		l.pending = l.pending[:0]
 		return
 	}
+	l.startLogs()
+}
+
+func (l *loop) startLogs() {
 	if err := l.tail.start(); err != nil {
-		logf("logs: %v", err)
+		if msg := err.Error(); msg != l.logsErr { // avisar una vez, no en cada push
+			logf("logs: %s", msg)
+			l.logsErr = msg
+		}
 		l.logs = false
 	}
 }
