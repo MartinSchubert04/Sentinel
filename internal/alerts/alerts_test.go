@@ -339,6 +339,43 @@ func TestAppStopped(t *testing.T) {
 	}
 }
 
+// Una app oculta en Apps no avisa: ni parada ni cuando después se borra (llega como id oculto
+// sin estado).
+func TestAppHidden(t *testing.T) {
+	h := newHarness(t)
+	h.onlyRule("app_stopped")
+	h.m.rules[5].For = 0
+	h.event("apps.states", []map[string]any{
+		{"id": "mon", "name": "Mon", "kind": "docker", "state": "running", "parts": []map[string]any{{"name": "a", "state": "running"}, {"name": "b", "state": "running"}}},
+		{"id": "dash", "name": "Dash", "kind": "docker", "state": "running"},
+	})
+	h.m.evaluate()
+	// Se paran: avisan.
+	h.event("apps.states", []map[string]any{
+		{"id": "mon", "name": "Mon", "kind": "docker", "state": "stopped", "parts": []map[string]any{{"name": "a", "state": "stopped"}, {"name": "b", "state": "stopped"}}},
+		{"id": "dash", "name": "Dash", "kind": "docker", "state": "stopped"},
+	})
+	h.m.evaluate()
+	if n := len(h.active()); n != 3 {
+		t.Fatalf("tenían que avisar las tres: %+v", h.active())
+	}
+	// Se ocultan y se borran los contenedores: dejan de avisar (se resuelven pasado
+	// alerts.resolve_after, como cualquier recurso que ya no está).
+	h.event("apps.states", []map[string]any{
+		{"id": "mon", "hidden": true},
+		{"id": "dash", "hidden": true},
+	})
+	h.m.evaluate()
+	h.advance(2 * time.Minute)
+	h.m.evaluate()
+	if a := h.active(); len(a) != 0 {
+		t.Fatalf("ocultas no avisan: %+v", a)
+	}
+	if len(h.m.w.appSeen) != 0 {
+		t.Fatalf("las ocultas se olvidan: %+v", h.m.w.appSeen)
+	}
+}
+
 func TestHomeRules(t *testing.T) {
 	h := newHarness(t)
 	for i := range h.m.rules {

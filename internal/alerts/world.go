@@ -72,11 +72,12 @@ type powerSnap struct {
 }
 
 type appSnap struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Kind  string `json:"kind"`
-	State string `json:"state"`
-	Parts []struct {
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`
+	State  string `json:"state"`
+	Hidden bool   `json:"hidden"` // oculta en Apps: no avisa y se olvida lo que se sabía de ella
+	Parts  []struct {
 		Name  string `json:"name"`
 		State string `json:"state"`
 	} `json:"parts"`
@@ -200,7 +201,12 @@ func (w *world) updateApps(now time.Time) {
 			s.Running = ms
 		}
 	}
+	hidden := map[string]bool{}
 	for _, a := range w.apps {
+		if a.Hidden {
+			hidden[a.ID] = true
+			continue
+		}
 		if len(a.Parts) > 1 {
 			for _, p := range a.Parts {
 				note(a.ID+"/"+p.Name, a.ID, a.Name, p.Name, p.State)
@@ -211,6 +217,11 @@ func (w *world) updateApps(now time.Time) {
 	}
 	for k, s := range w.appSeen {
 		if present[k] {
+			continue
+		}
+		if hidden[s.ID] {
+			delete(w.appSeen, k) // oculta en Apps: no avisa
+			w.appsDirty = true
 			continue
 		}
 		if s.Running == 0 || (s.Gone > 0 && ms-s.Gone > appGoneForget.Milliseconds()) {

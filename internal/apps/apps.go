@@ -302,7 +302,15 @@ func (m *Module) publish(list []*App) {
 	if changed {
 		m.env.Bus.Publish("apps.list", vis)
 	}
-	states := statesOf(list)
+	m.mu.RLock()
+	var hidden []string
+	for id, ov := range m.overrides {
+		if ov.Hidden {
+			hidden = append(hidden, id)
+		}
+	}
+	m.mu.RUnlock()
+	states := statesOf(list, hidden)
 	ssig, _ := json.Marshal(states)
 	m.mu.Lock()
 	schanged := string(ssig) != m.lastStates
@@ -328,13 +336,16 @@ func (m *Module) publish(list []*App) {
 
 // AppState es un renglón de apps.states: el estado de cada app, también de las ocultas, las
 // paradas y los servicios sin web (apps.list los filtra según Settings). Los contenedores que
-// terminan bien y no se reinician (un "init" de compose) no van.
+// terminan bien y no se reinician (un "init" de compose) no van. Las ocultas van con Hidden
+// (las alertas no avisan por ellas), incluso si ya no existen: así una app que se ocultó y
+// después se borró no queda avisando que desapareció.
 type AppState struct {
-	ID    string      `json:"id"`
-	Name  string      `json:"name"`
-	Kind  string      `json:"kind"`
-	State string      `json:"state"`
-	Parts []PartState `json:"parts,omitempty"` // solo si la app tiene más de un contenedor
+	ID     string      `json:"id"`
+	Name   string      `json:"name"`
+	Kind   string      `json:"kind"`
+	State  string      `json:"state"`
+	Hidden bool        `json:"hidden,omitempty"`
+	Parts  []PartState `json:"parts,omitempty"` // solo si la app tiene más de un contenedor
 }
 
 type PartState struct {
@@ -342,10 +353,13 @@ type PartState struct {
 	State string `json:"state"`
 }
 
-func statesOf(list []*App) []AppState {
+// statesOf arma apps.states; hidden son los ids que el usuario ocultó (existan o no).
+func statesOf(list []*App, hidden []string) []AppState {
 	out := make([]AppState, 0, len(list))
+	seen := make(map[string]bool, len(list))
 	for _, a := range list {
-		s := AppState{ID: a.ID, Name: a.Name, Kind: a.Kind, State: a.State}
+		seen[a.ID] = true
+		s := AppState{ID: a.ID, Name: a.Name, Kind: a.Kind, State: a.State, Hidden: a.Hidden}
 		if len(a.Parts) > 1 {
 			for _, p := range a.Parts {
 				if !p.oneShot {
@@ -354,6 +368,12 @@ func statesOf(list []*App) []AppState {
 			}
 		}
 		out = append(out, s)
+	}
+	sort.Strings(hidden)
+	for _, id := range hidden {
+		if !seen[id] {
+			out = append(out, AppState{ID: id, Hidden: true})
+		}
 	}
 	return out
 }
