@@ -163,7 +163,7 @@
   const coreMax = $derived(detail ? Math.max(...detail.cores, 0) : 0);
 
   // ---------- sensores ----------
-  // Linux nombra los sensores "<chip> <entrada>": "it8689_70020407 temp3" → grupo "it8689",
+  // Linux nombra los sensores "<chip> <entrada>": "nct6798 temp3" → grupo "nct6798",
   // fila "temp3". Los nombres que no empiezan con un chip (minúsculas, sin espacios, como
   // coretemp, nvme o acpitz) van sin título. Los que valen 0 (un ventilador parado, una
   // entrada sin sonda) no se muestran.

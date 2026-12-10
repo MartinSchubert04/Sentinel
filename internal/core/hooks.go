@@ -17,6 +17,9 @@ var Hooks struct {
 	// por bucket de step segundos desde since. La clave es el inicio del bucket (ts/step*step).
 	// Con step menor a una hora sale de los minutos; si no, de las horas. Sin enchufes, nil.
 	HostPower func(ctx context.Context, host string, since, step int64) (map[int64]PowerAvg, error)
+	// HAExtra (billing): bloques `rest:` que se suman al package de Home Assistant de un
+	// equipo (la tarifa). Las rutas son relativas a la dirección de Sentinel.
+	HAExtra func() []HARest
 }
 
 // PowerAvg es la potencia promedio de un período: la del enchufe y, si el equipo la informó,

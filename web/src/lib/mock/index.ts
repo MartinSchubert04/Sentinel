@@ -646,6 +646,25 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
     if (h >= 0) D.hosts.splice(h, 1);
     return json({ ok: true });
   }
+  m = p.match(/^\/api\/hosts\/([^/]+)\/ha-package\.yaml$/);
+  if (m) {
+    // Un package corto con la forma del que arma internal/hosts/ha.go.
+    const h = D.hosts.find((x) => x.id === m![1]);
+    if (!h) return fail(404, "equipo desconocido");
+    const prefix = q.get("prefix") || h.name;
+    const base = (q.get("url") || location.origin).replace(/\/+$/, "");
+    const slug = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ']/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+    const sensor = (name: string, uid: string, tpl: string, extra: string) =>
+      `      - name: "${prefix} ${name}" # sensor.${slug(prefix + " " + name)}\n        unique_id: "sentinel_${h.id}_${uid}"\n        value_template: "{{ value_json.${tpl} | default(none) }}"\n${extra}`;
+    let y = `# Sentinel (mock) → Home Assistant: ${h.name} (${h.id})\nrest:\n  - resource: "${base}/api/hosts/${h.id}/ha"\n    scan_interval: ${q.get("scan") || 30}\n    timeout: 10\n    sensor:\n`;
+    y += sensor("CPU usage", "cpu", "cpu", `        unit_of_measurement: "%"\n        state_class: "measurement"\n`);
+    y += sensor("Memory usage", "ram", "ram", `        unit_of_measurement: "%"\n        state_class: "measurement"\n`);
+    y += sensor("Uptime", "uptime", "uptime_since", `        device_class: "timestamp"\n`);
+    if (q.get("tariff") !== "0")
+      y += `  - resource: "${base}/api/billing/tariff"\n    scan_interval: 900\n    timeout: 10\n    sensor:\n      - name: "Sentinel precio del kWh" # sensor.sentinel_precio_del_kwh\n        unique_id: "sentinel_billing_kwh_price"\n        value_template: "{{ (value_json.marginal | default({}, true)).final | default(none) }}"\n        unit_of_measurement: "ARS/kWh"\n        state_class: "measurement"\n`;
+    await wait(300);
+    return new Response(y, { headers: { "Content-Type": "text/yaml; charset=utf-8" } });
+  }
   m = p.match(/^\/api\/hosts\/([^/]+)(\/history)?$/);
   if (m) {
     const h = D.hosts.find((x) => x.id === m![1]);

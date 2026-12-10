@@ -49,6 +49,8 @@ func (m *Module) Routes(mux *http.ServeMux) {
 		}
 	})
 	mux.HandleFunc("GET /api/hosts/{id}", m.handleHost)
+	mux.HandleFunc("GET /api/hosts/{id}/ha", m.handleHA)
+	mux.HandleFunc("GET /api/hosts/{id}/ha-package.yaml", m.handleHAPackage)
 	mux.HandleFunc("GET /api/hosts/{id}/history", func(w http.ResponseWriter, r *http.Request) {
 		rng := r.URL.Query().Get("range")
 		pts, err := m.history(r.Context(), r.PathValue("id"), rng)

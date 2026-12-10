@@ -5,6 +5,7 @@
 //
 // Registra core.Hooks.PriceKWh (precio final de un kWh más en un momento dado) y usa
 // core.Hooks.EnergyKWh, si está, para ajustar la proyección con lo que miden los enchufes.
+// También registra core.Hooks.HAExtra: los sensores de la tarifa del package de Home Assistant.
 package billing
 
 import (
@@ -55,6 +56,7 @@ func New(env core.Env) core.Module {
 		}
 	}
 	core.Hooks.PriceKWh = m.PriceKWh
+	core.Hooks.HAExtra = m.haSensors
 	if env.Settings != nil && env.Settings.OnChange != nil {
 		env.Settings.OnChange(name+".", func(string) { m.refreshMarginal() })
 	}

@@ -1,7 +1,8 @@
 // Package hosts es el lado receptor de los equipos: el server mismo (su agente corre en
 // proceso y entra por Accept) y los agentes de los demás equipos (POST /api/hosts/push con su
 // token). Guarda el resumen por minuto y por hora, publica en vivo y pide el detalle caro
-// (núcleos, procesos, discos...) solo mientras alguien lo mira.
+// (núcleos, procesos, discos...) solo mientras alguien lo mira: una pestaña o Home Assistant
+// (ha.go: endpoint chato para sensores REST y el package de HA que los arma).
 //
 // Topics: hosts.live.<id> (resumen en cada push) y hosts.detail.<id> (lo caro). El detalle se
 // le pide al agente solo si alguien está suscripto a hosts.detail.<id>: la lista de equipos y
@@ -37,8 +38,10 @@ type Module struct {
 	tokens map[string]string // sha256 del token -> id del agente
 	names  map[string]string // id del agente -> nombre que le dieron al crearlo
 	powerW map[string]float64
-	now    func() time.Time
-	err    error // de la migración, se devuelve en Start
+	// haUntil: hasta cuándo un equipo cuenta como mirado por Home Assistant (ver ha.go).
+	haUntil map[string]time.Time
+	now     func() time.Time
+	err     error // de la migración, se devuelve en Start
 }
 
 type host struct {
@@ -60,11 +63,12 @@ type host struct {
 	detailTS int64
 	acc      acc
 	online   bool
+	boot     int64 // hora de arranque estabilizada, para HA (ver bootOf)
 }
 
 func New(env core.Env) core.Module {
 	m := &Module{env: env, hosts: map[string]*host{}, tokens: map[string]string{}, names: map[string]string{},
-		powerW: map[string]float64{}, now: time.Now}
+		powerW: map[string]float64{}, haUntil: map[string]time.Time{}, now: time.Now}
 	if m.err = m.init(); m.err != nil {
 		env.Log.Log("error", "hosts", "no se pudo preparar la base", "err", m.err)
 	}
@@ -120,6 +124,15 @@ func (m *Module) Settings() []core.Section {
 					"nuevo. Qué se guarda y por cuánto tiempo se elige en Settings → Logs. En Windows " +
 					"todavía no se leen.",
 				Default: true,
+			},
+			{
+				Key: "hosts.ha_hold", Label: "Detalle para Home Assistant", Type: "duration", Unit: "s",
+				Help: "Cuánto tiempo después de que Home Assistant lee un equipo (GET /api/hosts/<id>/ha, " +
+					"los sensores del package de Settings → Equipos) se le sigue pidiendo el detalle: " +
+					"discos por montaje, interfaces y sensores. Mientras tanto el equipo lo manda cada 25 s, " +
+					"no en cada envío. Conviene el doble del scan_interval de HA: si es más corto que el " +
+					"tiempo entre lecturas, HA recibe esos datos vacíos. El cambio vale desde la próxima lectura.",
+				Default: 120, Min: ptr(30), Max: ptr(3600),
 			},
 		},
 	}}
@@ -267,6 +280,9 @@ func (m *Module) acceptFrom(p core.AgentPayload, addr string) core.AgentResponse
 	if detail {
 		// Alguien mira el equipo: se actualiza más seguido mientras dure.
 		iv = min(iv, watchInterval)
+	} else {
+		// Home Assistant lo leyó hace poco: el detalle cada tanto, sin apurar al agente.
+		detail = m.haWants(p.ID)
 	}
 	return core.AgentResponse{
 		Interval: iv,
@@ -449,6 +465,7 @@ func (m *Module) deleteAgent(id string) (bool, error) {
 	}
 	delete(m.names, id)
 	delete(m.hosts, id)
+	delete(m.haUntil, id)
 	m.mu.Unlock()
 	if n > 0 {
 		m.env.Log.Log("info", "hosts", "agente dado de baja", "id", id)

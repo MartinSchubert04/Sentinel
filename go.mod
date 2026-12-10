@@ -7,6 +7,7 @@ require (
 	github.com/dslipak/pdf v0.0.2
 	github.com/ebitengine/purego v0.11.3
 	golang.org/x/sys v0.49.0
+	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.64.0
 )
 

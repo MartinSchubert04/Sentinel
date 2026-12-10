@@ -23,8 +23,9 @@ PCs), apps, Home Assistant, red y logs. Sucesor de `consumo-pc`.
 - **UI en castellano**, Svelte 5 + Vite + TS, embebida con `go:embed`. Sin atajos de teclado
   estilo vim (pedido explícito); sí búsqueda/paleta con Ctrl+K.
 - Se reemplazan **Beszel, Dozzle, Glances y Dashy** cuando Sentinel cubra todo (v1.0.0).
-  Ojo: HA usa la API de Glances (integración glances y sensores REST) y `/api/live` de
-  consumo-pc: antes de apagarlos, mover esos sensores a Sentinel.
+  HA usaba la integración Glances y `/api/live` de consumo-pc: `/api/live` sigue (compat) y
+  la integración Glances se reemplaza por el package de HA que arma Sentinel (ver "Home
+  Assistant: sensores de un equipo"), con los mismos entity_id.
 
 ## Estructura
 
@@ -90,7 +91,84 @@ amount}]`), `adjustments`, `previous_balance`, `subtotal`, `public_lighting`,
 | GET/POST `/api/hosts/agents` · DELETE `/api/hosts/agents/{id}` | agentes `[{id, name, created, last_seen}]`; el alta (`{id, name}`) devuelve además `token`, una sola vez |
 | POST `/api/hosts/push` | ingesta de agentes (ver abajo) |
 | topic `hosts.live.<id>` | el resumen, en cada push |
-| topic `hosts.detail.<id>` | `HostDetail`; el server se lo pide al agente solo si hay alguien suscripto a ese topic por nombre o por un prefijo de segmento (`Bus.Subscribers`; un stream sin topics no cuenta) |
+| topic `hosts.detail.<id>` | `HostDetail`; el server se lo pide al agente solo si hay alguien suscripto a ese topic por nombre o por un prefijo de segmento (`Bus.Subscribers`; un stream sin topics no cuenta) o si Home Assistant leyó el equipo hace poco (ver abajo) |
+| GET `/api/hosts/{id}/ha[?fan=<sensor>]` | JSON chato para sensores REST de HA (ver abajo); 404 si el equipo no existe |
+| GET `/api/hosts/{id}/ha-package.yaml?prefix=&url=&scan=&tariff=` | package de HA (`text/yaml`) con los sensores REST de ese equipo y, salvo `tariff=0`, los de la tarifa |
+
+#### Home Assistant: sensores de un equipo
+
+Reemplaza a la integración Glances de HA. `GET /api/hosts/{id}/ha`:
+
+```json
+{ "id": "server", "name": "...", "os": "linux", "online": true, "ts": 1765000000, "detail_ts": 1765000000,
+  "cpu": 12.3, "load1": 0.68, "ram": 25, "swap": 0, "uptime_since": "2025-12-06T05:46:40Z",
+  "cpu_temp": 50, "fan_rpm": 1100,
+  "gpu": { "name": "...", "util": 7, "mem": 25, "temp": 45, "w": 21.4 },
+  "disks": { "/": 25, "/mnt/data": 33.3 }, "ifaces": { "eth0": { "rx": 8, "tx": 2 } },
+  "sensors": { "nvme Composite": 41 }, "fans": { "it8720 fan1": 1100 } }
+```
+
+`cpu`, `ram`, `swap` y `disks` en %; `ifaces` en Mbit/s (las unidades con que HA mostraba y
+guardaba los de Glances); `sensors` son las temperaturas (°C) y `fans` los ventiladores (rpm)
+del detalle, con el nombre que les da sysinfo (`<chip de hwmon> <etiqueta>` en Linux).
+`fan_rpm` es el ventilador del resumen, o el de `?fan=<nombre>`. `uptime_since` es la hora de
+arranque (ISO, UTC), fija mientras no cambie más de un minuto (si no, HA la vería cambiar en
+cada lectura). Lo que el equipo no tiene es `null`; desconectado, todo `null` y los mapas
+vacíos; `load1` es `null` en Windows.
+
+**El detalle con HA.** Discos por montaje, interfaces y sensores salen del detalle. Cada
+pedido a `/ha` (o al package) deja al equipo "mirado por HA" por `hosts.ha_hold` (120 s; el
+doble del `scan_interval`): mientras tanto se le pide el detalle al agente cuando el último
+tiene 25 s o más, sin bajar su intervalo (una pestaña abierta lo baja a 3 s). El endpoint
+devuelve el último detalle que llegó si tiene hasta `hosts.ha_hold` de antigüedad; la primera
+lectura después de un rato sin HA trae los mapas vacíos (salvo `/`, que sale del resumen).
+
+**El package.** `ha-package.yaml` arma un bloque `rest:` con `resource` a `/ha` y
+`scan_interval` (`scan`, 30 s por defecto, 10–3600) y un sensor por dato, con `name`,
+`unique_id` estable (`sentinel_<id>_<dato>`), unidad, `device_class` y `state_class`, y
+`value_template` terminado en `| default(none)` (un dato que falta queda sin valor, no en 0).
+Al lado de cada nombre va comentado el entity_id que le da HA (`sensor.<slug del nombre>`).
+Si el equipo no tiene detalle todavía, espera hasta 15 s a que llegue; si no llega, sale sin
+discos, interfaces ni sensores y con un aviso arriba. `url` es la dirección con que HA llega a
+Sentinel (por defecto, la del pedido); `prefix` va adelante de cada nombre (por defecto, el
+nombre del equipo). Los nombres son los de la integración Glances (HA 2026.11, `glances_api`
+0.10), así con `prefix` igual al host que tenía Glances los entity_id no cambian:
+
+| Dato | Nombre (`<prefix> ...`) | Unidad | device_class | state_class |
+|---|---|---|---|---|
+| `cpu` | `CPU usage` | % | | measurement |
+| `load1` | `CPU load` | | | measurement |
+| `ram` | `Memory usage` | % | | measurement |
+| `swap` | `Swap usage` | % | | measurement |
+| `uptime_since` | `Uptime` | | timestamp | |
+| `disks[m]` | `<m> disk usage` (el de `/` da `..._disk_usage`) | % | | measurement |
+| `ifaces[i].rx`, `.tx` | `<i> RX`, `<i> TX` | Mbit/s | data_rate | measurement |
+| `sensors[s]` | `<etiqueta> temperature` | °C | temperature | measurement |
+| `fans[s]` | `<etiqueta> fan speed` | rpm | | measurement |
+| `gpu.util`, `.mem`, `.temp` | `<modelo> (GPU nvidia0) processor usage`, `memory usage`, `temperature` | %, %, °C | —, —, temperature | measurement |
+| `gpu.w` | `<modelo> (GPU nvidia0) power` (Glances no lo tenía) | W | power | measurement |
+| `cpu_temp`, `fan_rpm` | `CPU temperature`, `Fan speed`: solo si el detalle no trae temperaturas o ventiladores | °C, rpm | temperature, — | measurement |
+
+La etiqueta de un sensor sigue a Glances: en Linux, la de hwmon sin el chip (`nvme Composite`
+→ `Composite`); sin etiqueta, `<chip> <n>` con n desde 0 dentro del chip (`acpitz temp1` →
+`acpitz 0`); una etiqueta repetida suma ` <n>`. En Windows, el nombre tal cual. Las
+interfaces `veth*`, `br-*`, `docker*` y `lo` no van al package (cambian con los contenedores).
+
+Diferencias con Glances: `CPU load` de Glances era la carga de 15 minutos y acá es la de 1;
+la red, Glances la daba en B/s con Mbit/s como unidad sugerida (la que quedaba en HA): el
+sensor REST no tiene unidad sugerida y la manda directo en Mbit/s.
+
+**Tarifa** (`core.Hooks.HAExtra`, lo registra billing): dos bloques más, cada 900 s, contra
+`/api/billing/tariff` (`Sentinel precio del kWh`: `marginal.final`, `<moneda>/kWh`, sin
+device_class, measurement; `Sentinel impuestos de la factura`: `tax_pct`, %, measurement) y
+`/api/billing/forecast` (`Sentinel factura proyectada`: `lines.total`, `<moneda>`, monetary,
+total: HA no admite otra state_class para monetary). Sin facturas responden 404 y los sensores
+quedan sin valor. Van una sola vez: en el package de un segundo equipo, `tariff=0`.
+
+**Pasos en HA** (también en Settings → Equipos → Usar en Home Assistant): copiar el YAML a
+`config/packages/sentinel_<id>.yaml` (con `homeassistant: packages: !include_dir_named
+packages` en `configuration.yaml`), quitar la integración Glances de ese equipo (libera los
+entity_id) y reiniciar HA. La dirección de `url` tiene que estar en `core.allowed_hosts`.
 
 ### apps
 | GET `/api/apps[?all=1]` | `[{id, name, desc, icon (URL o null), url ("" = solo local), kind: docker\|service\|process, web, state: running\|stopped\|restarting\|unhealthy, since, uptime, cpu, ram, ports: [{port, proto, scope, web, url?}], container?, image?, project?, unit?, hidden, override?, auto: {name, desc, url}}]`; sin `all` no vienen las ocultas (ni, según Settings, las paradas o sin web) |
@@ -190,7 +268,8 @@ En el i5-10400 del server se espera hasta 1,5 veces eso (modernc es SQLite tradu
 2–3 veces más lento que el de C; por eso las sumas se hacen en Go y no con `GROUP BY`).
 
 ### compat
-`GET /api/live` con el formato de consumo-pc (lo leen sensores REST de Home Assistant).
+`GET /api/live` con el formato de consumo-pc (lo leen sensores REST de Home Assistant). Para
+equipos nuevos, mejor `/api/hosts/{id}/ha` y su package.
 
 ## Protocolo del agente
 

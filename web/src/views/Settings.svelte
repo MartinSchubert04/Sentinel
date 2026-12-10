@@ -1,6 +1,6 @@
 <script lang="ts">
   // Settings: las secciones que describe el backend (core.Section/Field), dibujadas en
-  // forma genérica, más paneles propios: Enchufes, Agentes, Apariencia y Datos. Cada sección se guarda
+  // forma genérica, más paneles propios: Enchufes, Agentes, Home Assistant, Apariencia y Datos. Cada sección se guarda
   // por separado; los errores del PUT aparecen debajo de cada campo.
   import { Save } from "@lucide/svelte";
   import PageHeader from "../components/PageHeader.svelte";
@@ -8,6 +8,7 @@
   import SettingField from "../components/SettingField.svelte";
   import PlugsPanel from "./settings/Plugs.svelte";
   import AgentsPanel from "./settings/Agents.svelte";
+  import HomeAssistantPanel from "./settings/HomeAssistant.svelte";
   import StoragePanel from "./settings/Storage.svelte";
   import AppearancePanel from "./settings/Appearance.svelte";
   import { ApiError, get, put, errText } from "../lib/api";
@@ -190,7 +191,7 @@
       {/each}
 
       {#if current === "power" && has("power")}<PlugsPanel />{/if}
-      {#if current === "hosts" && has("hosts")}<AgentsPanel />{/if}
+      {#if current === "hosts" && has("hosts")}<AgentsPanel /><HomeAssistantPanel />{/if}
       {#if current === "datos"}<StoragePanel />{/if}
       {#if current === "apariencia"}<AppearancePanel />{/if}
 
