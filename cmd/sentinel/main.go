@@ -15,6 +15,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -126,9 +127,15 @@ func importConsumo(args []string) error {
 	fs := flag.NewFlagSet("import-consumo", flag.ExitOnError)
 	dir := fs.String("dir", "", "carpeta de consumo-pc (la que tiene config.json, tuya.json y data/consumo.db)")
 	data := fs.String("data", "/mnt/data/sentinel", "carpeta de datos de Sentinel")
+	host := fs.String("host", "server", "equipo de Sentinel al que pasa el histórico de CPU, RAM, GPU y red de esa PC")
+	ramTotal := fs.Uint64("ram-total", 0, "RAM de esa PC en bytes, para pasar el % de RAM a bytes (por defecto, la de este equipo si --host es server)")
+	onlyHost := fs.Bool("solo-equipo", false, "importar solo el histórico del equipo, sin enchufes ni settings (para la base de otra PC)")
 	fs.Parse(args)
 	if *dir == "" {
 		return errors.New("falta --dir")
+	}
+	if *ramTotal == 0 && *host == "server" {
+		*ramTotal = localMemTotal()
 	}
 	if err := os.MkdirAll(*data, 0o750); err != nil {
 		return err
@@ -140,6 +147,13 @@ func importConsumo(args []string) error {
 	defer db.Close()
 	st, err := server.OpenSettings(db, *data)
 	if err != nil {
+		return err
+	}
+	hrows, err := hosts.ImportConsumo(db, filepath.Join(*dir, "data", "consumo.db"), *host, *ramTotal)
+	for _, k := range []string{"hosts_hour/" + *host, "hosts_minute/" + *host} {
+		fmt.Printf("filas nuevas %s: %d\n", k, hrows[k])
+	}
+	if err != nil || *onlyHost {
 		return err
 	}
 	stats, err := power.Import(db, st, *dir)
@@ -160,4 +174,19 @@ func importConsumo(args []string) error {
 	}
 	fmt.Println("Si Sentinel está corriendo, reinicialo para que tome los enchufes nuevos.")
 	return err
+}
+
+// localMemTotal lee la RAM total de /proc/meminfo; 0 si no se puede (por ejemplo en Windows).
+func localMemTotal() uint64 {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if f := strings.Fields(l); len(f) >= 2 && f[0] == "MemTotal:" {
+			kb, _ := strconv.ParseUint(f[1], 10, 64)
+			return kb * 1024
+		}
+	}
+	return 0
 }
