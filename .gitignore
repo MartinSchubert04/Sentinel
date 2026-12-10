@@ -1,0 +1,15 @@
+/sentinel
+/sentinel.exe
+/bin/
+/dist/
+web/node_modules/
+web/dist/
+*.log
+*.db
+*.db-wal
+*.db-shm
+secrets.json
+tuya.json
+*.pdf
+.env
+.claude/
