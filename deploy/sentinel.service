@@ -36,7 +36,9 @@ RestrictRealtime=yes
 RestrictNamespaces=yes
 LockPersonality=yes
 SystemCallArchitectures=native
-RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# AF_PACKET: nmap -sn manda ARP por la interfaz (sección Red); sin esto falla con
+# "dnet: Failed to open device".
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET
 UMask=0077
 # Liviano: si se pasa de esto, systemd lo frena antes que afecte al resto.
 MemoryHigh=256M
