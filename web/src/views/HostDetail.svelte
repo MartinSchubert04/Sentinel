@@ -106,7 +106,7 @@
   // aparte. "commit" y "commit_limit" (Windows) son la memoria comprometida, que no es RAM.
   const RAM_LABEL: Record<string, string> = {
     so: "Sistema",
-    contenedores: "Contenedores",
+    contenedores: "Containers",
     docker: "Docker",
     servicios: "Servicios",
     sesiones: "Sesiones",
@@ -115,7 +115,7 @@
     otros: "Otros",
     kernel: "Kernel y resto",
     modificada: "Modificada",
-    cache: "Caché",
+    cache: "Cache",
   };
   const RAM_COLOR: Record<string, string> = { so: "--s1", contenedores: "--s2", docker: "--s3", servicios: "--s1", sesiones: "--s4", procesos: "--s2", apps: "--s3", otros: "--s4", kernel: "--s5", modificada: "--s6", cache: "--s-other" };
   const RAM_HELP: Record<string, string> = {
@@ -198,43 +198,43 @@
 
 <PageHeader
   title={host?.name ?? id}
-  sub={host ? `${OS_LABEL[host.os] ?? host.os} · ${host.arch}${m ? ` · encendido hace ${duration(m.uptime)}` : ""}` : undefined}
-  back={{ href: href("equipos"), label: "Equipos" }}
+  sub={host ? `${OS_LABEL[host.os] ?? host.os} · ${host.arch}${m ? ` · uptime ${duration(m.uptime)}` : ""}` : undefined}
+  back={{ href: href("hosts"), label: "Hosts" }}
 >
   {#if st}<StateBadge tone={st.tone} label={st.label} />{/if}
   {#if has("logs")}<a class="btn sm" href={logsHref(`host:${id}`)}>Ver logs</a>{/if}
 </PageHeader>
 
 {#if full.error && !full.data}
-  <Banner text={full.error.includes("404") || full.error.includes("No existe") ? `No hay ningún equipo "${id}".` : `No se pudo cargar el equipo: ${full.error}`} retry={full.reload} />
+  <Banner text={full.error.includes("404") || full.error.includes("No existe") ? `No hay ningún host "${id}".` : `No se pudo cargar el host: ${full.error}`} retry={full.reload} />
 {:else}
   <div class="tiles" class:stale={host && !host.online}>
-    <StatTile label="CPU" value={m && host?.online ? pct(m.cpu) : null} loading={full.loading} sub={m ? [host?.os === "windows" ? "" : `carga ${num(m.load1, 2)}`, detail?.cpu_name ?? ""].filter(Boolean).join(" · ") || undefined : undefined} />
+    <StatTile label="CPU" value={m && host?.online ? pct(m.cpu) : null} loading={full.loading} sub={m ? [host?.os === "windows" ? "" : `load ${num(m.load1, 2)}`, detail?.cpu_name ?? ""].filter(Boolean).join(" · ") || undefined : undefined} />
     <StatTile label="RAM" value={m && host?.online ? bytes(m.ram_used) : null} loading={full.loading} sub={m ? `de ${bytesText(m.ram_total)}${m.swap_total ? ` · swap ${bytesText(m.swap_used)}` : ""}` : undefined}>
       {#if m}<div class="tile-meter"><Meter value={m.ram_used} max={m.ram_total} label="RAM usada" height={4} /></div>{/if}
     </StatTile>
     <StatTile
-      label="Temperatura"
-      help="Temperatura de la CPU o del SoC, la que informa el equipo. Abajo, la de la GPU si tiene."
+      label="Temp"
+      help="Temperatura de la CPU o del SoC, la que informa el host. Abajo, la de la GPU si tiene."
       value={m?.temp_c != null && host?.online ? temp(m.temp_c) : null}
       loading={full.loading}
-      sub={[m?.gpu && host?.online ? `GPU ${join(temp(m.gpu.temp_c))}` : "", m?.fan_rpm != null ? `ventilador ${num(m.fan_rpm)} RPM` : ""].filter(Boolean).join(" · ") || undefined}
+      sub={[m?.gpu && host?.online ? `GPU ${join(temp(m.gpu.temp_c))}` : "", m?.fan_rpm != null ? `fan ${num(m.fan_rpm)} RPM` : ""].filter(Boolean).join(" · ") || undefined}
     />
     <StatTile
       label="Potencia"
-      help="Del enchufe del equipo si tiene; si no, lo que informa el equipo (CPU y GPU)."
+      help="Del enchufe del host si tiene; si no, lo que informa el host (CPU y GPU)."
       value={host?.online ? watts(host.power_w) : null}
       loading={full.loading}
       sub={m ? [m.cpu_w != null ? `CPU ${join(watts(m.cpu_w))}` : "", m.gpu ? `GPU ${join(watts(m.gpu.power_w))}` : ""].filter(Boolean).join(" · ") || undefined : undefined}
     />
-    <StatTile label="Red" value={m && host?.online ? rate(m.net_rx) : null} loading={full.loading} sub={m ? `bajada · subida ${rateText(m.net_tx)}` : undefined} />
+    <StatTile label="Red RX" value={m && host?.online ? rate(m.net_rx) : null} loading={full.loading} sub={m ? `TX ${rateText(m.net_tx)}` : undefined} />
     <StatTile label="Disco" value={m ? pct(m.disk_total ? (m.disk_used / m.disk_total) * 100 : null) : null} loading={full.loading} sub={m ? `${bytesText(m.disk_used)} de ${bytesText(m.disk_total)}${root ? ` · ${root.mount}` : ""}` : undefined}>
       {#if m}<div class="tile-meter"><Meter value={m.disk_used} max={m.disk_total} label="Disco usado" height={4} /></div>{/if}
     </StatTile>
   </div>
 
   {#if host && !host.online}
-    <div class="gap"><Banner tone="warn" text="El equipo no manda datos {host.last_seen ? ago(host.last_seen, tick.now) : 'desde hace un rato'}. Lo que ves es lo último que llegó." /></div>
+    <div class="gap"><Banner tone="warn" text="El host no manda datos {host.last_seen ? ago(host.last_seen, tick.now) : 'desde hace un rato'}. Lo que ves es lo último que llegó." /></div>
   {/if}
 
   <section class="panel gap">
@@ -253,7 +253,7 @@
           title="Todavía no hay historia"
           text={hp.length === 1 && range !== "1h"
             ? `Hay un solo punto en este rango (${range === "24h" ? "uno cada 10 minutos" : range === "7d" ? "uno por hora" : range === "30d" ? "uno cada 6 horas" : "uno por día"}): el gráfico aparece con el segundo. En 1 h se ve antes.`
-            : "Se guarda un punto por minuto desde que el equipo empezó a mandar datos."}
+            : "Se guarda un punto por minuto desde que el host empezó a mandar datos."}
         />
       {:else}
         <div>
@@ -262,14 +262,14 @@
         </div>
         {#if tempChart.series.length}
         <div>
-          <h3 class="ch">Temperatura</h3>
+          <h3 class="ch">Temp</h3>
           <TimeChart label="Temperatura de la CPU y de la GPU" x={hx} ys={tempChart.ys} series={tempChart.series} height={170} yMin={20} threshold={{ value: tempWarn, label: `${tempWarn} °C` }} fmtY={(v) => num(v)} fmtTip={(v) => join(temp(v))} {fmtX} unit="°C" />
         </div>
         {/if}
         {#if powerChart.series.length}
         <div>
           <h3 class="ch">Potencia</h3>
-          <TimeChart label="Potencia del enchufe del equipo y de CPU y GPU que informa el equipo" x={hx} ys={powerChart.ys} series={powerChart.series} height={170} fmtY={(v) => num(v)} fmtTip={(v) => join(watts(v))} {fmtX} unit="W" />
+          <TimeChart label="Potencia del enchufe del host y de CPU y GPU que informa el host" x={hx} ys={powerChart.ys} series={powerChart.series} height={170} fmtY={(v) => num(v)} fmtTip={(v) => join(watts(v))} {fmtX} unit="W" />
         </div>
         {/if}
       {/if}
@@ -280,7 +280,7 @@
     <section class="panel gap">
       <Empty
         title={host?.online ? "Esperando el detalle" : "Sin detalle"}
-        text={host?.online ? "Núcleos, procesos, discos y contenedores llegan mientras mirás este equipo. Si no aparecen en unos segundos, el agente puede ser de una versión vieja." : "El detalle se pide al equipo mientras lo mirás, y ahora no responde."}
+        text={host?.online ? "Cores, procesos, discos y containers llegan mientras mirás este host. Si no aparecen en unos segundos, el agente puede ser de una versión vieja." : "El detalle se pide al host mientras lo mirás, y ahora está offline."}
       />
     </section>
   {:else}
@@ -288,14 +288,14 @@
     <div class="two gap" class:stale={detailStale}>
       <section class="panel">
         <div class="panel-head">
-          <h2>Núcleos</h2>
+          <h2>Cores</h2>
           <span class="sub">{detail.cores.length} · el más cargado al {pctText(coreMax)}</span>
         </div>
         <div class="panel-body cores">
           {#each detail.cores as c, i (i)}
-            <div class="core" title="Núcleo {i}: {pctText(c, 1)}">
+            <div class="core" title="Core {i}: {pctText(c, 1)}">
               <span class="idx mono">{i}</span>
-              <Meter value={c} label="Núcleo {i}" height={5} />
+              <Meter value={c} label="Core {i}" height={5} />
               <span class="num val">{pctText(c)}</span>
             </div>
           {/each}
@@ -339,11 +339,11 @@
             {/if}
             {#if commit}
               <p class="muted commit" title="Memoria que los programas reservaron y Windows garantiza (RAM más archivo de paginación). Si llega al límite, los programas no pueden pedir más.">
-                Comprometida: {bytesText(commit.used)}{commit.limit ? ` de ${bytesText(commit.limit)}` : ""}
+                Commit: {bytesText(commit.used)}{commit.limit ? ` de ${bytesText(commit.limit)}` : ""}
               </p>
             {/if}
           {:else}
-            <p class="muted">El equipo no informa el desglose de la memoria.</p>
+            <p class="muted">El host no informa el desglose de la memoria.</p>
           {/if}
         </div>
       </section>
@@ -356,9 +356,9 @@
         <div class="panel-body gpu">
           <div><span class="ml">Uso</span><span class="num mv">{pctText(g.util)}</span><Meter value={g.util} label="Uso de la GPU" height={4} /></div>
           <div><span class="ml">Memoria</span><span class="num mv">{bytesText(g.mem_used)} <span class="meta">de {bytesText(g.mem_total)}</span></span><Meter value={g.mem_used} max={g.mem_total} label="Memoria de la GPU" height={4} /></div>
-          <div><span class="ml">Temperatura</span><span class="num mv">{join(temp(g.temp_c))}</span></div>
+          <div><span class="ml">Temp</span><span class="num mv">{join(temp(g.temp_c))}</span></div>
           <div><span class="ml">Potencia</span><span class="num mv">{join(watts(g.power_w))}</span></div>
-          {#if g.fan_pct != null}<div><span class="ml">Ventilador</span><span class="num mv">{pctText(g.fan_pct)}</span></div>{/if}
+          {#if g.fan_pct != null}<div><span class="ml">Fan</span><span class="num mv">{pctText(g.fan_pct)}</span></div>{/if}
         </div>
       </section>
     {/if}
@@ -370,13 +370,13 @@
         <span class="grow"></span>
         <label class="inbox filter">
           <Search size={13} />
-          <input placeholder="Filtrar por nombre, PID o contenedor" bind:value={procQ} aria-label="Filtrar procesos" />
+          <input placeholder="Nombre, PID o container" bind:value={procQ} aria-label="Filtrar procesos" />
         </label>
       </div>
       <div class="proc-head" role="row">
         <span>PID</span>
         <span>Nombre</span>
-        <span>Contenedor</span>
+        <span>Container</span>
         <button class="sort" class:on={procSort === "cpu"} onclick={() => (procSort = "cpu")} aria-pressed={procSort === "cpu"}>CPU <ArrowDownUp size={11} /></button>
         <button class="sort" class:on={procSort === "rss"} onclick={() => (procSort = "rss")} aria-pressed={procSort === "rss"}>RAM <ArrowDownUp size={11} /></button>
       </div>
@@ -393,19 +393,19 @@
           {/snippet}
         </VirtualList>
       {:else}
-        <p class="panel-body muted">{procQ ? `Ningún proceso coincide con "${procQ}".` : "El equipo no informó procesos."}</p>
+        <p class="panel-body muted">{procQ ? `Ningún proceso coincide con "${procQ}".` : "El host no informó procesos."}</p>
       {/if}
     </section>
 
     {#if detail.containers.length}
       <section class="panel gap">
         <div class="panel-head">
-          <h2>Contenedores</h2>
-          <span class="sub">{detail.containers.filter((c) => c.state === "running").length} andando de {detail.containers.length}</span>
+          <h2>Containers</h2>
+          <span class="sub">{detail.containers.filter((c) => c.state === "running").length} de {detail.containers.length} running</span>
         </div>
         <div class="table-wrap">
           <table class="data">
-            <thead><tr><th>Nombre</th><th>Estado</th><th>Imagen</th><th class="r">CPU</th><th class="r">RAM</th><th class="r">Red ↓</th><th class="r">Red ↑</th><th class="r">Hace</th></tr></thead>
+            <thead><tr><th>Nombre</th><th>Estado</th><th>Imagen</th><th class="r">CPU</th><th class="r">RAM</th><th class="r">RX</th><th class="r">TX</th><th class="r">Uptime</th></tr></thead>
             <tbody>
               {#each detail.containers as c (c.id)}
                 {@const cs = containerStatus(c.state, c.health)}
@@ -431,7 +431,7 @@
         <div class="panel-head"><h2>Discos</h2></div>
         <div class="table-wrap">
           <table class="data">
-            <thead><tr><th>Montaje</th><th>Uso</th><th class="r">Libre</th><th class="r">Lectura</th><th class="r">Escritura</th></tr></thead>
+            <thead><tr><th>Montaje</th><th>Uso</th><th class="r">Libre</th><th class="r">Read</th><th class="r">Write</th></tr></thead>
             <tbody>
               {#each detail.disks as d (d.mount)}
                 <tr>
@@ -479,12 +479,12 @@
       <div class="panel-head"><h2>Interfaces de red</h2></div>
       <div class="table-wrap">
         <table class="data">
-          <thead><tr><th>Nombre</th><th>Estado</th><th>IPs</th><th class="r">Bajada</th><th class="r">Subida</th></tr></thead>
+          <thead><tr><th>Nombre</th><th>Estado</th><th>IPs</th><th class="r">RX</th><th class="r">TX</th></tr></thead>
           <tbody>
             {#snippet ifrow(f: (typeof ifaces)[number], sub = false)}
               <tr class:sub>
                 <td class="mono">{f.name}</td>
-                <td><StateBadge tone={f.up ? "ok" : "off"} label={f.up ? "Conectada" : "Desconectada"} /></td>
+                <td><StateBadge tone={f.up ? "ok" : "off"} label={f.up ? "Up" : "Down"} /></td>
                 <td class="mono muted">{f.ips?.join(", ") || "—"}</td>
                 <td class="r">{rateText(f.rx)}</td>
                 <td class="r">{rateText(f.tx)}</td>

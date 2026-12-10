@@ -60,7 +60,7 @@
 
 <p class="notice meta">
   <Info size={13} />
-  <span>Acá está solo lo que entra, sale o pasa por el server. El tráfico de cada equipo de la LAN no se ve sin el router: los equipos salen a internet por el router, no por el server. El total de la interfaz del server está en Equipos → server.</span>
+  <span>Acá está solo lo que entra, sale o pasa por el server. El tráfico de cada equipo de la LAN no se ve sin el router: los equipos salen a internet por el router, no por el server. El total de la interfaz del server está en Hosts → server.</span>
 </p>
 
 {#if error && !snap}
@@ -110,7 +110,7 @@
               <th>Proto</th>
               <th>Origen</th>
               <th>Destino</th>
-              <th class="r">Puerto</th>
+              <th class="r">Port</th>
               <th>Estado</th>
               {#if snap.acct}<th class="r">Tráfico</th><th class="r">Ahora</th>{/if}
             </tr>
@@ -129,7 +129,7 @@
                       {:else}
                         <span class="ellipsis" class:mono={!e.name}>{name(e)}</span>
                       {/if}
-                      {#if j === 1 && c.nat}<span class="chip" title="La respuesta viene de otra dirección: un puerto publicado de Docker que atiende un contenedor, o un contenedor que sale a internet.">NAT</span>{/if}
+                      {#if j === 1 && c.nat}<span class="chip" title="La respuesta viene de otra dirección: un puerto publicado de Docker que atiende un container, o un container que sale a internet.">NAT</span>{/if}
                     </span>
                   </td>
                 {/each}

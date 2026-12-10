@@ -29,7 +29,7 @@
   type Tab = "mapa" | "dispositivos" | "conexiones" | "dns";
   const TABS: { value: Tab; label: string }[] = [
     { value: "mapa", label: "Mapa" },
-    { value: "dispositivos", label: "Dispositivos" },
+    { value: "dispositivos", label: "Devices" },
     { value: "conexiones", label: "Conexiones" },
     { value: "dns", label: "DNS" },
   ];
@@ -110,8 +110,8 @@
 
 <div class="tiles">
   <StatTile
-    label="Conectados"
-    help="Equipos con alguna señal en los últimos minutos (ARP, router, DNS, escaneo o Tailscale). El tiempo se cambia en Settings → Red → Desconectado después de."
+    label="Online"
+    help="Equipos con alguna señal en los últimos minutos (ARP, router, DNS, escaneo o Tailscale). El tiempo se cambia en Settings → Red → Offline después de."
     value={list.data ? { v: num(online), u: `de ${num(devs.length)}` } : null}
     loading={list.loading}
     sub={list.data ? `${num(devs.filter((d) => d.net === "lan").length)} en la LAN · ${num(devs.filter((d) => d.net === "tailscale").length)} solo en el tailnet` : undefined}

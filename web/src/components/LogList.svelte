@@ -125,12 +125,12 @@
               <dl class="kv">
                 <dt>Fecha</dt>
                 <dd class="mono">{when(l.ts)}</dd>
-                <dt>Equipo</dt>
+                <dt>Host</dt>
                 <dd class="mono">{l.host}</dd>
-                <dt>Fuente</dt>
+                <dt>Source</dt>
                 <dd class="mono">{l.source}</dd>
-                {#if l.unit}<dt>Unidad</dt><dd class="mono">{l.unit}</dd>{/if}
-                <dt>Nivel</dt>
+                {#if l.unit}<dt>Unit</dt><dd class="mono">{l.unit}</dd>{/if}
+                <dt>Level</dt>
                 <dd class="mono">{l.level}</dd>
                 {#if l.repeat}
                   <dt>Repeticiones</dt>

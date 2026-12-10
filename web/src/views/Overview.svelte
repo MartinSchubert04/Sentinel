@@ -1,6 +1,6 @@
 <script lang="ts">
   // Resumen: lo que hay que mirar de un vistazo. Potencia ahora, plata de hoy y del mes,
-  // la próxima factura y el tope del subsidio, equipos y apps con problemas.
+  // la próxima factura y el tope del subsidio, hosts y apps con problemas.
   import { Server, LayoutGrid, ReceiptText, ChevronRight } from "@lucide/svelte";
   import PageHeader from "../components/PageHeader.svelte";
   import StatTile from "../components/StatTile.svelte";
@@ -38,7 +38,7 @@
     if (forecast.data?.currency) setCurrency(forecast.data.currency);
   });
 
-  // Equipos en vivo mientras el resumen está abierto.
+  // Hosts en vivo mientras el resumen está abierto.
   $effect(() => {
     const list = hosts.data;
     if (!list) return;
@@ -205,25 +205,25 @@
     <section class="panel">
       <div class="panel-head">
         <Server size={15} />
-        <h2>Equipos</h2>
-        {#if hosts.data}<span class="sub">{online} de {hosts.data.length} en línea</span>{/if}
+        <h2>Hosts</h2>
+        {#if hosts.data}<span class="sub">{online} de {hosts.data.length} online</span>{/if}
         <span class="grow"></span>
-        <a class="btn sm ghost" href={href("equipos")}>Ver todos <ChevronRight size={14} /></a>
+        <a class="btn sm ghost" href={href("hosts")}>Ver todos <ChevronRight size={14} /></a>
       </div>
       {#if hosts.loading}
         <div class="panel-body"><span class="skeleton" style="height: 120px"></span></div>
       {:else if hosts.error && !hosts.data}
-        <div class="panel-body"><Banner text="No se pudo cargar la lista de equipos: {hosts.error}" retry={hosts.reload} /></div>
+        <div class="panel-body"><Banner text="No se pudo cargar la lista de hosts: {hosts.error}" retry={hosts.reload} /></div>
       {:else if !liveHosts.length}
-        <Empty title="No hay equipos" text="El server se mide solo; los demás aparecen al instalarles el agente." action="Agregar un equipo" href={href("settings", "hosts")} />
+        <Empty title="No hay hosts" text="El server se mide solo; los demás aparecen al instalarles el agente." action="Agregar un host" href={href("settings", "hosts")} />
       {:else}
         <ul class="hosts">
           {#each liveHosts as s (s.host.id)}
             {@const st = hostStatus(s.host, tick.now)}
             <li>
-              <a href={href("equipos", s.host.id)} class:stale={!s.host.online}>
+              <a href={href("hosts", s.host.id)} class:stale={!s.host.online}>
                 <span class="hname ellipsis">{s.host.name}</span>
-                <StateBadge tone={st.tone} label={s.host.online ? "En línea" : "Sin respuesta"} title={st.label} />
+                <StateBadge tone={st.tone} label={s.host.online ? "Online" : "Offline"} title={st.label} />
                 <span class="num cell" title="CPU">{s.host.online ? pctText(s.host.cpu) : "—"}</span>
                 <span class="num cell" title={s.host.metrics?.gpu ? "Temperatura de la CPU y de la GPU" : "Temperatura de la CPU"}>{s.host.online ? tempsText(s.host) : "—"}</span>
                 <span class="num cell" title="Potencia">{s.host.online ? join(watts(s.host.power_w)) : "—"}</span>
@@ -241,7 +241,7 @@
       <div class="panel-head">
         <LayoutGrid size={15} />
         <h2>Apps</h2>
-        {#if apps.data}<span class="sub">{badApps.length ? `${badApps.length} con problemas de ${shownApps.length}` : `${shownApps.length} andando`}</span>{/if}
+        {#if apps.data}<span class="sub">{badApps.length ? `${badApps.length} con problemas de ${shownApps.length}` : `${shownApps.length} running`}</span>{/if}
         <span class="grow"></span>
         <a class="btn sm ghost" href={href("apps")}>Ver todas <ChevronRight size={14} /></a>
       </div>

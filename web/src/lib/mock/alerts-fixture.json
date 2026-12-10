@@ -19,14 +19,14 @@
     "threshold": 0,
     "for": 300,
     "exclude": [],
-    "title": "Equipo desconectado",
+    "title": "Host offline",
     "meta": {
      "kind": "host_offline",
-     "title": "Equipo desconectado",
-     "help": "Un equipo (el server o un agente) no manda datos hace más que \"para\". Se cuenta desde el último dato que mandó.",
+     "title": "Host offline",
+     "help": "Un host (el server o un agente) no manda datos hace más que \"For\". Se cuenta desde el último dato que mandó.",
      "source": "hosts",
      "threshold": false,
-     "exclude": "Equipos (id o nombre)"
+     "exclude": "Hosts (id o nombre)"
     },
     "active": 0
    },
@@ -42,13 +42,13 @@
     "meta": {
      "kind": "host_cpu",
      "title": "CPU alta",
-     "help": "El uso total de CPU de un equipo pasa el umbral durante \"para\".",
+     "help": "El uso total de CPU de un host pasa el umbral durante \"For\".",
      "source": "hosts",
      "unit": "%",
      "threshold": true,
      "min": 10,
      "max": 100,
-     "exclude": "Equipos (id o nombre)",
+     "exclude": "Hosts (id o nombre)",
      "hysteresis": "Se resuelve 10 puntos debajo del umbral."
     },
     "active": 0
@@ -61,15 +61,15 @@
     "threshold": 0,
     "for": 120,
     "exclude": [],
-    "title": "Temperatura alta",
+    "title": "Temp alta",
     "meta": {
      "kind": "host_temp",
-     "title": "Temperatura alta",
-     "help": "La temperatura de la CPU o de la GPU de un equipo pasa la \"Temperatura alta\" de Settings → Equipos (hosts.temp_warn) durante \"para\".",
+     "title": "Temp alta",
+     "help": "La temperatura de la CPU o de la GPU de un host pasa la \"Temp alta\" de Settings → Hosts (hosts.temp_warn) durante \"For\".",
      "source": "hosts",
      "unit": "°C",
      "threshold": false,
-     "exclude": "Equipos (id o nombre)",
+     "exclude": "Hosts (id o nombre)",
      "hysteresis": "Se resuelve 3 °C debajo del umbral."
     },
     "active": 0
@@ -86,13 +86,13 @@
     "meta": {
      "kind": "host_disk",
      "title": "Disco casi lleno",
-     "help": "El sistema de archivos raíz de un equipo está más lleno que el umbral.",
+     "help": "El sistema de archivos raíz de un host está más lleno que el umbral.",
      "source": "hosts",
      "unit": "%",
      "threshold": true,
      "min": 50,
      "max": 100,
-     "exclude": "Equipos (id o nombre)",
+     "exclude": "Hosts (id o nombre)",
      "hysteresis": "Se resuelve 2 puntos debajo del umbral."
     },
     "active": 0
@@ -109,13 +109,13 @@
     "meta": {
      "kind": "host_ram",
      "title": "RAM alta",
-     "help": "La RAM usada de un equipo pasa el umbral durante \"para\".",
+     "help": "La RAM usada de un host pasa el umbral durante \"For\".",
      "source": "hosts",
      "unit": "%",
      "threshold": true,
      "min": 10,
      "max": 100,
-     "exclude": "Equipos (id o nombre)",
+     "exclude": "Hosts (id o nombre)",
      "hysteresis": "Se resuelve 5 puntos debajo del umbral."
     },
     "active": 0
@@ -128,14 +128,14 @@
     "threshold": 0,
     "for": 120,
     "exclude": [],
-    "title": "App o contenedor parado",
+    "title": "App o container parado",
     "meta": {
      "kind": "app_stopped",
-     "title": "App o contenedor parado",
-     "help": "Una app o un contenedor que Sentinel vio andando está parado, reiniciándose, con errores o ya no aparece. Las que nunca se vieron andando no avisan; las que desaparecen dejan de avisar a las 24 h.",
+     "title": "App o container parado",
+     "help": "Una app o un container que Sentinel vio andando está stopped, restarting, unhealthy o ya no aparece. Las que nunca se vieron andando no avisan; las que desaparecen dejan de avisar a las 24 h.",
      "source": "apps",
      "threshold": false,
-     "exclude": "Apps o contenedores (id o nombre)"
+     "exclude": "Apps o containers (id o nombre)"
     },
     "active": 0
    },
@@ -147,11 +147,11 @@
     "threshold": 0,
     "for": 300,
     "exclude": [],
-    "title": "Enchufe sin respuesta",
+    "title": "Enchufe offline",
     "meta": {
      "kind": "plug_no_response",
-     "title": "Enchufe sin respuesta",
-     "help": "Un enchufe configurado no contesta por la red durante \"para\".",
+     "title": "Enchufe offline",
+     "help": "Un enchufe configurado no contesta por la red durante \"For\".",
      "source": "power",
      "threshold": false,
      "exclude": "Enchufes (id o nombre)"
@@ -170,7 +170,7 @@
     "meta": {
      "kind": "house_power",
      "title": "Consumo alto de la casa",
-     "help": "La potencia total que miden los enchufes pasa el umbral durante \"para\".",
+     "help": "La potencia total que miden los enchufes pasa el umbral durante \"For\".",
      "source": "power",
      "unit": "W",
      "threshold": true,
@@ -206,11 +206,11 @@
     "threshold": 0,
     "for": 300,
     "exclude": [],
-    "title": "Home Assistant desconectado",
+    "title": "Home Assistant offline",
     "meta": {
      "kind": "ha_offline",
-     "title": "Home Assistant desconectado",
-     "help": "Sentinel no está conectado con Home Assistant (caído, token inválido o sin red) durante \"para\". Solo si Hogar está configurado.",
+     "title": "Home Assistant offline",
+     "help": "Sentinel no está conectado con Home Assistant (caído, token inválido o sin red) durante \"For\". Solo si Hogar está configurado.",
      "source": "home",
      "threshold": false
     },
@@ -228,7 +228,7 @@
     "meta": {
      "kind": "ha_unavailable",
      "title": "Entidad de HA no disponible",
-     "help": "Una entidad de Home Assistant que andaba pasa a \"no disponible\" durante \"para\". Las que ya estaban no disponibles cuando Sentinel se conectó no avisan.",
+     "help": "Una entidad de Home Assistant que andaba pasa a \"no disponible\" durante \"For\". Las que ya estaban no disponibles cuando Sentinel se conectó no avisan.",
      "source": "home",
      "threshold": false,
      "exclude": "Entidades (id con *, por ejemplo sensor.patio_*)"
@@ -266,7 +266,7 @@
     "meta": {
      "kind": "ha_integrations",
      "title": "Integración de HA caída",
-     "help": "Una integración de Home Assistant no arrancó (error al configurar, reintentando...) durante \"para\".",
+     "help": "Una integración de Home Assistant no arrancó (error al configurar, reintentando...) durante \"For\".",
      "source": "home",
      "threshold": false,
      "exclude": "Integraciones (dominio o nombre)"
@@ -286,7 +286,7 @@
      "key": "alerts.interval",
      "label": "Evaluar cada",
      "type": "duration",
-     "help": "Cada cuánto se revisan todas las reglas. Además se revisan apenas llega un dato nuevo (como mucho una vez por segundo), así que esto importa sobre todo para el \"para\" de cada regla y para darse cuenta de que algo dejó de mandar datos.",
+     "help": "Cada cuánto se revisan todas las reglas. Además se revisan apenas llega un dato nuevo (como mucho una vez por segundo), así que esto importa sobre todo para el \"For\" de cada regla y para darse cuenta de que algo dejó de mandar datos.",
      "default": 15,
      "unit": "s",
      "min": 5,
@@ -316,7 +316,7 @@
      "key": "alerts.notify_resolved",
      "label": "Avisar cuando se resuelven",
      "type": "bool",
-     "help": "Si está activo, cuando una alerta que se avisó se resuelve llega otro mensaje (\"Resuelta: …\") por los mismos canales.",
+     "help": "Si está activo, cuando una alerta que se avisó se resuelve llega otro mensaje (\"Resolved: …\") por los mismos canales.",
      "default": true
     },
     {
@@ -357,30 +357,30 @@
     },
     {
      "key": "alerts.ha.min_severity",
-     "label": "Severidad mínima",
+     "label": "Min severity",
      "type": "select",
-     "help": "Desde qué severidad se avisa por este canal. La severidad de cada regla se elige en la vista Alertas → Reglas. Vale para el próximo aviso.",
+     "help": "Desde qué severity se avisa por este canal. La severity de cada regla se elige en la vista Alertas → Reglas. Vale para el próximo aviso.",
      "default": "warn",
      "options": [
       {
        "value": "info",
-       "label": "Todas (info, aviso y crítica)"
+       "label": "Todas (info, warn y crit)"
       },
       {
        "value": "warn",
-       "label": "Avisos y críticas"
+       "label": "Warn y crit"
       },
       {
        "value": "crit",
-       "label": "Solo críticas"
+       "label": "Solo crit"
       }
      ]
     },
     {
      "key": "alerts.ha.quiet_from",
-     "label": "Silencio desde",
+     "label": "Quiet hours desde",
      "type": "number",
-     "help": "Hora (0 a 23, hora del server) en que empieza el horario silencioso de este canal: en ese horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a \"Silencio hasta\", no hay horario silencioso. Por ejemplo, 0 y 8: de 0 a 8 h.",
+     "help": "Hora (0 a 23, hora del server) en que empiezan las quiet hours de este canal: en ese horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a \"Quiet hours hasta\", no hay quiet hours. Por ejemplo, 0 y 8: de 0 a 8 h.",
      "default": 0,
      "unit": "h",
      "min": 0,
@@ -388,9 +388,9 @@
     },
     {
      "key": "alerts.ha.quiet_to",
-     "label": "Silencio hasta",
+     "label": "Quiet hours hasta",
      "type": "number",
-     "help": "Hora (0 a 23) en que termina el horario silencioso: a esa hora en punto ya se avisa. Lo que disparó durante el silencio no se manda después.",
+     "help": "Hora (0 a 23) en que terminan las quiet hours: a esa hora en punto ya se avisa. Lo que disparó durante las quiet hours no se manda después.",
      "default": 0,
      "unit": "h",
      "min": 0,
@@ -398,9 +398,9 @@
     },
     {
      "key": "alerts.ha.quiet_crit",
-     "label": "Las críticas avisan igual",
+     "label": "Crit avisa en quiet hours",
      "type": "bool",
-     "help": "Si está activo, las alertas críticas se mandan también durante el horario silencioso.",
+     "help": "Si está activo, las alertas crit se mandan también durante las quiet hours.",
      "default": true
     }
    ]
@@ -431,30 +431,30 @@
     },
     {
      "key": "alerts.ntfy.min_severity",
-     "label": "Severidad mínima",
+     "label": "Min severity",
      "type": "select",
-     "help": "Desde qué severidad se avisa por este canal. La severidad de cada regla se elige en la vista Alertas → Reglas. Vale para el próximo aviso.",
+     "help": "Desde qué severity se avisa por este canal. La severity de cada regla se elige en la vista Alertas → Reglas. Vale para el próximo aviso.",
      "default": "warn",
      "options": [
       {
        "value": "info",
-       "label": "Todas (info, aviso y crítica)"
+       "label": "Todas (info, warn y crit)"
       },
       {
        "value": "warn",
-       "label": "Avisos y críticas"
+       "label": "Warn y crit"
       },
       {
        "value": "crit",
-       "label": "Solo críticas"
+       "label": "Solo crit"
       }
      ]
     },
     {
      "key": "alerts.ntfy.quiet_from",
-     "label": "Silencio desde",
+     "label": "Quiet hours desde",
      "type": "number",
-     "help": "Hora (0 a 23, hora del server) en que empieza el horario silencioso de este canal: en ese horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a \"Silencio hasta\", no hay horario silencioso. Por ejemplo, 0 y 8: de 0 a 8 h.",
+     "help": "Hora (0 a 23, hora del server) en que empiezan las quiet hours de este canal: en ese horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a \"Quiet hours hasta\", no hay quiet hours. Por ejemplo, 0 y 8: de 0 a 8 h.",
      "default": 0,
      "unit": "h",
      "min": 0,
@@ -462,9 +462,9 @@
     },
     {
      "key": "alerts.ntfy.quiet_to",
-     "label": "Silencio hasta",
+     "label": "Quiet hours hasta",
      "type": "number",
-     "help": "Hora (0 a 23) en que termina el horario silencioso: a esa hora en punto ya se avisa. Lo que disparó durante el silencio no se manda después.",
+     "help": "Hora (0 a 23) en que terminan las quiet hours: a esa hora en punto ya se avisa. Lo que disparó durante las quiet hours no se manda después.",
      "default": 0,
      "unit": "h",
      "min": 0,
@@ -472,9 +472,9 @@
     },
     {
      "key": "alerts.ntfy.quiet_crit",
-     "label": "Las críticas avisan igual",
+     "label": "Crit avisa en quiet hours",
      "type": "bool",
-     "help": "Si está activo, las alertas críticas se mandan también durante el horario silencioso.",
+     "help": "Si está activo, las alertas crit se mandan también durante las quiet hours.",
      "default": true
     }
    ]
@@ -505,30 +505,30 @@
     },
     {
      "key": "alerts.webhook.min_severity",
-     "label": "Severidad mínima",
+     "label": "Min severity",
      "type": "select",
-     "help": "Desde qué severidad se avisa por este canal. La severidad de cada regla se elige en la vista Alertas → Reglas. Vale para el próximo aviso.",
+     "help": "Desde qué severity se avisa por este canal. La severity de cada regla se elige en la vista Alertas → Reglas. Vale para el próximo aviso.",
      "default": "warn",
      "options": [
       {
        "value": "info",
-       "label": "Todas (info, aviso y crítica)"
+       "label": "Todas (info, warn y crit)"
       },
       {
        "value": "warn",
-       "label": "Avisos y críticas"
+       "label": "Warn y crit"
       },
       {
        "value": "crit",
-       "label": "Solo críticas"
+       "label": "Solo crit"
       }
      ]
     },
     {
      "key": "alerts.webhook.quiet_from",
-     "label": "Silencio desde",
+     "label": "Quiet hours desde",
      "type": "number",
-     "help": "Hora (0 a 23, hora del server) en que empieza el horario silencioso de este canal: en ese horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a \"Silencio hasta\", no hay horario silencioso. Por ejemplo, 0 y 8: de 0 a 8 h.",
+     "help": "Hora (0 a 23, hora del server) en que empiezan las quiet hours de este canal: en ese horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a \"Quiet hours hasta\", no hay quiet hours. Por ejemplo, 0 y 8: de 0 a 8 h.",
      "default": 0,
      "unit": "h",
      "min": 0,
@@ -536,9 +536,9 @@
     },
     {
      "key": "alerts.webhook.quiet_to",
-     "label": "Silencio hasta",
+     "label": "Quiet hours hasta",
      "type": "number",
-     "help": "Hora (0 a 23) en que termina el horario silencioso: a esa hora en punto ya se avisa. Lo que disparó durante el silencio no se manda después.",
+     "help": "Hora (0 a 23) en que terminan las quiet hours: a esa hora en punto ya se avisa. Lo que disparó durante las quiet hours no se manda después.",
      "default": 0,
      "unit": "h",
      "min": 0,
@@ -546,9 +546,9 @@
     },
     {
      "key": "alerts.webhook.quiet_crit",
-     "label": "Las críticas avisan igual",
+     "label": "Crit avisa en quiet hours",
      "type": "bool",
-     "help": "Si está activo, las alertas críticas se mandan también durante el horario silencioso.",
+     "help": "Si está activo, las alertas crit se mandan también durante las quiet hours.",
      "default": true
     }
    ]
@@ -592,30 +592,30 @@
     },
     {
      "key": "alerts.waha.min_severity",
-     "label": "Severidad mínima",
+     "label": "Min severity",
      "type": "select",
-     "help": "Desde qué severidad se avisa por este canal. La severidad de cada regla se elige en la vista Alertas → Reglas. Vale para el próximo aviso.",
+     "help": "Desde qué severity se avisa por este canal. La severity de cada regla se elige en la vista Alertas → Reglas. Vale para el próximo aviso.",
      "default": "warn",
      "options": [
       {
        "value": "info",
-       "label": "Todas (info, aviso y crítica)"
+       "label": "Todas (info, warn y crit)"
       },
       {
        "value": "warn",
-       "label": "Avisos y críticas"
+       "label": "Warn y crit"
       },
       {
        "value": "crit",
-       "label": "Solo críticas"
+       "label": "Solo crit"
       }
      ]
     },
     {
      "key": "alerts.waha.quiet_from",
-     "label": "Silencio desde",
+     "label": "Quiet hours desde",
      "type": "number",
-     "help": "Hora (0 a 23, hora del server) en que empieza el horario silencioso de este canal: en ese horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a \"Silencio hasta\", no hay horario silencioso. Por ejemplo, 0 y 8: de 0 a 8 h.",
+     "help": "Hora (0 a 23, hora del server) en que empiezan las quiet hours de este canal: en ese horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a \"Quiet hours hasta\", no hay quiet hours. Por ejemplo, 0 y 8: de 0 a 8 h.",
      "default": 0,
      "unit": "h",
      "min": 0,
@@ -623,9 +623,9 @@
     },
     {
      "key": "alerts.waha.quiet_to",
-     "label": "Silencio hasta",
+     "label": "Quiet hours hasta",
      "type": "number",
-     "help": "Hora (0 a 23) en que termina el horario silencioso: a esa hora en punto ya se avisa. Lo que disparó durante el silencio no se manda después.",
+     "help": "Hora (0 a 23) en que terminan las quiet hours: a esa hora en punto ya se avisa. Lo que disparó durante las quiet hours no se manda después.",
      "default": 0,
      "unit": "h",
      "min": 0,
@@ -633,9 +633,9 @@
     },
     {
      "key": "alerts.waha.quiet_crit",
-     "label": "Las críticas avisan igual",
+     "label": "Crit avisa en quiet hours",
      "type": "bool",
-     "help": "Si está activo, las alertas críticas se mandan también durante el horario silencioso.",
+     "help": "Si está activo, las alertas crit se mandan también durante las quiet hours.",
      "default": true
     }
    ]
@@ -666,30 +666,30 @@
     },
     {
      "key": "alerts.telegram.min_severity",
-     "label": "Severidad mínima",
+     "label": "Min severity",
      "type": "select",
-     "help": "Desde qué severidad se avisa por este canal. La severidad de cada regla se elige en la vista Alertas → Reglas. Vale para el próximo aviso.",
+     "help": "Desde qué severity se avisa por este canal. La severity de cada regla se elige en la vista Alertas → Reglas. Vale para el próximo aviso.",
      "default": "warn",
      "options": [
       {
        "value": "info",
-       "label": "Todas (info, aviso y crítica)"
+       "label": "Todas (info, warn y crit)"
       },
       {
        "value": "warn",
-       "label": "Avisos y críticas"
+       "label": "Warn y crit"
       },
       {
        "value": "crit",
-       "label": "Solo críticas"
+       "label": "Solo crit"
       }
      ]
     },
     {
      "key": "alerts.telegram.quiet_from",
-     "label": "Silencio desde",
+     "label": "Quiet hours desde",
      "type": "number",
-     "help": "Hora (0 a 23, hora del server) en que empieza el horario silencioso de este canal: en ese horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a \"Silencio hasta\", no hay horario silencioso. Por ejemplo, 0 y 8: de 0 a 8 h.",
+     "help": "Hora (0 a 23, hora del server) en que empiezan las quiet hours de este canal: en ese horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a \"Quiet hours hasta\", no hay quiet hours. Por ejemplo, 0 y 8: de 0 a 8 h.",
      "default": 0,
      "unit": "h",
      "min": 0,
@@ -697,9 +697,9 @@
     },
     {
      "key": "alerts.telegram.quiet_to",
-     "label": "Silencio hasta",
+     "label": "Quiet hours hasta",
      "type": "number",
-     "help": "Hora (0 a 23) en que termina el horario silencioso: a esa hora en punto ya se avisa. Lo que disparó durante el silencio no se manda después.",
+     "help": "Hora (0 a 23) en que terminan las quiet hours: a esa hora en punto ya se avisa. Lo que disparó durante las quiet hours no se manda después.",
      "default": 0,
      "unit": "h",
      "min": 0,
@@ -707,9 +707,9 @@
     },
     {
      "key": "alerts.telegram.quiet_crit",
-     "label": "Las críticas avisan igual",
+     "label": "Crit avisa en quiet hours",
      "type": "bool",
-     "help": "Si está activo, las alertas críticas se mandan también durante el horario silencioso.",
+     "help": "Si está activo, las alertas crit se mandan también durante las quiet hours.",
      "default": true
     }
    ]

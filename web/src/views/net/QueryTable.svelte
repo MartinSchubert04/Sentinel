@@ -25,7 +25,7 @@
     <thead>
       <tr>
         <th>Hora</th>
-        {#if showClient}<th>Equipo</th>{/if}
+        {#if showClient}<th>Device</th>{/if}
         <th>Dominio</th>
         <th>Tipo</th>
         <th>Resultado</th>

@@ -1,4 +1,4 @@
-// Tema de la interfaz: se elige en Settings → Apariencia y se guarda en este navegador
+// Tema de la interfaz: se elige en Settings → Theme y se guarda en este navegador
 // (localStorage), no en el server. Cada tema es un bloque de variables en styles/themes.css.
 import { applyAccent } from "./accent.svelte";
 

@@ -60,7 +60,7 @@ export const sourceLabel = (s: NetSource | string) => SOURCE_LABEL[s] ?? s;
 
 export const NAME_FROM: Record<string, string> = {
   user: "puesto a mano",
-  sentinel: "equipo de Sentinel",
+  sentinel: "host de Sentinel",
   ha: "Home Assistant",
   adguard: "AdGuard",
   tailscale: "Tailscale",
@@ -75,9 +75,9 @@ export function endpointName(e: NetEndpoint): string {
 }
 
 export const ENDPOINT_KIND: Record<string, string> = {
-  device: "Dispositivo",
+  device: "Device",
   server: "El server",
-  container: "Contenedor",
+  container: "Container",
   process: "Proceso del server",
   internet: "Internet",
   other: "Otro",

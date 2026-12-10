@@ -80,7 +80,7 @@
   </label>
   <div class="sel"><Select bind:value={kind} options={kindOptions} label="Filtrar por tipo" compact /></div>
   <div class="sel"><Select bind:value={source} options={sourceOptions} label="Filtrar por fuente" compact /></div>
-  <Seg bind:value={onl} label="Estado" options={[{ value: "all", label: "Todos" }, { value: "on", label: "Conectados" }, { value: "off", label: "Desconectados" }]} />
+  <Seg bind:value={onl} label="Estado" options={[{ value: "all", label: "Todos" }, { value: "on", label: "Online" }, { value: "off", label: "Offline" }]} />
   <span class="grow"></span>
   <Seg bind:value={group} label="Agrupar" options={[{ value: "kind", label: "Por tipo" }, { value: "none", label: "Sin agrupar" }]} />
 </div>
@@ -95,7 +95,7 @@
       <table class="data">
         <thead>
           <tr>
-            <th aria-sort={ariaSort("name")}><button class="sort" onclick={() => setSort("name")}>Equipo {#if sort.col === "name"}{#if sort.asc}<ArrowUp size={11} />{:else}<ArrowDown size={11} />{/if}{/if}</button></th>
+            <th aria-sort={ariaSort("name")}><button class="sort" onclick={() => setSort("name")}>Device {#if sort.col === "name"}{#if sort.asc}<ArrowUp size={11} />{:else}<ArrowDown size={11} />{/if}{/if}</button></th>
             <th>Estado</th>
             <th>Tipo</th>
             <th aria-sort={ariaSort("vendor")}><button class="sort" onclick={() => setSort("vendor")}>Fabricante {#if sort.col === "vendor"}{#if sort.asc}<ArrowUp size={11} />{:else}<ArrowDown size={11} />{/if}{/if}</button></th>
@@ -110,7 +110,7 @@
           {#each groups as g (g.kind)}
             {#if g.kind}
               {@const GI = kindIcon(g.kind)}
-              <tr class="grp"><td colspan="9"><GI size={13} /> {kindLabel(g.kind)} <span class="meta num">{g.rows.filter((d) => d.online).length} de {g.rows.length} conectados</span></td></tr>
+              <tr class="grp"><td colspan="9"><GI size={13} /> {kindLabel(g.kind)} <span class="meta num">{g.rows.filter((d) => d.online).length} de {g.rows.length} online</span></td></tr>
             {/if}
             {#each g.rows as d (d.id)}
               {@const Icon = kindIcon(d.kind)}
@@ -125,7 +125,7 @@
                   {#if d.override}<span class="chip" title="Nombre o tipo puestos a mano">editado</span>{/if}
                   </div>
                 </td>
-                <td><StateBadge tone={d.online ? "ok" : "off"} label={d.online ? "Conectado" : "Desconectado"} /></td>
+                <td><StateBadge tone={d.online ? "ok" : "off"} label={d.online ? "Online" : "Offline"} /></td>
                 <td class="kind" title={d.override?.kind ? `Puesto a mano. Automático: ${kindLabel(d.auto_kind)}` : d.kind_why}>{kindLabel(d.kind)}</td>
                 <td class="ellipsis vendor">{d.vendor ?? ""}</td>
                 <td class="mono">{d.ip ?? ""}{#if (d.ips?.length ?? 0) > 1}<span class="meta" title={d.ips.join("\n")}> +{d.ips.length - 1}</span>{/if}</td>

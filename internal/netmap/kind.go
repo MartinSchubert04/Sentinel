@@ -137,15 +137,15 @@ func classify(in kindInput) (kind, why string) {
 	hostOS, arch := strings.ToLower(in.HostOS), strings.ToLower(in.HostArch)
 	switch {
 	case hostOS == "windows":
-		sb.add(KindPC, 60, "Equipo de Sentinel con Windows")
+		sb.add(KindPC, 60, "Host de Sentinel con Windows")
 	case hostOS == "linux" && (arch == "arm64" || arch == "arm") && strings.Contains(vendor, "raspberry"):
-		sb.add(KindRaspberry, 70, "Equipo de Sentinel en una Raspberry Pi")
+		sb.add(KindRaspberry, 70, "Host de Sentinel en una Raspberry Pi")
 	case hostOS == "linux" && (arch == "arm64" || arch == "arm"):
-		sb.add(KindRaspberry, 30, "Equipo de Sentinel con Linux en ARM")
+		sb.add(KindRaspberry, 30, "Host de Sentinel con Linux en ARM")
 	case hostOS == "linux":
-		sb.add(KindServer, 40, "Equipo de Sentinel con Linux")
+		sb.add(KindServer, 40, "Host de Sentinel con Linux")
 	case hostOS == "darwin":
-		sb.add(KindLaptop, 40, "Equipo de Sentinel con macOS")
+		sb.add(KindLaptop, 40, "Host de Sentinel con macOS")
 	}
 	if vendor != "" {
 		for _, r := range vendorRules {

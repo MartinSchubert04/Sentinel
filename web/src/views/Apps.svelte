@@ -122,7 +122,7 @@
   <Banner text="No se pudo cargar la lista de apps: {apps.error}" retry={apps.reload} />
 {:else if !apps.data?.length}
   <div class="panel">
-    <Empty icon={LayoutGrid} title="No se encontró ninguna app" text="Sentinel lista los contenedores de Docker, los servicios con puertos abiertos y lo publicado con tailscale serve. Revisá el socket de Docker en Settings." action="Ir a Settings → Apps" href={href("settings", "apps")} />
+    <Empty icon={LayoutGrid} title="No se encontró ninguna app" text="Sentinel lista los containers de Docker, los servicios con puertos abiertos y lo publicado con tailscale serve. Revisá el socket de Docker en Settings." action="Ir a Settings → Apps" href={href("settings", "apps")} />
   </div>
 {:else if !list.length}
   <div class="panel">
@@ -153,7 +153,7 @@
           <span class="desc ellipsis">{a.desc || "Sin descripción"}</span>
           <div class="foot">
             <StateBadge tone={st.tone} label={st.label} />
-            <span class="meta ellipsis" title={portList(a).length > 1 ? `Puertos: ${portList(a).join(", ")}` : undefined}>{KIND[a.kind] ?? a.kind}{a.ports.length ? ` · ${ports(a)}` : ""}</span>
+            <span class="meta ellipsis" title={portList(a).length > 1 ? `Ports: ${portList(a).join(", ")}` : undefined}>{KIND[a.kind] ?? a.kind}{a.ports.length ? ` · ${ports(a)}` : ""}</span>
             {#if a.hidden}<span class="chip"><EyeOff size={11} /> Oculta</span>{/if}
           </div>
         </div>
@@ -194,11 +194,11 @@
     <dl class="kv">
       <dt>Tipo</dt>
       <dd>{KIND[editing.kind] ?? editing.kind}</dd>
-      {#if editing.container}<dt>Contenedor</dt><dd class="mono">{editing.container}{#if has("logs")} · <a href={logsHref(`unit:${editing.container}`)}>Ver logs</a>{/if}</dd>{/if}
+      {#if editing.container}<dt>Container</dt><dd class="mono">{editing.container}{#if has("logs")} · <a href={logsHref(`unit:${editing.container}`)}>Ver logs</a>{/if}</dd>{/if}
       {#if editing.image}<dt>Imagen</dt><dd class="mono ellipsis">{editing.image}</dd>{/if}
       {#if editing.project}<dt>Compose</dt><dd class="mono">{editing.project}</dd>{/if}
-      {#if editing.unit}<dt>Unidad</dt><dd class="mono">{editing.unit}{#if has("logs")} · <a href={logsHref(`unit:${editing.unit}`)}>Ver logs</a>{/if}</dd>{/if}
-      <dt>Puertos</dt>
+      {#if editing.unit}<dt>Unit</dt><dd class="mono">{editing.unit}{#if has("logs")} · <a href={logsHref(`unit:${editing.unit}`)}>Ver logs</a>{/if}</dd>{/if}
+      <dt>Ports</dt>
       <dd class="mono">{editing.ports.map((p) => `${p.port}/${p.proto}${p.scope === "local" ? " (local)" : ""}`).join(", ") || "—"}</dd>
       {#if editing.title}<dt>Título de la página</dt><dd class="ellipsis">{editing.title}</dd>{/if}
     </dl>

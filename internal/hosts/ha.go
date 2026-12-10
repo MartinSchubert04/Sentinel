@@ -217,7 +217,7 @@ func (m *Module) handleHA(w http.ResponseWriter, r *http.Request) {
 	_, ok := m.hosts[id]
 	m.mu.Unlock()
 	if !ok {
-		writeErr(w, http.StatusNotFound, "equipo desconocido")
+		writeErr(w, http.StatusNotFound, "host desconocido")
 		return
 	}
 	m.haLease(id)
@@ -234,7 +234,7 @@ func (m *Module) handleHAPackage(w http.ResponseWriter, r *http.Request) {
 	_, ok := m.hosts[id]
 	m.mu.Unlock()
 	if !ok {
-		writeErr(w, http.StatusNotFound, "equipo desconocido")
+		writeErr(w, http.StatusNotFound, "host desconocido")
 		return
 	}
 	scan := 30
@@ -285,7 +285,7 @@ func (m *Module) handleHAPackage(w http.ResponseWriter, r *http.Request) {
 	}
 	note := ""
 	if det == nil {
-		note = "El equipo no mandó el detalle a tiempo: faltan discos, interfaces y sensores. Generalo de nuevo en un rato."
+		note = "El host no mandó el detalle a tiempo: faltan discos, interfaces y sensores. Generalo de nuevo en un rato."
 	}
 	w.Header().Set("Content-Type", "text/yaml; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")

@@ -134,8 +134,8 @@ func (m *Module) Settings() []core.Section {
 	}
 	return []core.Section{{
 		ID: "logs", Title: "Logs",
-		Help: "Qué se guarda de los logs de los equipos y por cuánto tiempo. Los agentes los mandan " +
-			"si está activo \"Pedir logs a los agentes\" (Settings → Equipos).",
+		Help: "Qué se guarda de los logs de los hosts y por cuánto tiempo. Los agentes los mandan " +
+			"si está activo \"Pedir logs a los agentes\" (Settings → Hosts).",
 		Fields: []core.Field{
 			{
 				Key: "logs.days", Label: "Días que se guardan", Type: "number", Unit: "días",
@@ -146,32 +146,32 @@ func (m *Module) Settings() []core.Section {
 				Default: 30, Min: ptr(1), Max: ptr(365),
 			},
 			{
-				Key: "logs.min_level", Label: "Nivel mínimo", Type: "select", Options: opts,
-				Help: "Las líneas de un nivel más bajo se descartan al llegar, sin guardarse. El nivel " +
+				Key: "logs.min_level", Label: "Min level", Type: "select", Options: opts,
+				Help: "Las líneas de un level más bajo se descartan al llegar, sin guardarse. El level " +
 					"sale de la prioridad de journald, del nivel que pone Sentinel o, en los contenedores " +
 					"de Docker, de palabras como ERROR o WARN al principio del mensaje. Vale para las " +
 					"líneas que llegan desde ahora.",
 				Default: "info",
 			},
 			{
-				Key: "logs.ignore", Label: "Unidades y contenedores ignorados", Type: "list",
-				Help: "Unidades de systemd o contenedores de Docker cuyas líneas se descartan al llegar, " +
-					"de todos los equipos. Acepta * como comodín (cron*, *.timer). Viene con " +
+				Key: "logs.ignore", Label: "Ignorar units y containers", Type: "list",
+				Help: "Units de systemd o containers de Docker cuyas líneas se descartan al llegar, " +
+					"de todos los hosts. Acepta * como comodín (cron*, *.timer). Viene con " +
 					"sentinel.service porque los mensajes de Sentinel ya entran directo (fuente sentinel) " +
 					"y si no se verían dos veces. Vale para las líneas que llegan desde ahora.",
 				Default: []string{"sentinel.service"},
 			},
 			{
 				Key: "logs.dedupe", Label: "Ventana de líneas repetidas", Type: "duration", Unit: "s",
-				Help: "La misma línea (mismo equipo, unidad y mensaje, sin contar números, fechas, IPs ni ids) repetida " +
+				Help: "La misma línea (mismo host, unit y mensaje, sin contar números, fechas, IPs ni ids) repetida " +
 					"dentro de este tiempo desde la primera se guarda una sola vez, con la cantidad de " +
 					"repeticiones (×N) y la hora de la última. 0 guarda todas. Más larga ahorra espacio " +
 					"pero junta más.",
 				Default: 60, Min: ptr(0), Max: ptr(3600),
 			},
 			{
-				Key: "logs.rate", Label: "Tope por equipo", Type: "number", Unit: "líneas/s",
-				Help: "Cuántas líneas por segundo se aceptan de cada equipo, en promedio (se permite " +
+				Key: "logs.rate", Label: "Tope por host", Type: "number", Unit: "líneas/s",
+				Help: "Cuántas líneas por segundo se aceptan de cada host, en promedio (se permite " +
 					"juntar hasta 10 segundos, porque los agentes mandan de a tandas). Lo que pasa del " +
 					"tope se descarta y se cuenta en la sección Logs. Evita que un servicio que " +
 					"escribe sin parar llene la base. 0 = sin tope.",
@@ -182,7 +182,7 @@ func (m *Module) Settings() []core.Section {
 }
 
 var levelLabel = map[string]string{"debug": "debug: todo", "info": "info", "notice": "notice",
-	"warn": "warn: advertencias y errores", "error": "error: solo errores", "crit": "crit: solo críticos"}
+	"warn": "warn: warn y errores", "error": "error: solo errores", "crit": "crit: solo crit"}
 
 func (m *Module) loadConfig() {
 	s := m.env.Settings

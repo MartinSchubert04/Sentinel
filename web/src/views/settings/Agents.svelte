@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings → Equipos → Agentes: dar de alta un equipo genera su token, que se muestra
+  // Settings → Hosts → Agentes: dar de alta un equipo genera su token, que se muestra
   // una sola vez junto con la dirección del server y una prueba con curl.
   import { Plus, Trash2, Copy, Check, CircleAlert, KeyRound, Server } from "@lucide/svelte";
   import Banner from "../../components/Banner.svelte";
@@ -96,10 +96,10 @@
   }
 
   async function remove(a: Agent) {
-    if (!(await ask({ title: `¿Borrar el equipo "${a.name}"?`, body: "Su token deja de valer y el agente ya no puede mandar datos. Su historia se borra con el tiempo.", confirm: "Borrar", danger: true }))) return;
+    if (!(await ask({ title: `¿Borrar el host "${a.name}"?`, body: "Su token deja de valer y el agente ya no puede mandar datos. Su historia se borra con el tiempo.", confirm: "Borrar", danger: true }))) return;
     try {
       await del(`/api/hosts/agents/${encodeURIComponent(a.id)}`);
-      toast("Equipo borrado");
+      toast("Host borrado");
       agents.reload();
     } catch (e) {
       toast(errText(e), "crit", 5000);
@@ -111,17 +111,17 @@
   <div class="panel-head">
     <div>
       <h2>Agentes</h2>
-      <p class="sub">Equipos que mandan sus datos al server (el hub, las PCs). El server se mide solo y no aparece acá.</p>
+      <p class="sub">Hosts que mandan sus datos al server (el hub, las PCs). El server se mide solo y no aparece acá.</p>
     </div>
     <span class="grow"></span>
-    <button class="btn sm" onclick={start}><Plus size={14} /> Agregar equipo</button>
+    <button class="btn sm" onclick={start}><Plus size={14} /> Agregar host</button>
   </div>
   {#if agents.loading}
     <div class="panel-body"><span class="skeleton" style="height: 100px"></span></div>
   {:else if agents.error && !agents.data}
     <div class="panel-body"><Banner text="No se pudo cargar la lista: {agents.error}" retry={agents.reload} /></div>
   {:else if !agents.data?.length}
-    <Empty icon={Server} title="No hay agentes" text="Agregá un equipo para generar su token y el comando para instalarle el agente." />
+    <Empty icon={Server} title="No hay agentes" text="Agregá un host para generar su token y el comando para instalarle el agente." />
   {:else}
     <div class="table-wrap">
       <table class="data">
@@ -143,7 +143,7 @@
 </section>
 
 {#if open}
-  <Drawer title={created ? `${created.name}: datos para el agente` : "Agregar equipo"} onclose={close} width={560}>
+  <Drawer title={created ? `${created.name}: datos para el agente` : "Agregar host"} onclose={close} width={560}>
     {#if !created}
       {#if error}<Banner text={error} />{/if}
       <label class="field">
@@ -153,17 +153,17 @@
       <label class="field">
         <span class="label">Id</span>
         <input bind:value={form.id} oninput={() => (idTouched = true)} class="mono" placeholder="escritorio" aria-invalid={!!errors.id} />
-        <span class="hint">Minúsculas, números, guiones y guiones bajos. Aparece en los links (#/equipos/<span class="mono">{form.id || "id"}</span>).</span>
+        <span class="hint">Minúsculas, números, guiones y guiones bajos. Aparece en los links (#/hosts/<span class="mono">{form.id || "id"}</span>).</span>
         {#if waiting.length}
           <span class="hint">
-            Para que la potencia de un enchufe aparezca en este equipo, usá su id:
+            Para que la potencia de un enchufe aparezca en este host, usá su id:
             {#each waiting as w, i (w.id)}{i ? ", " : " "}<button class="linkish mono" onclick={() => ((form.id = w.id), (idTouched = true))} title="Enchufe {w.plug}">{w.id}</button>{/each}.
           </span>
         {/if}
         {#if errors.id}<span class="error"><CircleAlert size={13} />{errors.id}</span>{/if}
       </label>
     {:else}
-      <Banner tone="warn" text="Copiá el token ahora: no se vuelve a mostrar. Si lo perdés, borrá el equipo y dalo de alta de nuevo." />
+      <Banner tone="warn" text="Copiá el token ahora: no se vuelve a mostrar. Si lo perdés, borrá el host y dalo de alta de nuevo." />
       <div class="field">
         <span class="label"><KeyRound size={13} /> Token</span>
         <div class="copyrow">
@@ -186,7 +186,7 @@
             {#if copied === "cmd"}<Check size={13} /> Copiado{:else}<Copy size={13} /> Copiar comando{/if}
           </button>
         </div>
-        <span class="hint">Manda un dato de prueba: el equipo aparece en Equipos y se apaga solo si no manda más. Para instalar el agente (<span class="mono">sentinel agent</span>) como servicio, ver <span class="mono">deploy/README.md</span>.</span>
+        <span class="hint">Manda un dato de prueba: el host aparece en Hosts y pasa a offline solo si no manda más. Para instalar el agente (<span class="mono">sentinel agent</span>) como servicio, ver <span class="mono">deploy/README.md</span>.</span>
       </div>
     {/if}
     {#snippet footer()}

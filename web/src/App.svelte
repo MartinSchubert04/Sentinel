@@ -41,7 +41,7 @@
   const lazy: Record<string, () => Promise<{ default: Component<any> }>> = {
     energia: () => import("./views/Energy.svelte"),
     facturas: () => import("./views/Bills.svelte"),
-    equipo: () => import("./views/HostDetail.svelte"),
+    host: () => import("./views/HostDetail.svelte"),
     logs: () => import("./views/Logs.svelte"),
     hogar: () => import("./views/Home.svelte"),
     red: () => import("./views/Net.svelte"),
@@ -69,7 +69,7 @@
     const [a, b] = route.parts;
     if (!a) return { v: "resumen" };
     if (a === "energia") return { v: b === "facturas" ? "facturas" : "energia" };
-    if (a === "equipos") return b ? { v: "equipo", id: b } : { v: "equipos" };
+    if (a === "hosts") return b ? { v: "host", id: b } : { v: "hosts" };
     if (a === "apps") return { v: "apps" };
     if (a === "hogar" && has("home")) return { v: "hogar" };
     if (a === "logs" && has("logs")) return { v: "logs" };
@@ -85,7 +85,7 @@
 
   // Título de la pestaña del navegador según la vista.
   $effect(() => {
-    const names: Record<string, string> = { resumen: "Resumen", energia: "Energía", facturas: "Facturas", equipos: "Equipos", equipo: "Equipo", apps: "Apps", logs: "Logs", hogar: "Hogar", red: "Red", alertas: "Alertas", settings: "Settings" };
+    const names: Record<string, string> = { resumen: "Resumen", energia: "Energía", facturas: "Facturas", hosts: "Hosts", host: "Host", apps: "Apps", logs: "Logs", hogar: "Hogar", red: "Red", alertas: "Alertas", settings: "Settings" };
     document.title = `${names[view.v] ?? "Sentinel"} · Sentinel`;
   });
 </script>
@@ -110,7 +110,7 @@
       {#key view.v + (view.v === "red" ? "" : (view.id ?? ""))}
         <div class="page">
           {#if view.v === "resumen"}<Overview />
-          {:else if view.v === "equipos"}<Hosts />
+          {:else if view.v === "hosts"}<Hosts />
           {:else if view.v === "apps"}<Apps />
           {:else if lazy[view.v]}
             {#if Lazy}<Lazy id={view.id} tab={view.tab} />{:else if lazyError}<Banner text="No se pudo cargar esta sección: {lazyError}" />{/if}

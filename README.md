@@ -40,7 +40,7 @@ Consumo en vivo por enchufe (Tuya local, sin nube), histórico por hora, día y 
 </td>
 <td width="50%" valign="top">
 
-**🖥️ Equipos**<br>
+**🖥️ Hosts**<br>
 CPU por núcleo, RAM desglosada (sistema, programas, contenedores, caché), GPU, temperaturas, ventiladores, discos, red, procesos y contenedores. El server se mide a sí mismo; el resto de los equipos manda sus datos con un agente que en una Raspberry Pi casi no se nota.
 
 </td>

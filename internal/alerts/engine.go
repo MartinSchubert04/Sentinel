@@ -53,7 +53,7 @@ func (s silence) on(now int64) bool { return s.UntilResolved || s.Until > now }
 // logLevel: en qué nivel se anota en Logs una alerta que dispara.
 var logLevel = map[string]string{"info": "notice", "warn": "warn", "crit": "crit"}
 
-var sevLabel = map[string]string{"info": "Info", "warn": "Aviso", "crit": "Crítica"}
+var sevLabel = map[string]string{"info": "Info", "warn": "Warn", "crit": "Crit"}
 
 // evaluate corre todas las reglas una vez.
 func (m *Module) evaluate() {
@@ -193,7 +193,7 @@ func (m *Module) step(r Rule, c cond, ms, ra int64, notifyResolved bool) ([]core
 	}
 	m.active[c.Key] = a
 	t.pending, t.clear = 0, 0
-	msg := "Alerta: " + a.Title
+	msg := "Firing: " + a.Title
 	if a.Text != "" {
 		msg += " (" + a.Text + ")"
 	}
@@ -212,7 +212,7 @@ func (m *Module) resolve(a *Alert, ms int64, why string, notifyResolved bool) ([
 		delete(m.silence, a.Key)
 		m.deleteSilence(a.Key)
 	}
-	msg := "Resuelta: " + a.Title + " (duró " + fmtDur((a.Ended-a.Started)/1000)
+	msg := "Resolved: " + a.Title + " (duró " + fmtDur((a.Ended-a.Started)/1000)
 	if why != "" {
 		msg += "; " + why
 	}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Equipos: una tarjeta por equipo con lo básico en vivo. La tarjeta lleva al detalle.
+  // Hosts: una tarjeta por host con lo básico en vivo. La tarjeta lleva al detalle.
   import { Server, Thermometer, Cpu, MemoryStick, Zap } from "@lucide/svelte";
   import PageHeader from "../components/PageHeader.svelte";
   import Banner from "../components/Banner.svelte";
@@ -26,7 +26,7 @@
     return watchHosts(list.map((h) => h.id));
   });
 
-  // Historia de 24 h de CPU para las sparklines (una vez por equipo).
+  // Historia de 24 h de CPU para las sparklines (una vez por host).
   $effect(() => {
     for (const h of hosts.data ?? []) {
       if (hist[h.id]) continue;
@@ -46,24 +46,24 @@
   );
 </script>
 
-<PageHeader title="Equipos" sub="El server y los equipos con el agente instalado." />
+<PageHeader title="Hosts" sub="El server y los hosts con el agente instalado." />
 
 {#if hosts.loading}
   <div class="grid">
     {#each [1, 2, 3] as i (i)}<div class="panel card"><span class="skeleton" style="height: 150px"></span></div>{/each}
   </div>
 {:else if hosts.error && !hosts.data}
-  <Banner text="No se pudo cargar la lista de equipos: {hosts.error}" retry={hosts.reload} />
+  <Banner text="No se pudo cargar la lista de hosts: {hosts.error}" retry={hosts.reload} />
 {:else if !cards.length}
   <div class="panel">
-    <Empty icon={Server} title="No hay equipos" text="El server se mide solo. Para sumar otra PC o el hub, dalo de alta en Settings y corré el comando de instalación del agente." action="Agregar un equipo" href={href("settings", "hosts")} />
+    <Empty icon={Server} title="No hay hosts" text="El server se mide solo. Para sumar otra PC o el hub, dalo de alta en Settings y corré el comando de instalación del agente." action="Agregar un host" href={href("settings", "hosts")} />
   </div>
 {:else}
   <div class="grid">
     {#each cards as s (s.host.id)}
       {@const h = s.host}
       {@const st = hostStatus(h, tick.now)}
-      <a class="panel card" class:off={!h.online} href={href("equipos", h.id)}>
+      <a class="panel card" class:off={!h.online} href={href("hosts", h.id)}>
         <div class="top">
           <div class="id">
             <span class="name ellipsis">{h.name}</span>
@@ -83,7 +83,7 @@
             <Meter value={h.online ? h.ram : null} label="RAM de {h.name}" height={4} />
           </div>
           <div class="m">
-            <span class="ml"><Thermometer size={13} /> Temp.</span>
+            <span class="ml"><Thermometer size={13} /> Temp</span>
             <span class="mv num">{h.online ? join(temp(h.temp ?? h.metrics?.gpu?.temp_c)) : "—"}</span>
             {#if h.online && h.metrics?.gpu}<span class="meta num">{h.temp != null ? `GPU ${join(temp(h.metrics.gpu.temp_c))}` : "de la GPU"}</span>{/if}
           </div>

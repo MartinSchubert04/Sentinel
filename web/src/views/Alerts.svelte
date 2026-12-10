@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Alertas: las abiertas arriba (severidad, desde cuándo, valor contra umbral, link al
-  // recurso, silenciar y reconocer) y el historial con filtros. La pestaña Reglas edita las
+  // Alertas: las abiertas arriba (severity, desde cuándo, valor contra umbral, link al
+  // recurso, mute y ack) y el historial con filtros. La pestaña Reglas edita las
   // reglas (views/alerts/Rules.svelte).
   import { Bell, BellOff, Check, ChevronRight, History, Search, Undo2 } from "@lucide/svelte";
   import PageHeader from "../components/PageHeader.svelte";
@@ -39,7 +39,7 @@
     try {
       const body = v === "off" ? { minutes: 0 } : v === "resolve" ? { until_resolved: true } : { minutes: Number(v) };
       await post(`/api/alerts/${a.id}/silence`, body);
-      toast(v === "off" ? "Silencio quitado" : "Alerta silenciada");
+      toast(v === "off" ? "Mute quitado: vuelve a avisar" : "Alerta en mute");
       reloadHistory();
     } catch (e) {
       toast(errText(e), "crit", 5000);
@@ -52,7 +52,7 @@
     busy[a.id] = true;
     try {
       await post(`/api/alerts/${a.id}/ack`, { ack: on });
-      toast(on ? "Alerta reconocida: no vuelve a avisar" : "Reconocimiento quitado");
+      toast(on ? "Ack: no vuelve a avisar mientras siga abierta" : "Ack quitado");
       reloadHistory();
     } catch (e) {
       toast(errText(e), "crit", 5000);
@@ -170,7 +170,7 @@
       <div class="table-wrap">
         <table class="data active">
           <thead>
-            <tr><th>Severidad</th><th>Alerta</th><th>Ahora</th><th>Umbral</th><th>Desde</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr>
+            <tr><th>Severity</th><th>Alerta</th><th>Ahora</th><th>Umbral</th><th>Desde</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr>
           </thead>
           <tbody>
             {#each list as a (a.id)}
@@ -183,22 +183,22 @@
                 <td class="num muted">{a.limit || "—"}</td>
                 <td class="num nowrap" title="Desde las {since(a)}">{ago(a.started, tick.now)}</td>
                 <td>
-                  {#if a.state === "firing"}<span class="chip {a.severity === 'info' ? 'info' : a.severity}">Disparada</span>
+                  {#if a.state === "firing"}<span class="chip {a.severity === 'info' ? 'info' : a.severity}">Firing</span>
                   {:else if a.state === "silenced"}<span class="chip" title={stateLabel(a)}><BellOff size={12} /> {stateLabel(a)}</span>
-                  {:else}<span class="chip"><Check size={12} /> Reconocida</span>{/if}
+                  {:else}<span class="chip"><Check size={12} /> Acked</span>{/if}
                 </td>
                 <td class="actions">
                   {#if a.state === "silenced"}
-                    <button class="btn sm" disabled={busy[a.id]} onclick={() => silence(a, "off")} title="Que vuelva a avisar"><Undo2 size={13} /> Quitar silencio</button>
+                    <button class="btn sm" disabled={busy[a.id]} onclick={() => silence(a, "off")} title="Que vuelva a avisar"><Undo2 size={13} /> Unmute</button>
                   {:else}
                     <div class="sil">
-                      <Select compact value={""} options={SILENCE} placeholder="Silenciar…" label="Silenciar {a.title}" disabled={busy[a.id]} onchange={(v) => silence(a, v)} />
+                      <Select compact value={""} options={SILENCE} placeholder="Mute…" label="Mute de {a.title}" disabled={busy[a.id]} onchange={(v) => silence(a, v)} />
                     </div>
                   {/if}
                   {#if a.acked_at}
-                    <button class="btn sm ghost" disabled={busy[a.id]} onclick={() => ack(a, false)} title="Reconocida {ago(a.acked_at, tick.now)}">Quitar reconocida</button>
+                    <button class="btn sm ghost" disabled={busy[a.id]} onclick={() => ack(a, false)} title="Ack {ago(a.acked_at, tick.now)}">Unack</button>
                   {:else}
-                    <button class="btn sm" disabled={busy[a.id]} onclick={() => ack(a, true)} title="Ya lo sé: que no avise más mientras siga abierta"><Check size={13} /> Reconocer</button>
+                    <button class="btn sm" disabled={busy[a.id]} onclick={() => ack(a, true)} title="Ya lo sé: que no avise más mientras siga abierta"><Check size={13} /> Ack</button>
                   {/if}
                 </td>
               </tr>
@@ -212,12 +212,12 @@
   <Section title="Historial" icon={History} sub={items.length ? `${items.length}${next != null ? "+" : ""}` : ""} flush>
     <div class="filters">
       <Seg
-        label="Severidad"
+        label="Severity"
         bind:value={sev}
         options={[
           { value: "", label: "Todas" },
-          { value: "warn", label: "Avisos y críticas" },
-          { value: "crit", label: "Críticas" },
+          { value: "warn", label: "Warn y crit" },
+          { value: "crit", label: "Crit" },
         ]}
       />
       <Seg
@@ -226,7 +226,7 @@
         options={[
           { value: "", label: "Todas" },
           { value: "open", label: "Abiertas" },
-          { value: "resolved", label: "Resueltas" },
+          { value: "resolved", label: "Resolved" },
         ]}
       />
       <div class="rule-sel"><Select compact bind:value={rule} options={ruleOpts} label="Regla" /></div>
@@ -244,7 +244,7 @@
     {:else}
       <div class="table-wrap">
         <table class="data">
-          <thead><tr><th>Severidad</th><th>Alerta</th><th>Valor</th><th>Empezó</th><th class="r">Duró</th><th>Estado</th></tr></thead>
+          <thead><tr><th>Severity</th><th>Alerta</th><th>Valor</th><th>Empezó</th><th class="r">Duró</th><th>Estado</th></tr></thead>
           <tbody>
             {#each items as a (a.id)}
               <tr>
@@ -254,7 +254,7 @@
                 <td class="num" title={new Date(a.started).toLocaleString("es-AR")}>{day(a.started)} {clock(a.started).slice(0, 5)}</td>
                 <td class="r num">{a.ended ? duration((a.ended - a.started) / 1000) : duration((tick.now - a.started) / 1000)}</td>
                 <td>
-                  {#if a.state === "resolved"}<StateBadge tone="ok" label="Resuelta" />
+                  {#if a.state === "resolved"}<StateBadge tone="ok" label="Resolved" />
                   {:else}<StateBadge tone={a.state === "firing" ? SEV_TONE[a.severity] : "off"} label={stateLabel(a)} />{/if}
                 </td>
               </tr>

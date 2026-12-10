@@ -38,13 +38,13 @@
     return !!n.parent && items[i + 1]?.parent !== n.parent;
   }
 
-  // Cuentas de Equipos y Apps: un pedido liviano al abrir y cada minuto.
+  // Cuentas de Hosts y Apps: un pedido liviano al abrir y cada minuto.
   async function counts() {
     if (has("hosts"))
       get<HostSummary[]>("/api/hosts")
         .then((h) => {
           const on = h.filter((x) => x.online).length;
-          setNavCount("equipos", { text: `${on}/${h.length}`, tone: on < h.length ? "crit" : undefined, title: `${on} de ${h.length} en línea` });
+          setNavCount("hosts", { text: `${on}/${h.length}`, tone: on < h.length ? "crit" : undefined, title: `${on} de ${h.length} online` });
         })
         .catch(() => {});
     if (has("apps"))
@@ -54,7 +54,7 @@
           const bad = shown.filter((x) => appHasProblem(x.state)).length;
           setNavCount(
             "apps",
-            bad ? { text: `${bad}!`, tone: "warn", title: `${bad} con problemas de ${shown.length}` } : { text: String(shown.length), title: `${shown.length} andando` },
+            bad ? { text: `${bad}!`, tone: "warn", title: `${bad} con problemas de ${shown.length}` } : { text: String(shown.length), title: `${shown.length} running` },
           );
         })
         .catch(() => {});

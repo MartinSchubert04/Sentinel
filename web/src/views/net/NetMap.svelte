@@ -111,7 +111,7 @@
         s.small.forEach((n, i) => b.nodes.push({ n, x: x + PAD + (i % per) * 96, y: sy + Math.floor(i / per) * 40, small: true }));
       }
       const on = s.nodes.filter((n) => n.online).length;
-      b.sub = s.kind === "server" ? `${s.small?.length ?? 0} contenedores` : `${on} de ${s.nodes.length}`;
+      b.sub = s.kind === "server" ? `${s.small?.length ?? 0} containers` : `${on} de ${s.nodes.length}`;
       boxes.push(b);
       rows[rows.length - 1].boxes.push(b);
       x += w + GAP;
@@ -175,7 +175,7 @@
   const ok = (n: NetMapNode) => n.online;
   function title(n: NetMapNode): string {
     const d = n.device_id ? devices.get(n.device_id) : undefined;
-    const parts = [n.name, n.online ? "Conectado" : "Desconectado"];
+    const parts = [n.name, n.online ? "Online" : "Offline"];
     if (n.ip) parts.push(n.ip);
     if (d?.vendor) parts.push(d.vendor);
     if (n.kind !== "container" && n.kind !== "internet" && n.kind !== "tailnet") parts.push(kindLabel(d?.kind ?? n.kind));
@@ -226,7 +226,7 @@
                 </span>
                 <span class="nm">{d?.name ?? n.name}</span>
                 <span class="ip" title={e?.label ? `${e.label} según el router` : undefined}>{n.ip ?? ""}</span>
-                <span class="sr-only">{ok(n) ? "Conectado" : "Desconectado"}</span>
+                <span class="sr-only">{ok(n) ? "Online" : "Offline"}</span>
               </button>
             {/if}
           {/each}

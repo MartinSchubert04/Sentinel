@@ -316,7 +316,7 @@ func render(items []notice, base string) message {
 	if len(items) == 1 {
 		a := items[0].Alert
 		if items[0].Resolved {
-			msg.Title = "Resuelta: " + a.Title
+			msg.Title = "Resolved: " + a.Title
 			msg.Text = "Duró " + fmtDur((a.Ended-a.Started)/1000) + "."
 		} else {
 			msg.Title = "[" + sevLabel[a.Severity] + "] " + a.Title
@@ -359,7 +359,7 @@ func render(items []notice, base string) message {
 			break
 		}
 		if x.Resolved {
-			lines = append(lines, "• Resuelta: "+x.Alert.Title)
+			lines = append(lines, "• Resolved: "+x.Alert.Title)
 		} else {
 			l := "• [" + sevLabel[x.Alert.Severity] + "] " + x.Alert.Title
 			if d := detail(x.Alert); d != "" {

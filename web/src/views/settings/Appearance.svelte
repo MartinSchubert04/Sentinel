@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings → Apariencia: el tema y el color de acento. Se guardan en este navegador, no en
+  // Settings → Theme: el tema y el color de acento. Se guardan en este navegador, no en
   // el server.
   import { Palette, Check, Pipette } from "@lucide/svelte";
   import { THEMES, theme, setTheme } from "../../lib/theme.svelte";
@@ -42,12 +42,12 @@
   <div class="panel-head">
     <Palette size={15} />
     <div>
-      <h2>Tema</h2>
+      <h2>Theme</h2>
       <p class="sub">Colores de la interfaz. Se guarda en este navegador: cada equipo puede tener el suyo.</p>
     </div>
   </div>
   <div class="panel-body">
-    <div class="themes" role="radiogroup" aria-label="Tema" tabindex="-1" onkeydown={key}>
+    <div class="themes" role="radiogroup" aria-label="Theme" tabindex="-1" onkeydown={key}>
       {#each THEMES as t (t.id)}
         {@const on = t.id === theme.id}
         <button
@@ -82,7 +82,7 @@
     <Pipette size={15} />
     <div>
       <h2>Acento</h2>
-      <p class="sub">El color de lo activo, el foco y el botón principal. Blanco es el de cada tema; los estados (en línea, error) no cambian.</p>
+      <p class="sub">El color de lo activo, el foco y el botón principal. Blanco es el de cada tema; los estados (online, error) no cambian.</p>
     </div>
   </div>
   <div class="panel-body accents">

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Búsqueda con Ctrl+K: salta a secciones, equipos, apps y pestañas de Settings. Se ve como
+  // Búsqueda con Ctrl+K: salta a secciones, hosts, apps y pestañas de Settings. Se ve como
   // Telescope (o el QuickOpen de Ethereon): una ventana para escribir con "> " y la cuenta,
   // otra con los resultados, cada una con su título sobre el borde.
   import { Server, LayoutGrid, Settings, ExternalLink, CornerDownLeft, Palette } from "@lucide/svelte";
@@ -30,8 +30,8 @@
     resumen: "inicio home tablero",
     energia: "consumo potencia enchufes kwh watts luz",
     facturas: "luz tarifa precio factura proyeccion subsidio",
-    equipos: "hosts pc server hub cpu ram temperatura",
-    apps: "servicios docker contenedores links",
+    hosts: "equipos pc server hub cpu ram temperatura temp",
+    apps: "servicios docker contenedores containers links",
   };
 
   let q = $state("");
@@ -68,11 +68,11 @@
     },
     ...hosts.map((h) => ({
       key: "host-" + h.id,
-      group: "Equipos",
+      group: "Hosts",
       label: h.name,
-      hint: h.online ? "En línea" : "Sin respuesta",
+      hint: h.online ? "Online" : "Offline",
       icon: Server,
-      run: () => go("equipos", h.id),
+      run: () => go("hosts", h.id),
     })),
     ...apps.map((a) => ({
       key: "app-" + a.id,
@@ -87,13 +87,15 @@
       key: "set-" + t.id,
       group: "Settings",
       label: `Settings: ${t.label}`,
+      keys: t.id === "hosts" ? "equipos" : t.id,
       icon: Settings,
       run: () => go("settings", t.id),
     })),
     ...THEMES.map((t) => ({
       key: "theme-" + t.id,
-      group: "Tema",
-      label: `Tema: ${t.name}`,
+      group: "Theme",
+      label: `Theme: ${t.name}`,
+      keys: "tema apariencia colores",
       hint: t.id === theme.id ? "El actual" : t.desc,
       icon: Palette,
       run: () => setTheme(t.id),
@@ -153,7 +155,7 @@
       bind:value={q}
       oninput={() => (active = 0)}
       onkeydown={onKey}
-      placeholder="sección, equipo o app…"
+      placeholder="sección, host o app…"
       role="combobox"
       aria-expanded="true"
       aria-controls="palette-list"

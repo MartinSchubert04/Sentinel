@@ -18,8 +18,8 @@ function navCount(d: AlertsActive) {
     text: String(d.total),
     tone: d.top === "crit" || d.top === "warn" ? d.top : undefined,
     title: firing
-      ? `${d.total} ${d.total === 1 ? "abierta" : "abiertas"}, ${firing} sin atender (la más grave: ${SEV_LABEL[d.top as Severity]})`
-      : `${d.total} ${d.total === 1 ? "abierta" : "abiertas"}, todas silenciadas o reconocidas`,
+      ? `${d.total} ${d.total === 1 ? "abierta" : "abiertas"}, ${firing} firing (la más grave: ${SEV_LABEL[d.top as Severity]})`
+      : `${d.total} ${d.total === 1 ? "abierta" : "abiertas"}, todas con mute o ack`,
   });
 }
 
@@ -41,25 +41,25 @@ export function startAlerts() {
   subscribe<AlertsActive>("alerts.active", set);
 }
 
-export const SEV_LABEL: Record<Severity, string> = { info: "Info", warn: "Aviso", crit: "Crítica" };
+export const SEV_LABEL: Record<Severity, string> = { info: "Info", warn: "Warn", crit: "Crit" };
 export const SEV_TONE: Record<Severity, Tone> = { info: "info", warn: "warn", crit: "crit" };
 
-/** Las que cuentan: disparando, sin silenciar ni reconocer. */
+/** Las que cuentan: firing, sin mute ni ack. */
 export const unhandled = (a: Alert) => a.state === "firing";
 
 export function stateLabel(a: Alert, now = Date.now()): string {
   switch (a.state) {
     case "silenced":
-      if (a.silenced_resolve) return "Silenciada hasta que se resuelva";
-      return `Silenciada ${a.silenced_until ? "hasta las " + new Date(a.silenced_until).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }) : ""}`.trim();
+      if (a.silenced_resolve) return "Muted hasta que se resuelva";
+      return `Muted ${a.silenced_until ? "hasta las " + new Date(a.silenced_until).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }) : ""}`.trim();
     case "acknowledged":
-      return "Reconocida";
+      return "Acked";
     case "resolved":
-      return "Resuelta";
+      return "Resolved";
   }
   void now;
-  return "Disparada";
+  return "Firing";
 }
 
-/** "#/equipos/hub" → partes para el link de la UI (los links ya vienen con #). */
+/** "#/hosts/hub" → partes para el link de la UI (los links ya vienen con #). */
 export const alertHref = (a: Alert) => a.link || "#/alertas";

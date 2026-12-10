@@ -33,7 +33,9 @@ Antes de dar algo por terminado: `go vet ./...`, `go test ./...` y `npm run chec
 - **Los módulos no se conocen entre sí**: hablan por `core.Env` (DB, Bus, Settings, Ingest).
   Tablas con prefijo `<modulo>_`, rutas `/api/<modulo>/`, topics `<modulo>.`, settings `<modulo>.`.
 - **Todo setting tiene tooltip** (`core.Field.Help`) que dice qué hace, de dónde sale el dato y
-  qué pasa al cambiarlo. Textos de la UI en castellano rioplatense, literales, sin metáforas.
+  qué pasa al cambiarlo. Las frases de la UI van en castellano rioplatense, literales, sin
+  metáforas; las etiquetas cortas usan el término de IT en inglés cuando es el que se usa
+  ("Online", "Ack", "Cores"). Criterio y glosario en `DESIGN.md` §1b (Terminología).
 - **Liviano.** Medir caro solo si alguien mira (`Bus.Subscribers`). El agente del hub tiene
   presupuesto de CPU y RAM (ver `internal/agent`).
 - **La base no pasa de `core.db_max_bytes`** (1 GB): todo lo que crece registra un pruner en

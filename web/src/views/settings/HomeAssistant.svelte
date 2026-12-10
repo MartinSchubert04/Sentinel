@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Settings → Equipos → Usar en Home Assistant: arma el package de HA de un equipo
+  // Settings → Hosts → Usar en Home Assistant: arma el package de HA de un equipo
   // (GET /api/hosts/{id}/ha-package.yaml) con sensores REST que leen Sentinel. Con el mismo
   // prefijo que el host que tenía la integración Glances, los entity_id quedan iguales y los
   // paneles de HA siguen andando sin tocarlos.
@@ -88,7 +88,7 @@
   <div class="panel-head">
     <div>
       <h2>Usar en Home Assistant</h2>
-      <p class="sub">Sensores REST de Home Assistant que leen los datos de un equipo desde Sentinel. Reemplazan a la integración Glances: con el mismo prefijo, los entity_id quedan iguales.</p>
+      <p class="sub">Sensores REST de Home Assistant que leen los datos de un host desde Sentinel. Reemplazan a la integración Glances: con el mismo prefijo, los entity_id quedan iguales.</p>
     </div>
   </div>
   {#if hosts.loading}
@@ -96,11 +96,11 @@
   {:else if hosts.error && !hosts.data}
     <div class="panel-body"><Banner text="No se pudo cargar la lista: {hosts.error}" retry={hosts.reload} /></div>
   {:else if !hosts.data?.length}
-    <p class="panel-body muted">Todavía no hay equipos.</p>
+    <p class="panel-body muted">Todavía no hay hosts.</p>
   {:else}
     <div class="table-wrap">
       <table class="data">
-        <thead><tr><th>Equipo</th><th>Id</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+        <thead><tr><th>Host</th><th>Id</th><th><span class="sr-only">Acciones</span></th></tr></thead>
         <tbody>
           {#each hosts.data as h (h.id)}
             <tr>
@@ -119,7 +119,7 @@
   <Drawer title={`${host.name} en Home Assistant`} onclose={() => (host = null)} width={720}>
     <ol class="steps">
       <li>Copiá el YAML de abajo a <span class="mono">config/packages/{fileName}</span> en Home Assistant. Si no usás packages, agregá a <span class="mono">configuration.yaml</span>: <span class="mono">homeassistant: packages: !include_dir_named packages</span>.</li>
-      <li>Si este equipo estaba en la integración Glances, quitala (Ajustes → Dispositivos y servicios → Glances → Eliminar). Así los entity_id quedan libres y los sensores nuevos los toman.</li>
+      <li>Si este host estaba en la integración Glances, quitala (Ajustes → Dispositivos y servicios → Glances → Eliminar). Así los entity_id quedan libres y los sensores nuevos los toman.</li>
       <li>Reiniciá Home Assistant. Al lado de cada nombre del YAML está el entity_id que va a tener el sensor.</li>
     </ol>
 
@@ -136,12 +136,12 @@
     <label class="field">
       <span class="label">Cada cuánto lee HA</span>
       <input type="number" min="10" max="3600" bind:value={scan} aria-invalid={!scanOk} />
-      <span class="hint">Segundos entre lecturas (<span class="mono">scan_interval</span>). Cada lectura le pide a Sentinel el detalle del equipo por un rato (Settings → Equipos → Detalle para Home Assistant): conviene que ese tiempo sea el doble de este.</span>
+      <span class="hint">Segundos entre lecturas (<span class="mono">scan_interval</span>). Cada lectura le pide a Sentinel el detalle del host por un rato (Settings → Hosts → Detalle para Home Assistant): conviene que ese tiempo sea el doble de este.</span>
     </label>
     {#if has("billing")}
       <div class="field">
         <Switch bind:checked={tariff}>Sumar los sensores de la tarifa</Switch>
-        <span class="hint">Precio final del próximo kWh, impuestos de la factura y factura proyectada, de Energía → Facturas. Van una sola vez: si armás el package de otro equipo, apagalo ahí.</span>
+        <span class="hint">Precio final del próximo kWh, impuestos de la factura y factura proyectada, de Energía → Facturas. Van una sola vez: si armás el package de otro host, apagalo ahí.</span>
       </div>
     {/if}
 
@@ -154,7 +154,7 @@
         <Banner text={error} retry={() => host && load(host, prefix, url, scan, tariff)} />
       {:else if !yaml}
         <span class="skeleton" style="height: 240px"></span>
-        <span class="hint">Si el equipo no mandó todavía el detalle (discos, interfaces, sensores), se espera hasta 15 s.</span>
+        <span class="hint">Si el host no mandó todavía el detalle (discos, interfaces, sensores), se espera hasta 15 s.</span>
       {:else}
         <pre class="yaml">{yaml}</pre>
       {/if}

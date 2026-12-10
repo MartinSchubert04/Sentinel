@@ -30,9 +30,9 @@
   const VERSIONS = ["3.4", "3.5"].map((v) => ({ value: v, label: v }));
   // Equipos conocidos (los que mandaron datos y los agentes dados de alta). Si el enchufe no
   // tiene equipo, se ofrece también su propio id ("PC main" → pc_main): el equipo que se dé
-  // de alta con ese id en Settings → Equipos toma la potencia del enchufe apenas mande datos.
+  // de alta con ese id en Settings → Hosts toma la potencia del enchufe apenas mande datos.
   const hostOpts = $derived.by(() => {
-    const opts = [{ value: "", label: "Ninguno", hint: "El enchufe no alimenta un equipo medido" }];
+    const opts = [{ value: "", label: "Ninguno", hint: "El enchufe no alimenta un host medido" }];
     const seen = new Set<string>([""]);
     const add = (value: string, label: string, hint?: string) => {
       if (seen.has(value)) return;
@@ -41,9 +41,9 @@
     };
     for (const h of hosts.data ?? []) add(h.id, h.name);
     for (const a of agents.data ?? []) add(a.id, a.name, a.last_seen ? a.id : `${a.id} · todavía no mandó datos`);
-    if (form.host_id) add(form.host_id, form.host_id, "Equipo que todavía no mandó datos");
+    if (form.host_id) add(form.host_id, form.host_id, "Host que todavía no mandó datos");
     const own = editing?.id;
-    if (own && !seen.has(own)) add(own, own, "Todavía no existe: dalo de alta con este id en Settings → Equipos");
+    if (own && !seen.has(own)) add(own, own, "Todavía no existe: dalo de alta con este id en Settings → Hosts");
     return opts;
   });
 
@@ -110,7 +110,7 @@
   {:else}
     <div class="table-wrap">
       <table class="data">
-        <thead><tr><th>Nombre</th><th>Estado</th><th class="r">Ahora</th><th>IP</th><th>Id</th><th>Versión</th><th>Equipo</th><th>Clave local</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+        <thead><tr><th>Nombre</th><th>Estado</th><th class="r">Ahora</th><th>IP</th><th>Id</th><th>Versión</th><th>Host</th><th>Clave local</th><th><span class="sr-only">Acciones</span></th></tr></thead>
         <tbody>
           {#each plugs.data as p (p.id)}
             {@const st = deviceStatus(p.state)}
@@ -175,8 +175,8 @@
       {@render err("local_key")}
     </label>
     <div class="field">
-      <span class="label" title="Si el enchufe alimenta un equipo con agente, el consumo del enchufe se muestra en ese equipo (ahora y en su historia) y se desglosa en CPU, GPU y resto con lo que informa el equipo. Se puede elegir un equipo que todavía no mandó datos: toma la potencia apenas empiece.">Equipo que alimenta</span>
-      <Select value={form.host_id ?? ""} options={hostOpts} onchange={(v) => (form.host_id = v)} label="Equipo que alimenta" />
+      <span class="label" title="Si el enchufe alimenta un host con agente, el consumo del enchufe se muestra en ese host (ahora y en su historia) y se desglosa en CPU, GPU y resto con lo que informa el host. Se puede elegir un host que todavía no mandó datos: toma la potencia apenas empiece.">Host que alimenta</span>
+      <Select value={form.host_id ?? ""} options={hostOpts} onchange={(v) => (form.host_id = v)} label="Host que alimenta" />
       {@render err("host_id")}
     </div>
     {#snippet footer()}

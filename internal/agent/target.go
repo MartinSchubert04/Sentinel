@@ -61,7 +61,7 @@ func parseTarget(rawURL, token, caFile string) (target, error) {
 }
 
 // errAuth: el server rechazó el token. No tiene sentido reintentar seguido.
-var errAuth = errors.New("el server rechazó el token (401/403): revisar el token del equipo en Settings → Equipos")
+var errAuth = errors.New("el server rechazó el token (401/403): revisar el token del host en Settings → Hosts")
 
 func checkResponse(code int, body []byte) (core.AgentResponse, error) {
 	switch {

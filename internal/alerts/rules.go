@@ -56,51 +56,51 @@ func fixed(v float64) func(float64) float64 { return func(float64) float64 { ret
 
 // kinds son los tipos de regla, en el orden en que aparecen en la UI.
 var kinds = []kindDef{
-	{Kind: "host_offline", Title: "Equipo desconectado", Source: "hosts", Exclude: "Equipos (id o nombre)",
-		Help:        "Un equipo (el server o un agente) no manda datos hace más que \"para\". Se cuenta desde el último dato que mandó.",
+	{Kind: "host_offline", Title: "Host offline", Source: "hosts", Exclude: "Hosts (id o nombre)",
+		Help:        "Un host (el server o un agente) no manda datos hace más que \"For\". Se cuenta desde el último dato que mandó.",
 		defaultRule: def("host_offline", "crit", true, 0, 5*minute)},
-	{Kind: "host_cpu", Title: "CPU alta", Source: "hosts", Unit: "%", Threshold: true, Min: 10, Max: 100, Exclude: "Equipos (id o nombre)",
+	{Kind: "host_cpu", Title: "CPU alta", Source: "hosts", Unit: "%", Threshold: true, Min: 10, Max: 100, Exclude: "Hosts (id o nombre)",
 		Hysteresis: "Se resuelve 10 puntos debajo del umbral.", hyst: fixed(10),
-		Help:        "El uso total de CPU de un equipo pasa el umbral durante \"para\".",
+		Help:        "El uso total de CPU de un host pasa el umbral durante \"For\".",
 		defaultRule: def("host_cpu", "warn", true, 90, 10*minute)},
-	{Kind: "host_temp", Title: "Temperatura alta", Source: "hosts", Unit: "°C", Exclude: "Equipos (id o nombre)",
+	{Kind: "host_temp", Title: "Temp alta", Source: "hosts", Unit: "°C", Exclude: "Hosts (id o nombre)",
 		Hysteresis: "Se resuelve 3 °C debajo del umbral.", hyst: fixed(3),
-		Help:        "La temperatura de la CPU o de la GPU de un equipo pasa la \"Temperatura alta\" de Settings → Equipos (hosts.temp_warn) durante \"para\".",
+		Help:        "La temperatura de la CPU o de la GPU de un host pasa la \"Temp alta\" de Settings → Hosts (hosts.temp_warn) durante \"For\".",
 		defaultRule: def("host_temp", "warn", true, 0, 2*minute)},
-	{Kind: "host_disk", Title: "Disco casi lleno", Source: "hosts", Unit: "%", Threshold: true, Min: 50, Max: 100, Exclude: "Equipos (id o nombre)",
+	{Kind: "host_disk", Title: "Disco casi lleno", Source: "hosts", Unit: "%", Threshold: true, Min: 50, Max: 100, Exclude: "Hosts (id o nombre)",
 		Hysteresis: "Se resuelve 2 puntos debajo del umbral.", hyst: fixed(2),
-		Help:        "El sistema de archivos raíz de un equipo está más lleno que el umbral.",
+		Help:        "El sistema de archivos raíz de un host está más lleno que el umbral.",
 		defaultRule: def("host_disk", "warn", true, 90, 5*minute)},
-	{Kind: "host_ram", Title: "RAM alta", Source: "hosts", Unit: "%", Threshold: true, Min: 10, Max: 100, Exclude: "Equipos (id o nombre)",
+	{Kind: "host_ram", Title: "RAM alta", Source: "hosts", Unit: "%", Threshold: true, Min: 10, Max: 100, Exclude: "Hosts (id o nombre)",
 		Hysteresis: "Se resuelve 5 puntos debajo del umbral.", hyst: fixed(5),
-		Help:        "La RAM usada de un equipo pasa el umbral durante \"para\".",
+		Help:        "La RAM usada de un host pasa el umbral durante \"For\".",
 		defaultRule: def("host_ram", "warn", true, 90, 10*minute)},
-	{Kind: "app_stopped", Title: "App o contenedor parado", Source: "apps", Exclude: "Apps o contenedores (id o nombre)",
-		Help: "Una app o un contenedor que Sentinel vio andando está parado, reiniciándose, con errores o ya no aparece. " +
+	{Kind: "app_stopped", Title: "App o container parado", Source: "apps", Exclude: "Apps o containers (id o nombre)",
+		Help: "Una app o un container que Sentinel vio andando está stopped, restarting, unhealthy o ya no aparece. " +
 			"Las que nunca se vieron andando no avisan; las que desaparecen dejan de avisar a las 24 h.",
 		defaultRule: def("app_stopped", "warn", true, 0, 2*minute)},
-	{Kind: "plug_no_response", Title: "Enchufe sin respuesta", Source: "power", Exclude: "Enchufes (id o nombre)",
-		Help:        "Un enchufe configurado no contesta por la red durante \"para\".",
+	{Kind: "plug_no_response", Title: "Enchufe offline", Source: "power", Exclude: "Enchufes (id o nombre)",
+		Help:        "Un enchufe configurado no contesta por la red durante \"For\".",
 		defaultRule: def("plug_no_response", "warn", true, 0, 5*minute)},
 	{Kind: "house_power", Title: "Consumo alto de la casa", Source: "power", Unit: "W", Threshold: true, Min: 100, Max: 20000,
 		Hysteresis: "Se resuelve un 10 % debajo del umbral.", hyst: func(th float64) float64 { return th * 0.1 },
-		Help:        "La potencia total que miden los enchufes pasa el umbral durante \"para\".",
+		Help:        "La potencia total que miden los enchufes pasa el umbral durante \"For\".",
 		defaultRule: def("house_power", "warn", false, 3000, 10*minute)},
 	{Kind: "subsidy_cap", Title: "Vas a pasar el tope del subsidio", Source: "billing",
 		Help:        "Según la proyección de la factura en curso (Facturas), el consumo del período pasa el tope del subsidio. Avisa una vez por período, con la fecha estimada.",
 		defaultRule: def("subsidy_cap", "info", true, 0, 0)},
-	{Kind: "ha_offline", Title: "Home Assistant desconectado", Source: "home",
-		Help:        "Sentinel no está conectado con Home Assistant (caído, token inválido o sin red) durante \"para\". Solo si Hogar está configurado.",
+	{Kind: "ha_offline", Title: "Home Assistant offline", Source: "home",
+		Help:        "Sentinel no está conectado con Home Assistant (caído, token inválido o sin red) durante \"For\". Solo si Hogar está configurado.",
 		defaultRule: def("ha_offline", "crit", true, 0, 5*minute)},
 	{Kind: "ha_unavailable", Title: "Entidad de HA no disponible", Source: "home", Exclude: "Entidades (id con *, por ejemplo sensor.patio_*)",
-		Help: "Una entidad de Home Assistant que andaba pasa a \"no disponible\" durante \"para\". Las que ya estaban " +
+		Help: "Una entidad de Home Assistant que andaba pasa a \"no disponible\" durante \"For\". Las que ya estaban " +
 			"no disponibles cuando Sentinel se conectó no avisan.",
 		defaultRule: def("ha_unavailable", "warn", true, 0, 10*minute)},
 	{Kind: "ha_battery", Title: "Batería baja", Source: "home", Exclude: "Entidades (id o nombre)",
 		Help:        "Un sensor de batería de Home Assistant está debajo de \"Batería baja\" de Settings → Hogar.",
 		defaultRule: def("ha_battery", "info", true, 0, 10*minute)},
 	{Kind: "ha_integrations", Title: "Integración de HA caída", Source: "home", Exclude: "Integraciones (dominio o nombre)",
-		Help:        "Una integración de Home Assistant no arrancó (error al configurar, reintentando...) durante \"para\".",
+		Help:        "Una integración de Home Assistant no arrancó (error al configurar, reintentando...) durante \"For\".",
 		defaultRule: def("ha_integrations", "warn", true, 0, 5*minute)},
 	{Kind: logsKind, Title: "Patrón en logs", Source: "logs", Unit: "líneas", Threshold: true, Min: 0, Max: 1000000,
 		Hysteresis: "Se resuelve cuando la cantidad en la ventana vuelve a estar en el umbral o debajo.", hyst: fixed(0),
@@ -296,7 +296,7 @@ type cond struct {
 	Text         string   // el valor ahora: "97 %"
 	Limit        string   // el umbral: "90 %"
 	Value        *float64 // para ordenar y mostrar
-	Link         string   // ruta de la UI (#/equipos/hub)
+	Link         string   // ruta de la UI (#/hosts/hub)
 	On           bool     // pasa el umbral
 	Clear        bool     // está debajo del umbral menos la histéresis
 	Since        int64    // ms: desde cuándo se cumple, si se sabe (0 = desde que se vio)
@@ -335,12 +335,12 @@ func (w *world) conds(r Rule, env evalEnv) (out []cond, ready bool) {
 			if r.excluded(h.ID, h.Name) {
 				continue
 			}
-			link := "#/equipos/" + url.PathEscape(h.ID)
+			link := "#/hosts/" + url.PathEscape(h.ID)
 			offline := !h.online(env.now)
 			c := cond{Key: key(h.ID), Subject: h.ID, Link: link}
 			switch r.Kind {
 			case "host_offline":
-				c.Title = "Equipo " + h.Name + " desconectado"
+				c.Title = "Host " + h.Name + " offline"
 				c.On, c.Clear = offline, !offline
 				c.Limit = forLimit(r)
 				if h.LastSeen > 0 {
@@ -388,7 +388,7 @@ func (w *world) conds(r Rule, env evalEnv) (out []cond, ready bool) {
 				if which == "" {
 					continue
 				}
-				c.Title = "Temperatura alta en " + h.Name
+				c.Title = "Temp alta en " + h.Name
 				c.Value = ptr(t)
 				c.Text, c.Limit = which+" "+fmtNum(t, 0)+" °C", fmtNum(env.tempWarn, 0)+" °C"
 				c.On, c.Clear = over(t, env.tempWarn, hyst)
@@ -418,7 +418,7 @@ func (w *world) conds(r Rule, env evalEnv) (out []cond, ready bool) {
 				continue
 			}
 			bad := d.State == "no_response"
-			out = append(out, cond{Key: key(d.ID), Subject: d.ID, Title: "Enchufe " + d.Name + " sin respuesta",
+			out = append(out, cond{Key: key(d.ID), Subject: d.ID, Title: "Enchufe " + d.Name + " offline",
 				Link: "#/energia", Text: "no contesta", Limit: forLimit(r), On: bad, Clear: !bad})
 		}
 		return out, true
@@ -438,7 +438,7 @@ func (w *world) conds(r Rule, env evalEnv) (out []cond, ready bool) {
 			bad := state != "running"
 			title := s.Name + " parada"
 			if s.Part != "" {
-				title = "Contenedor " + s.Part + " de " + s.Name + " parado"
+				title = "Container " + s.Part + " de " + s.Name + " parado"
 			}
 			out = append(out, cond{Key: key(key0), Subject: key0, Title: title, Link: "#/apps",
 				Text: appStateText[state], Limit: forLimit(r), On: bad, Clear: !bad})
@@ -455,7 +455,7 @@ func (w *world) conds(r Rule, env evalEnv) (out []cond, ready bool) {
 				return nil, true
 			}
 			bad := h.State != "connected"
-			c := cond{Key: key("ha"), Subject: "ha", Title: "Home Assistant desconectado", Link: "#/settings/home",
+			c := cond{Key: key("ha"), Subject: "ha", Title: "Home Assistant offline", Link: "#/settings/home",
 				Text: haStateText(h.State, h.Error), Limit: forLimit(r), On: bad, Clear: !bad}
 			if bad && h.Since > 0 {
 				c.Since = h.Since
@@ -555,7 +555,7 @@ func forLimit(r Rule) string {
 }
 
 var appStateText = map[string]string{
-	"stopped": "detenida", "restarting": "reiniciándose", "unhealthy": "con errores", "gone": "ya no aparece", "running": "andando",
+	"stopped": "stopped", "restarting": "restarting", "unhealthy": "unhealthy", "gone": "ya no aparece", "running": "running",
 }
 
 func haStateText(state, err string) string {

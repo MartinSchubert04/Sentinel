@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Editor de reglas: cada regla en un renglón con su interruptor, el umbral y el "para"
-  // en el lugar, la severidad y las exclusiones. Las de logs llevan además nombre, búsqueda y
+  // Editor de reglas: cada regla en un renglón con su interruptor, el umbral y el "For"
+  // en el lugar, la severity y las exclusiones. Las de logs llevan además nombre, búsqueda y
   // ventana, y se pueden agregar y borrar. Se guarda todo junto (como una sección de Settings);
   // antes de guardar, las búsquedas de logs se prueban contra /api/logs/search.
   import { CircleAlert, CircleHelp, ListChecks, Plus, Save, Trash2, ScrollText } from "@lucide/svelte";
@@ -68,8 +68,8 @@
 
   const SEV: { value: Severity; label: string }[] = [
     { value: "info", label: "Info" },
-    { value: "warn", label: "Aviso" },
-    { value: "crit", label: "Crítica" },
+    { value: "warn", label: "Warn" },
+    { value: "crit", label: "Crit" },
   ];
   const SOURCE_MODULE: Record<string, string> = { hosts: "hosts", power: "power", apps: "apps", home: "home", billing: "billing", logs: "logs" };
 
@@ -159,7 +159,7 @@
 {/snippet}
 
 <Section title="Reglas" icon={ListChecks} sub={doc.data ? `${draft.filter((d) => d.enabled).length} de ${draft.length} prendidas` : ""} flush>
-  <p class="intro">Cada regla se evalúa sola; "para" es cuánto tiene que durar antes de disparar. Los avisos salen por los canales de <a href={href("settings", "alerts")}>Settings → Alertas</a>.</p>
+  <p class="intro">Cada regla se evalúa sola; "For" es cuánto tiene que durar antes de pasar a firing. Los avisos salen por los canales de <a href={href("settings", "alerts")}>Settings → Alertas</a>.</p>
   {#if doc.loading}
     <div class="panel-body"><span class="skeleton" style="height: 300px"></span></div>
   {:else if doc.error && !doc.data}
@@ -184,7 +184,7 @@
               {#if off}<span class="chip" title="El server no tiene el módulo de donde sale el dato">Sin datos</span>{/if}
             </div>
             <span class="grow"></span>
-            <div class="sev"><Select compact bind:value={d.severity} options={SEV} label="Severidad de {d.title}" /></div>
+            <div class="sev"><Select compact bind:value={d.severity} options={SEV} label="Severity de {d.title}" /></div>
             {#if d.kind === "logs"}
               <button class="icon-btn del" title="Borrar esta regla" aria-label="Borrar esta regla" onclick={() => draft.splice(i, 1)}><Trash2 size={14} /></button>
             {/if}
@@ -212,7 +212,7 @@
             {:else if d.kind === "host_temp"}
               <div class="field">
                 <span class="label">Umbral</span>
-                <span class="static num">{num(doc.data?.temp_warn ?? 80)} °C <a class="meta" href={href("settings", "hosts")}>Settings → Equipos</a></span>
+                <span class="static num">{num(doc.data?.temp_warn ?? 80)} °C <a class="meta" href={href("settings", "hosts")}>Settings → Hosts</a></span>
               </div>
             {/if}
             {#if d.kind === "logs"}
@@ -223,7 +223,7 @@
               </label>
             {:else if d.kind !== "subsidy_cap"}
               <label class="field small">
-                <span class="label">Para</span>
+                <span class="label">For</span>
                 <span class="inbox"><input type="number" bind:value={d.forMin} min="0" max="10080" step="1" aria-invalid={!!errors[`${ekey(d, i)}.for`]} /><span>min</span></span>
                 {@render err(errors[`${ekey(d, i)}.for`])}
               </label>

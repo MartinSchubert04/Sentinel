@@ -30,7 +30,7 @@
     }
   }
 
-  const minSev = (c: AlertChannel) => (c.min_severity === "info" ? "Todas" : c.min_severity === "warn" ? "Avisos y críticas" : "Solo críticas");
+  const minSev = (c: AlertChannel) => (c.min_severity === "info" ? "Todas" : c.min_severity === "warn" ? "Warn y crit" : "Solo crit");
 </script>
 
 <Section title="Canales" icon={Megaphone} sub={doc.data ? `${doc.data.channels.filter((c) => c.enabled && !c.missing).length} de ${doc.data.channels.length} prendidos` : ""} flush>
@@ -45,7 +45,7 @@
   {:else if doc.data}
     <div class="table-wrap">
       <table class="data">
-        <thead><tr><th>Canal</th><th>Estado</th><th>Avisa</th><th>Silencio</th><th>Último envío</th><th><span class="sr-only">Probar</span></th></tr></thead>
+        <thead><tr><th>Canal</th><th>Estado</th><th>Avisa</th><th>Quiet hours</th><th>Último envío</th><th><span class="sr-only">Probar</span></th></tr></thead>
         <tbody>
           {#each doc.data.channels as c (c.id)}
             <tr>
@@ -56,7 +56,7 @@
                 {:else}<StateBadge tone="off" label="Apagado" />{/if}
               </td>
               <td>{minSev(c)}</td>
-              <td>{#if c.quiet}{c.quiet}{c.quiet_crit ? ", salvo críticas" : ""}{:else}<span class="muted">—</span>{/if}</td>
+              <td>{#if c.quiet}{c.quiet}{c.quiet_crit ? ", salvo crit" : ""}{:else}<span class="muted">—</span>{/if}</td>
               <td>
                 {#if c.last}
                   <StateBadge tone={c.last.ok ? "ok" : "crit"} label={c.last.ok ? "Bien" : "Falló"} title={c.last.error} />
@@ -78,7 +78,7 @@
       <p class="panel-body hint">
         Servicios de notify de tu Home Assistant:
         {#if doc.data.ha_services.length}{#each doc.data.ha_services as s, i (s)}<code>{s}</code>{i < doc.data.ha_services.length - 1 ? ", " : "."}{/each}{:else}ninguno.{/if}
-        Severidades: {SEV_LABEL.info}, {SEV_LABEL.warn} y {SEV_LABEL.crit}; cada regla tiene la suya en Alertas → Reglas.
+        Severity: {SEV_LABEL.info}, {SEV_LABEL.warn} y {SEV_LABEL.crit}; cada regla tiene la suya en Alertas → Reglas.
       </p>
     {/if}
   {/if}

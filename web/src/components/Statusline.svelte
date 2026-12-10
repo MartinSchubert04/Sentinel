@@ -1,7 +1,7 @@
 <script lang="ts">
   // Statusline al estilo lualine (22 px, mono), sin glifos de Nerd Font: bloques de color.
-  //   a: el "modo", la vista actual en mayúsculas sobre el acento (RESUMEN, EQUIPOS…)
-  //   b: la ruta (~/equipos/hub)
+  //   a: el "modo", la vista actual en mayúsculas sobre el acento (RESUMEN, HOSTS…)
+  //   b: la ruta (~/hosts/hub)
   //   c: latencia del stream (si se mide) y hora del último dato
   //   alertas: cuántas hay abiertas (link a la vista), con un punto del color de la más grave
   //   nueva: si el server se actualizó mientras la página estaba abierta, un aviso que recarga
@@ -21,10 +21,10 @@
   const host = $derived(app.info ? app.info.tailnet?.host || app.info.hostname : "—");
   const status = $derived(
     stream.status === "live"
-      ? { cls: "ok", text: "en vivo" }
+      ? { cls: "ok", text: "live" }
       : stream.status === "connecting"
-        ? { cls: "info", text: "conectando…" }
-        : { cls: "crit", text: "reconectando…" },
+        ? { cls: "info", text: "connecting…" }
+        : { cls: "crit", text: "reconnecting…" },
   );
   const lastTitle = $derived(stream.lastTs ? `Último dato recibido ${ago(stream.lastTs, tick.now)}` : "Todavía no llegó ningún dato");
   // La versión del server ya puede traer la "v" (v0.1.2): no se agrega dos veces.
@@ -58,7 +58,7 @@
       <span class="sep" aria-hidden="true">│</span>
     {/if}
     <span class:late title={lastTitle}>
-      últ {stream.lastTs ? clock(stream.lastTs) : "—"}{#if late}&nbsp;· {ago(stream.lastTs, tick.now)}{/if}
+      last {stream.lastTs ? clock(stream.lastTs) : "—"}{#if late}&nbsp;· {ago(stream.lastTs, tick.now)}{/if}
     </span>
   </span>
   <span class="grow"></span>
@@ -68,7 +68,7 @@
     <a
       class="seg al"
       href={href("alertas")}
-      title={d.total ? `${d.total} abiertas, ${firing} sin atender${d.top ? ` (la más grave: ${SEV_LABEL[d.top]})` : ""}` : "No hay alertas abiertas"}
+      title={d.total ? `${d.total} abiertas, ${firing} firing${d.top ? ` (la más grave: ${SEV_LABEL[d.top]})` : ""}` : "No hay alertas abiertas"}
     >
       {#if d.total}<span class="dot {firing ? d.top : 'off'}"></span>{d.total} {d.total === 1 ? "alerta" : "alertas"}{:else}sin alertas{/if}
     </a>
@@ -80,7 +80,7 @@
       onclick={() => location.reload()}
       title="El server ya tiene Sentinel {vtag(app.newVersion)} y esta página es de la {version}. Recargá para usar la nueva (lo que no guardaste se pierde)."
     >
-      <span class="dot"></span>versión nueva · recargar
+      <span class="dot"></span>update · reload
     </button>
   {/if}
   <span class="seg x ellipsis" title="Server de Sentinel">{host}</span>

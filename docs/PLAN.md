@@ -169,7 +169,7 @@ device_class, measurement; `Sentinel impuestos de la factura`: `tax_pct`, %, mea
 total: HA no admite otra state_class para monetary). Sin facturas responden 404 y los sensores
 quedan sin valor. Van una sola vez: en el package de un segundo equipo, `tariff=0`.
 
-**Pasos en HA** (también en Settings → Equipos → Usar en Home Assistant): copiar el YAML a
+**Pasos en HA** (también en Settings → Hosts → Usar en Home Assistant): copiar el YAML a
 `config/packages/sentinel_<id>.yaml` (con `homeassistant: packages: !include_dir_named
 packages` en `configuration.yaml`), quitar la integración Glances de ese equipo (libera los
 entity_id) y reiniciar HA. La dirección de `url` tiene que estar en `core.allowed_hosts`.
@@ -319,7 +319,7 @@ equipos nuevos, mejor `/api/hosts/{id}/ha` y su package.
 ## Protocolo del agente
 
 `POST /api/hosts/push`, `Authorization: Bearer <token del agente>` (se genera al dar de alta
-el equipo en Settings → Equipos), cuerpo JSON (gzip si `Content-Encoding: gzip`):
+el equipo en Settings → Hosts), cuerpo JSON (gzip si `Content-Encoding: gzip`):
 
 ```json
 { "id": "hub", "hostname": "...", "os": "linux", "arch": "arm64", "version": "0.2.0",
@@ -339,7 +339,7 @@ contenedores de Docker con el driver `json-file` o `local` por el socket
 con fuente `docker`. Hasta 256 líneas de journald y 256 de Docker por push. El server mismo
 corre el mismo loop en proceso, así que sus logs entran igual.
 
-El id del equipo es el del token (el que se le dio al darlo de alta en Settings → Equipos);
+El id del equipo es el del token (el que se le dio al darlo de alta en Settings → Hosts);
 `--id` del agente tiene que coincidir, porque es el `host` de sus líneas de log. Un enchufe
 se asocia a un equipo con su `host_id` (Settings → Energía): puede ser un id que todavía no
 mandó datos (por ejemplo `pc_main` para el enchufe "PC main"), y la potencia aparece en el

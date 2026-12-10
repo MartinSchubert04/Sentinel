@@ -15,7 +15,7 @@
     ha: { label: "Settings → Hogar", tab: "home" },
     adguard: { label: "Settings → Red", tab: "net" },
     nmap: { label: "Settings → Red", tab: "net" },
-    sentinel: { label: "Settings → Equipos", tab: "hosts" },
+    sentinel: { label: "Settings → Hosts", tab: "hosts" },
   };
 
   const bad = $derived(status.sources.filter((s) => !s.ok));

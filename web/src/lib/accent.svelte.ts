@@ -1,4 +1,4 @@
-// Color de acento: se elige en Settings → Apariencia y se guarda en este navegador
+// Color de acento: se elige en Settings → Theme y se guarda en este navegador
 // (localStorage), como el tema. "Blanco" (el default) es el blanco de cada tema
 // (--accent-white en themes.css); los demás pisan --accent y --accent-ink en <html>, así
 // sirven con cualquier tema. Las derivadas (hover, muted, anillo de foco) salen de

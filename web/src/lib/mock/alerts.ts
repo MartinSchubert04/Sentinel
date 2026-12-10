@@ -26,15 +26,15 @@ const mk = (o: Partial<Alert> & Pick<Alert, "rule" | "severity" | "title">): Ale
 });
 
 const open: Alert[] = [
-  mk({ rule: "host_offline", rule_name: "Equipo desconectado", subject: "notebook", severity: "crit", title: "Equipo Notebook desconectado", text: "sin datos hace 3 h", limit: "más de 5 min", link: "#/equipos/notebook", started: now - 3 * 60 * MIN }),
-  mk({ rule: "host_disk", rule_name: "Disco casi lleno", subject: "hub", severity: "warn", title: "Disco casi lleno en Hub", text: "91 %", limit: "90 %", value: 91, link: "#/equipos/hub", started: now - 42 * MIN }),
-  mk({ rule: "app_stopped", rule_name: "App o contenedor parado", subject: "vaultwarden", severity: "warn", title: "Vaultwarden parada", text: "detenida", limit: "más de 2 min", link: "#/apps", started: now - 12 * MIN, acked_at: now - 5 * MIN }),
+  mk({ rule: "host_offline", rule_name: "Host offline", subject: "notebook", severity: "crit", title: "Host Notebook offline", text: "sin datos hace 3 h", limit: "más de 5 min", link: "#/hosts/notebook", started: now - 3 * 60 * MIN }),
+  mk({ rule: "host_disk", rule_name: "Disco casi lleno", subject: "hub", severity: "warn", title: "Disco casi lleno en Hub", text: "91 %", limit: "90 %", value: 91, link: "#/hosts/hub", started: now - 42 * MIN }),
+  mk({ rule: "app_stopped", rule_name: "App o container parado", subject: "vaultwarden", severity: "warn", title: "Vaultwarden parada", text: "stopped", limit: "más de 2 min", link: "#/apps", started: now - 12 * MIN, acked_at: now - 5 * MIN }),
   mk({ rule: "ha_battery", rule_name: "Batería baja", subject: "sensor.puerta_bateria", severity: "info", title: "Batería baja: Sensor puerta", text: "12 %", limit: "menos de 20 %", value: 12, link: "#/hogar", started: now - 26 * 60 * MIN }),
   mk({ rule: "subsidy_cap", rule_name: "Vas a pasar el tope del subsidio", subject: "2026-11-20", severity: "info", title: "Vas a pasar el tope del subsidio el 23/12", text: "proyección 412 kWh", limit: "tope 350 kWh", link: "#/energia/facturas", started: now - 4 * 24 * 60 * MIN }),
 ];
 const silences: Record<string, { until: number; resolve: boolean }> = {};
 
-const titles = ["CPU alta en Escritorio", "Enchufe Lavarropas sin respuesta", "Home Assistant desconectado", "Errores de nginx", "Temperatura alta en Escritorio", "Cámara patio no disponible", "RAM alta en Server"];
+const titles = ["CPU alta en Escritorio", "Enchufe Lavarropas offline", "Home Assistant offline", "Errores de nginx", "Temp alta en Escritorio", "Cámara patio no disponible", "RAM alta en Server"];
 const rulesOf = ["host_cpu", "plug_no_response", "ha_offline", "logs_1", "host_temp", "ha_unavailable", "host_ram"];
 const sevs: Severity[] = ["warn", "warn", "crit", "warn", "warn", "warn", "warn"];
 const history: Alert[] = Array.from({ length: 64 }, (_, i) => {

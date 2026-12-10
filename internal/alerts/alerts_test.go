@@ -124,7 +124,7 @@ func TestForThenFire(t *testing.T) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if len(h.lines) != 1 || h.lines[0].Source != "sentinel" || h.lines[0].Unit != "alerts" || h.lines[0].Level != "warn" ||
-		!strings.HasPrefix(h.lines[0].Msg, "Alerta: CPU alta en hub") {
+		!strings.HasPrefix(h.lines[0].Msg, "Firing: CPU alta en hub") {
 		t.Fatalf("línea de log: %+v", h.lines)
 	}
 }
@@ -201,7 +201,7 @@ func TestSilenceAndAck(t *testing.T) {
 	h.event("hosts.live.nas", map[string]any{"id": "nas", "name": "NAS", "online": false, "last_seen": h.clk.Add(-time.Hour).Unix(), "interval": 10})
 	h.m.evaluate()
 	a := h.active()
-	if len(a) != 1 || a[0].Title != "Equipo NAS desconectado" || a[0].Severity != "crit" {
+	if len(a) != 1 || a[0].Title != "Host NAS offline" || a[0].Severity != "crit" {
 		t.Fatalf("el \"para\" cuenta desde el último dato: %+v", a)
 	}
 	if n := h.notices(); len(n) != 1 {
@@ -319,7 +319,7 @@ func TestAppStopped(t *testing.T) {
 	for _, a := range h.active() {
 		titles[a.Title] = a.Text
 	}
-	if len(titles) != 2 || titles["Web parada"] != "detenida" || titles["Contenedor api de Stack parado"] != "reiniciándose" {
+	if len(titles) != 2 || titles["Web parada"] != "stopped" || titles["Container api de Stack parado"] != "restarting" {
 		t.Fatalf("alertas: %+v", titles)
 	}
 	// Lo visto andando sobrevive a un reinicio; una app que desaparece avisa "ya no aparece".
@@ -375,7 +375,7 @@ func TestHomeRules(t *testing.T) {
 	for _, a := range h.active() {
 		got[a.Title] = true
 	}
-	if len(got) != 4 || !got["Home Assistant desconectado"] {
+	if len(got) != 4 || !got["Home Assistant offline"] {
 		t.Fatalf("desconectado: %+v", got)
 	}
 }
@@ -396,7 +396,7 @@ func TestSubsidyAndPower(t *testing.T) {
 		got[a.Title] = a.Text + " / " + a.Limit
 	}
 	if got["Vas a pasar el tope del subsidio el 23/12"] != "proyección 420 kWh / tope 350 kWh" ||
-		got["Consumo alto de la casa"] != "3.400 W / 3.000 W" || got["Enchufe Heladera sin respuesta"] == "" || len(got) != 3 {
+		got["Consumo alto de la casa"] != "3.400 W / 3.000 W" || got["Enchufe Heladera offline"] == "" || len(got) != 3 {
 		t.Fatalf("alertas: %+v", got)
 	}
 }
@@ -558,7 +558,7 @@ func (f *fakeServer) last() (*http.Request, map[string]any) {
 }
 
 func alertN(id int64, sev, title string) Alert {
-	return Alert{ID: id, Key: "k" + title, Rule: "host_cpu", Severity: sev, Title: title, Text: "97 %", Limit: "90 %", Link: "#/equipos/hub", Started: 1}
+	return Alert{ID: id, Key: "k" + title, Rule: "host_cpu", Severity: sev, Title: title, Text: "97 %", Limit: "90 %", Link: "#/hosts/hub", Started: 1}
 }
 
 func TestChannelNtfy(t *testing.T) {
@@ -593,7 +593,7 @@ func TestChannelWebhookGrouped(t *testing.T) {
 	h.set("alerts.webhook.min_severity", "info")
 	h.m.notify.flush(context.Background(), []notice{
 		{Alert: alertN(1, "warn", "CPU alta en hub")},
-		{Alert: alertN(2, "crit", "Equipo nas desconectado")},
+		{Alert: alertN(2, "crit", "Host nas offline")},
 		{Alert: alertN(3, "info", "Batería baja: Puerta")},
 		{Alert: alertN(4, "warn", "Se fue y volvió")},
 		{Alert: alertN(4, "warn", "Se fue y volvió"), Resolved: true},
@@ -608,7 +608,7 @@ func TestChannelWebhookGrouped(t *testing.T) {
 	if b["title"] != "Sentinel: 3 alertas nuevas" || len(b["alerts"].([]any)) != 3 {
 		t.Fatalf("webhook: %v", b)
 	}
-	if !strings.HasPrefix(b["text"].(string), "• [Crítica] Equipo nas desconectado") {
+	if !strings.HasPrefix(b["text"].(string), "• [Crit] Host nas offline") {
 		t.Fatalf("la más grave primero: %q", b["text"])
 	}
 }
@@ -662,9 +662,9 @@ func TestChannelHA(t *testing.T) {
 	h.set("alerts.ha.enabled", true)
 	h.set("alerts.ha.services", []string{"notify.mobile_app_uno", "mobile_app_dos"})
 	h.set("alerts.base_url", "https://sentinel.example.ts.net")
-	h.m.notify.flush(context.Background(), []notice{{Alert: alertN(1, "crit", "Equipo nas desconectado")}})
-	if len(calls) != 2 || calls[0].svc != "mobile_app_uno" || calls[0].title != "[Crítica] Equipo nas desconectado" ||
-		calls[0].msg != "97 % (90 %)" || calls[0].link != "https://sentinel.example.ts.net/#/equipos/hub" {
+	h.m.notify.flush(context.Background(), []notice{{Alert: alertN(1, "crit", "Host nas offline")}})
+	if len(calls) != 2 || calls[0].svc != "mobile_app_uno" || calls[0].title != "[Crit] Host nas offline" ||
+		calls[0].msg != "97 % (90 %)" || calls[0].link != "https://sentinel.example.ts.net/#/hosts/hub" {
 		t.Fatalf("llamadas: %+v", calls)
 	}
 }
@@ -700,7 +700,7 @@ func TestRender(t *testing.T) {
 	a := alertN(1, "warn", "CPU alta en hub")
 	a.Ended = a.Started + 15*60_000
 	msg := render([]notice{{Alert: a, Resolved: true}}, "https://s.example.ts.net")
-	if msg.Title != "Resuelta: CPU alta en hub" || msg.Text != "Duró 15 min." || msg.Link != "https://s.example.ts.net/#/equipos/hub" {
+	if msg.Title != "Resolved: CPU alta en hub" || msg.Text != "Duró 15 min." || msg.Link != "https://s.example.ts.net/#/hosts/hub" {
 		t.Fatalf("resuelta: %+v", msg)
 	}
 	msg = render([]notice{{Alert: alertN(1, "warn", "x")}, {Alert: alertN(2, "warn", "y"), Resolved: true}}, "")

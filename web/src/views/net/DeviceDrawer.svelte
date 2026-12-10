@@ -81,8 +81,8 @@
     signal: "Señal",
     signal_strength: "Señal",
     rssi: "Señal (RSSI)",
-    up_speed: "Subida",
-    down_speed: "Bajada",
+    up_speed: "Up",
+    down_speed: "Down",
     tx_rate: "Velocidad de enlace (envío)",
     rx_rate: "Velocidad de enlace (recepción)",
     online_time: "Tiempo conectado",
@@ -91,7 +91,7 @@
   const VALUE: Record<string, string> = { wired: "Cable", wireless: "Wi-Fi", wifi: "Wi-Fi", ethernet: "Cable" };
 </script>
 
-<Drawer title={d?.name ?? "Equipo"} {onclose} width={720}>
+<Drawer title={d?.name ?? "Device"} {onclose} width={720}>
   {#if !d}
     {#if det.error}<Banner text="No se pudo cargar el equipo: {det.error}" retry={det.reload} />{:else}<span class="skeleton" style="height: 200px"></span>{/if}
   {:else}
@@ -100,7 +100,7 @@
       <span class="big"><Icon size={22} /></span>
       <div class="titles">
         <div class="row1">
-          <StateBadge tone={d.online ? "ok" : "off"} label={d.online ? "Conectado" : `Desconectado ${ago(d.last_seen, tick.now)}`} />
+          <StateBadge tone={d.online ? "ok" : "off"} label={d.online ? "Online" : `Offline ${ago(d.last_seen, tick.now)}`} />
           <span class="meta">{kindLabel(d.kind)}{d.override?.kind ? " (puesto a mano)" : ""}</span>
           {#if d.gateway}<span class="chip">puerta de enlace</span>{/if}
           {#if d.self}<span class="chip">este server</span>{/if}
@@ -127,7 +127,7 @@
         <dt>Visto por primera vez</dt><dd>{dayYear(d.first_seen)} {hourMin(d.first_seen)}</dd>
         <dt>Última señal</dt><dd>{d.last_seen ? ago(d.last_seen, tick.now) : "—"}</dd>
         <dt>Fuentes</dt><dd>{d.sources.map(sourceLabel).join(", ") || "—"}</dd>
-        {#if d.host_id}<dt>Sentinel</dt><dd><a href={href("equipos", d.host_id)}>Ver en Equipos <ExternalLink size={11} /></a></dd>{/if}
+        {#if d.host_id}<dt>Sentinel</dt><dd><a href={href("hosts", d.host_id)}>Ver en Hosts <ExternalLink size={11} /></a></dd>{/if}
       </dl>
     </section>
 
@@ -136,7 +136,7 @@
       <section>
         <h3 class="section-label"><Cloud size={12} /> Tailscale</h3>
         <dl class="kv">
-          <dt>Estado</dt><dd><StateBadge tone={t.online ? "ok" : "off"} label={t.online ? "En línea en el tailnet" : "Fuera del tailnet"} /></dd>
+          <dt>Estado</dt><dd><StateBadge tone={t.online ? "ok" : "off"} label={t.online ? "Online en el tailnet" : "Offline en el tailnet"} /></dd>
           <dt>Nombre</dt><dd class="mono">{t.dns_name || t.host_name}</dd>
           <dt>Sistema</dt><dd>{t.os || "—"}</dd>
           <dt>IPs</dt><dd class="mono">{t.ips.join(" · ")}</dd>
@@ -162,7 +162,7 @@
     {/if}
 
     <section>
-      <h3 class="section-label">Conectado en los últimos 7 días</h3>
+      <h3 class="section-label">Online en los últimos 7 días</h3>
       {#if x}
         <div class="pres" role="img" aria-label="Presencia por hora en los últimos 7 días">
           <span></span>
@@ -223,11 +223,11 @@
 
     <section>
       <div class="ports-head">
-        <h3 class="section-label">Puertos abiertos</h3>
+        <h3 class="section-label">Open ports</h3>
         <span class="grow"></span>
         {#if d.ip}
           <button class="btn sm" onclick={scan} disabled={scanning} title="Corre nmap contra este equipo (los 100 puertos más comunes). Tarda hasta un minuto y es solo a pedido: Sentinel nunca escanea puertos solo.">
-            <Radar size={13} /> {scanning ? "Escaneando… (hasta 1 min)" : portsAt ? "Volver a escanear" : "Escanear puertos"}
+            <Radar size={13} /> {scanning ? "Escaneando… (hasta 1 min)" : portsAt ? "Volver a escanear" : "Port scan"}
           </button>
         {/if}
       </div>

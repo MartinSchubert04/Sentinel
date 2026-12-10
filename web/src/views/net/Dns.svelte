@@ -33,7 +33,7 @@
 </script>
 
 <div class="bar">
-  <div class="sel"><Select bind:value={device} {options} label="Equipo" /></div>
+  <div class="sel"><Select bind:value={device} {options} label="Device" /></div>
   {#if ag?.version}<span class="meta">AdGuard Home {ag.version}</span>{/if}
 </div>
 

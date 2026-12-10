@@ -839,7 +839,7 @@ export interface Alert {
   /** El umbral. */
   limit: string;
   value: number | null;
-  /** Ruta de la UI (#/equipos/hub). */
+  /** Ruta de la UI (#/hosts/hub). */
   link: string;
   started: number;
   ended?: number;

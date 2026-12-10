@@ -60,7 +60,7 @@ export const LEVELS: LogLevel[] = ["debug", "info", "notice", "warn", "error", "
 export const LEVEL_GROUPS: { id: string; label: string; levels: LogLevel[]; color: string }[] = [
   { id: "debug", label: "Debug", levels: ["debug"], color: "--off" },
   { id: "info", label: "Info", levels: ["info", "notice"], color: "--info" },
-  { id: "warn", label: "Advertencia", levels: ["warn"], color: "--warn" },
+  { id: "warn", label: "Warn", levels: ["warn"], color: "--warn" },
   { id: "error", label: "Error", levels: ["error", "crit"], color: "--crit" },
 ];
 

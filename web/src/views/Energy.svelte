@@ -32,7 +32,7 @@
 
 
   const meta = $derived(devices.data ?? power.meta);
-  const options = $derived([{ value: "", label: "Toda la casa" }, ...meta.map((d) => ({ value: d.id, label: d.name, hint: d.host_id ? `Enchufe del equipo ${d.host_id}` : "Enchufe" }))]);
+  const options = $derived([{ value: "", label: "Toda la casa" }, ...meta.map((d) => ({ value: d.id, label: d.name, hint: d.host_id ? `Enchufe del host ${d.host_id}` : "Enchufe" }))]);
   const sel = $derived(meta.find((d) => d.id === device));
   const liveDev = $derived(power.devices.find((d) => d.id === device));
   const nowW = $derived(device ? (liveDev && liveDev.state === "ok" ? liveDev.w : null) : power.totalW);
@@ -131,7 +131,7 @@
     bind:value={range}
     label="Rango de tiempo"
     options={[
-      { value: "live", label: "En vivo" },
+      { value: "live", label: "Live" },
       { value: "24h", label: "24 h" },
       { value: "7d", label: "7 d" },
       { value: "30d", label: "30 d" },

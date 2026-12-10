@@ -531,7 +531,7 @@ func (m *Module) refresh(ctx context.Context) {
 			nh++
 		}
 	}
-	m.setSource("sentinel", "Equipos de Sentinel", true, nh+1, "", now)
+	m.setSource("sentinel", "Hosts de Sentinel", true, nh+1, "", now)
 	devs := m.listLocked()
 	m.mu.Unlock()
 

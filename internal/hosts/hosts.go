@@ -91,38 +91,38 @@ func ptr(f float64) *float64 { return &f }
 
 func (m *Module) Settings() []core.Section {
 	return []core.Section{{
-		ID: "hosts", Title: "Equipos",
-		Help: "El server se mide a sí mismo; los demás equipos mandan sus datos con `sentinel agent`.",
+		ID: "hosts", Title: "Hosts",
+		Help: "El server se mide a sí mismo; los demás hosts mandan sus datos con `sentinel agent`.",
 		Fields: []core.Field{
 			{
 				Key: "hosts.interval", Label: "Intervalo de los agentes", Type: "duration", Unit: "s",
-				Help: "Cada cuánto manda sus datos cada equipo (el server también). Se lo dice el server " +
+				Help: "Cada cuánto manda sus datos cada host (el server también). Se lo dice el server " +
 					"al agente en cada respuesta, así que el cambio vale desde el próximo envío. Más corto " +
-					"es más al día pero más trabajo para los equipos; un equipo se marca desconectado " +
-					"después de 3 intervalos sin noticias. Mientras alguien mira el detalle de un equipo, " +
-					"ese equipo manda cada 3 s (o menos, si este valor es menor).",
+					"es más al día pero más trabajo para los hosts; un host pasa a offline " +
+					"después de 3 intervalos sin noticias. Mientras alguien mira el detalle de un host, " +
+					"ese host manda cada 3 s (o menos, si este valor es menor).",
 				Default: 10, Min: ptr(2), Max: ptr(300),
 			},
 			{
-				Key: "hosts.temp_warn", Label: "Temperatura alta", Type: "number", Unit: "°C",
-				Help: "Desde cuántos grados una temperatura se marca como alta en el detalle de un equipo: " +
+				Key: "hosts.temp_warn", Label: "Temp alta", Type: "number", Unit: "°C",
+				Help: "Desde cuántos grados una temperatura se marca como alta en el detalle de un host: " +
 					"la línea de referencia del gráfico de temperatura y la marca \"Alta\" en Sensores. " +
-					"Vale para CPU, GPU y los demás sensores de temperatura que informa cada equipo. " +
+					"Vale para CPU, GPU y los demás sensores de temperatura que informa cada host. " +
 					"También es el umbral de la alerta de temperatura (Alertas). En el detalle se ve al " +
-					"abrir de nuevo el equipo; la alerta lo toma en la próxima evaluación.",
+					"abrir de nuevo el host; la alerta lo toma en la próxima evaluación.",
 				Default: 80, Min: ptr(40), Max: ptr(120),
 			},
 			{
 				Key: "hosts.minute_days", Label: "Días de detalle por minuto", Type: "number", Unit: "días",
-				Help: "Cuántos días se guardan las métricas por minuto de cada equipo; después quedan solo " +
+				Help: "Cuántos días se guardan las métricas por minuto de cada host; después quedan solo " +
 					"los promedios por hora, que se guardan siempre. Bajarlo borra minutos viejos en la " +
 					"próxima limpieza (una vez por hora).",
 				Default: 7, Min: ptr(1), Max: ptr(90),
 			},
 			{
 				Key: "hosts.logs", Label: "Pedir logs a los agentes", Type: "bool",
-				Help: "Si está activo, cada equipo (el server también) lee sus logs de journald y de los " +
-					"contenedores de Docker y los manda junto con las métricas para la sección Logs. " +
+				Help: "Si está activo, cada host (el server también) lee sus logs de journald y de los " +
+					"containers de Docker y los manda junto con las métricas para la sección Logs. " +
 					"Apagado, los agentes dejan de leerlos desde el próximo envío y no se guarda nada " +
 					"nuevo. Qué se guarda y por cuánto tiempo se elige en Settings → Logs. En Windows " +
 					"todavía no se leen.",
@@ -130,9 +130,9 @@ func (m *Module) Settings() []core.Section {
 			},
 			{
 				Key: "hosts.ha_hold", Label: "Detalle para Home Assistant", Type: "duration", Unit: "s",
-				Help: "Cuánto tiempo después de que Home Assistant lee un equipo (GET /api/hosts/<id>/ha, " +
-					"los sensores del package de Settings → Equipos) se le sigue pidiendo el detalle: " +
-					"discos por montaje, interfaces y sensores. Mientras tanto el equipo lo manda cada 25 s, " +
+				Help: "Cuánto tiempo después de que Home Assistant lee un host (GET /api/hosts/<id>/ha, " +
+					"los sensores del package de Settings → Hosts) se le sigue pidiendo el detalle: " +
+					"discos por montaje, interfaces y sensores. Mientras tanto el host lo manda cada 25 s, " +
 					"no en cada envío. Conviene el doble del scan_interval de HA: si es más corto que el " +
 					"tiempo entre lecturas, HA recibe esos datos vacíos. El cambio vale desde la próxima lectura.",
 				Default: 120, Min: ptr(30), Max: ptr(3600),
@@ -461,7 +461,7 @@ func (m *Module) createAgent(id, name string) (agentInfo, error) {
 	_, err := m.env.DB.Exec(`INSERT INTO hosts_agents(id, name, token_hash, created) VALUES(?,?,?,?)`, id, name, hashToken(token), now)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
-			return agentInfo{}, fmt.Errorf("ya existe un equipo con id %q", id)
+			return agentInfo{}, fmt.Errorf("ya existe un host con id %q", id)
 		}
 		return agentInfo{}, err
 	}

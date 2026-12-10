@@ -18,7 +18,7 @@ var settingsSection = core.Section{
 	Title: "Red",
 	Help: "Inventario de los equipos de la LAN y del tailnet, conexiones que pasan por el server y DNS por equipo. " +
 		"Sale de la tabla de vecinos del server (ip neigh), un escaneo liviano con nmap, los device_tracker del router " +
-		"en Home Assistant, los clientes y el registro de consultas de AdGuard Home, Tailscale y los equipos de Sentinel.",
+		"en Home Assistant, los clientes y el registro de consultas de AdGuard Home, Tailscale y los hosts de Sentinel.",
 	Fields: []core.Field{
 		{
 			Key: "net.subnet", Label: "Subred a escanear", Type: "text", Default: "",
@@ -40,9 +40,9 @@ var settingsSection = core.Section{
 				"próximo escaneo.",
 		},
 		{
-			Key: "net.offline_after", Label: "Desconectado después de", Type: "duration", Unit: "s", Default: 600.0,
+			Key: "net.offline_after", Label: "Offline después de", Type: "duration", Unit: "s", Default: 600.0,
 			Min: f64(60), Max: f64(86400),
-			Help: "Un equipo pasa a desconectado si en este tiempo no hubo ninguna señal de él: respuesta al ARP, el router " +
+			Help: "Un equipo pasa a offline si en este tiempo no hubo ninguna señal de él: respuesta al ARP, el router " +
 				"(por Home Assistant) diciendo que está, una consulta DNS en AdGuard o el escaneo. Los celulares duermen la " +
 				"Wi-Fi: con un valor muy bajo aparecen y desaparecen todo el tiempo. Vale al instante.",
 		},

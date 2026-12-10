@@ -634,7 +634,7 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
     const id = (b.id ?? "").trim().toLowerCase();
     if (!ID_RE.test(id)) return fail(400, "id inválido: minúsculas, números, - y _, hasta 32");
     if (id === "server") return fail(400, '"server" es el id del server mismo');
-    if (D.agents.some((a) => a.id === id)) return fail(400, `ya existe un equipo con id "${id}"`);
+    if (D.agents.some((a) => a.id === id)) return fail(400, `ya existe un host con id "${id}"`);
     const agent: Agent = { id, name: (b.name ?? "").trim() || id, created: Math.round(Date.now() / 1000), last_seen: 0 };
     D.agents.push(agent);
     const token = "snt_" + Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) => x.toString(16).padStart(2, "0")).join("");
@@ -653,7 +653,7 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
   if (m) {
     // Un package corto con la forma del que arma internal/hosts/ha.go.
     const h = D.hosts.find((x) => x.id === m![1]);
-    if (!h) return fail(404, "equipo desconocido");
+    if (!h) return fail(404, "host desconocido");
     const prefix = q.get("prefix") || h.name;
     const base = (q.get("url") || location.origin).replace(/\/+$/, "");
     const slug = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ']/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
@@ -671,7 +671,7 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
   m = p.match(/^\/api\/hosts\/([^/]+)(\/history)?$/);
   if (m) {
     const h = D.hosts.find((x) => x.id === m![1]);
-    if (!h) return fail(404, "equipo desconocido");
+    if (!h) return fail(404, "host desconocido");
     if (m[2]) {
       const range = (q.get("range") || "24h") as HostRange;
       if (!["1h", "24h", "7d", "30d", "12m"].includes(range)) return fail(400, "rango inválido (1h, 24h, 7d, 30d, 12m)");

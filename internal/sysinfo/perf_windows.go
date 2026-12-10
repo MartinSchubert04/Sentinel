@@ -163,7 +163,7 @@ func (p *perfReader) pkgW() float64 {
 func raplLabel(name string) string {
 	_, ch, _ := strings.Cut(name, "Package")
 	pkg, ch, _ := strings.Cut(ch, "_")
-	l := map[string]string{"PKG": "CPU paquete", "PP0": "CPU núcleos", "PP1": "GPU integrada", "DRAM": "memoria", "PSYS": "plataforma"}[ch]
+	l := map[string]string{"PKG": "CPU paquete", "PP0": "CPU cores", "PP1": "GPU integrada", "DRAM": "memoria", "PSYS": "plataforma"}[ch]
 	if l == "" {
 		l = ch
 	}

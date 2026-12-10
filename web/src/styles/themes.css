@@ -1,11 +1,11 @@
 /*
   Temas. Un tema es solo un bloque de variables: los componentes no llevan colores fijos.
   Para sumar uno: copiar un bloque, cambiar el nombre en [data-theme] y agregarlo a THEMES
-  en src/lib/theme.svelte.ts. El que se usa se elige en Settings → Apariencia (localStorage).
+  en src/lib/theme.svelte.ts. El que se usa se elige en Settings → Theme (localStorage).
 
   El de siempre ("neovim") es el tema Neovim de Ethereon: negro casi puro, grises neutros y
   un solo blanco para lo importante. El acento de todos los temas es su blanco; se puede
-  cambiar en Settings → Apariencia (lib/accent.svelte.ts lo escribe en <html> y le gana al
+  cambiar en Settings → Theme (lib/accent.svelte.ts lo escribe en <html> y le gana al
   del tema). El color se usa con intención: estados, series de gráficos, acento elegido.
 
   --bg, --bg-image        fondo de la ventana (el buffer)

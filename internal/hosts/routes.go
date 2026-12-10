@@ -73,7 +73,7 @@ func (m *Module) handleHost(w http.ResponseWriter, r *http.Request) {
 	h := m.hosts[id]
 	if h == nil {
 		m.mu.Unlock()
-		writeErr(w, http.StatusNotFound, "equipo desconocido")
+		writeErr(w, http.StatusNotFound, "host desconocido")
 		return
 	}
 	s, det, dts := m.summaryLocked(h, now), h.detail, h.detailTS

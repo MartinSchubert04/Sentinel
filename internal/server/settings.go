@@ -385,11 +385,11 @@ func coreSections() []core.Section {
 				Default: int64(1 << 30), Min: ptr(64 << 20), Unit: "B",
 			},
 			{
-				Key: "core.log_level", Label: "Nivel del log", Type: "select",
+				Key: "core.log_level", Label: "Log level", Type: "select",
 				Help: "Desde qué nivel se anotan los mensajes de Sentinel (en journald y en la sección " +
 					"Logs). En \"debug\" se anota mucho más; sirve para buscar un problema. Vale al instante.",
 				Default: "info",
-				Options: []core.Option{{Value: "debug", Label: "Debug"}, {Value: "info", Label: "Info"}, {Value: "warn", Label: "Avisos"}, {Value: "error", Label: "Errores"}},
+				Options: []core.Option{{Value: "debug", Label: "Debug"}, {Value: "info", Label: "Info"}, {Value: "warn", Label: "Warn"}, {Value: "error", Label: "Error"}},
 			},
 		},
 	}}

@@ -180,9 +180,9 @@ func ptr(f float64) *float64 { return &f }
 // ---------- settings ----------
 
 var severityOptions = []core.Option{
-	{Value: "info", Label: "Todas (info, aviso y crítica)"},
-	{Value: "warn", Label: "Avisos y críticas"},
-	{Value: "crit", Label: "Solo críticas"},
+	{Value: "info", Label: "Todas (info, warn y crit)"},
+	{Value: "warn", Label: "Warn y crit"},
+	{Value: "crit", Label: "Solo crit"},
 }
 
 // channelFields son los campos que tiene todo canal: prendido, severidad mínima y horario
@@ -197,24 +197,24 @@ func channelFields(id, label string, specific ...core.Field) []core.Field {
 	out = append(out, specific...)
 	return append(out,
 		core.Field{
-			Key: p + "min_severity", Label: "Severidad mínima", Type: "select", Default: "warn", Options: severityOptions,
-			Help: "Desde qué severidad se avisa por este canal. La severidad de cada regla se elige en la vista " +
+			Key: p + "min_severity", Label: "Min severity", Type: "select", Default: "warn", Options: severityOptions,
+			Help: "Desde qué severity se avisa por este canal. La severity de cada regla se elige en la vista " +
 				"Alertas → Reglas. Vale para el próximo aviso.",
 		},
 		core.Field{
-			Key: p + "quiet_from", Label: "Silencio desde", Type: "number", Unit: "h", Default: 0, Min: ptr(0), Max: ptr(23),
-			Help: "Hora (0 a 23, hora del server) en que empieza el horario silencioso de este canal: en ese " +
+			Key: p + "quiet_from", Label: "Quiet hours desde", Type: "number", Unit: "h", Default: 0, Min: ptr(0), Max: ptr(23),
+			Help: "Hora (0 a 23, hora del server) en que empiezan las quiet hours de este canal: en ese " +
 				"horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a " +
-				"\"Silencio hasta\", no hay horario silencioso. Por ejemplo, 0 y 8: de 0 a 8 h.",
+				"\"Quiet hours hasta\", no hay quiet hours. Por ejemplo, 0 y 8: de 0 a 8 h.",
 		},
 		core.Field{
-			Key: p + "quiet_to", Label: "Silencio hasta", Type: "number", Unit: "h", Default: 0, Min: ptr(0), Max: ptr(23),
-			Help: "Hora (0 a 23) en que termina el horario silencioso: a esa hora en punto ya se avisa. Lo que " +
-				"disparó durante el silencio no se manda después.",
+			Key: p + "quiet_to", Label: "Quiet hours hasta", Type: "number", Unit: "h", Default: 0, Min: ptr(0), Max: ptr(23),
+			Help: "Hora (0 a 23) en que terminan las quiet hours: a esa hora en punto ya se avisa. Lo que " +
+				"disparó durante las quiet hours no se manda después.",
 		},
 		core.Field{
-			Key: p + "quiet_crit", Label: "Las críticas avisan igual", Type: "bool", Default: true,
-			Help: "Si está activo, las alertas críticas se mandan también durante el horario silencioso.",
+			Key: p + "quiet_crit", Label: "Crit avisa en quiet hours", Type: "bool", Default: true,
+			Help: "Si está activo, las alertas crit se mandan también durante las quiet hours.",
 		},
 	)
 }
@@ -228,7 +228,7 @@ func (m *Module) Settings() []core.Section {
 				{
 					Key: "alerts.interval", Label: "Evaluar cada", Type: "duration", Unit: "s", Default: 15, Min: ptr(5), Max: ptr(300),
 					Help: "Cada cuánto se revisan todas las reglas. Además se revisan apenas llega un dato nuevo " +
-						"(como mucho una vez por segundo), así que esto importa sobre todo para el \"para\" de " +
+						"(como mucho una vez por segundo), así que esto importa sobre todo para el \"For\" de " +
 						"cada regla y para darse cuenta de que algo dejó de mandar datos.",
 				},
 				{
@@ -245,7 +245,7 @@ func (m *Module) Settings() []core.Section {
 				{
 					Key: "alerts.notify_resolved", Label: "Avisar cuando se resuelven", Type: "bool", Default: true,
 					Help: "Si está activo, cuando una alerta que se avisó se resuelve llega otro mensaje " +
-						"(\"Resuelta: …\") por los mismos canales.",
+						"(\"Resolved: …\") por los mismos canales.",
 				},
 				{
 					Key: "alerts.base_url", Label: "Dirección de Sentinel", Type: "url",

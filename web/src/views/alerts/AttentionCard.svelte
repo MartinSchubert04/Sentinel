@@ -9,7 +9,7 @@
   import { ago } from "../../lib/format";
 
   const MAX = 6;
-  // Ya vienen de la más grave a la menos; las silenciadas y reconocidas van al final.
+  // Ya vienen de la más grave a la menos; las que tienen mute o ack van al final.
   const list = $derived([...alerts.data.alerts].sort((a, b) => Number(a.state !== "firing") - Number(b.state !== "firing")));
   const firing = $derived(alerts.data.counts.crit + alerts.data.counts.warn + alerts.data.counts.info);
 </script>
@@ -17,7 +17,7 @@
 {#snippet more()}
   <a class="btn sm ghost" href={href("alertas")}>Ver Alertas <ChevronRight size={14} /></a>
 {/snippet}
-<Section title="Necesita atención" icon={Bell} sub={alerts.ready && alerts.data.total ? `${firing} sin atender de ${alerts.data.total}` : ""} actions={more} flush>
+<Section title="Necesita atención" icon={Bell} sub={alerts.ready && alerts.data.total ? `${firing} firing de ${alerts.data.total}` : ""} actions={more} flush>
   {#if !alerts.ready}
     <div class="panel-body"><span class="skeleton" style="height: 56px"></span></div>
   {:else if !list.length}

@@ -1,7 +1,7 @@
 <script lang="ts">
   // Logs de todos los equipos: búsqueda con sintaxis (ver la ayuda), facetas a la izquierda,
   // histograma por nivel arriba (arrastrar elige un rango) y la lista, con la más nueva abajo.
-  // "En vivo" se suscribe a logs.tail.<búsqueda>; si se sube en la lista, se pausa solo y
+  // "Live" se suscribe a logs.tail.<búsqueda>; si se sube en la lista, se pausa solo y
   // junta lo que llega hasta que se vuelve abajo.
   import { onDestroy, untrack } from "svelte";
   import { Search, CircleHelp, Radio, Pause, X, ScrollText, CircleAlert, ArrowDown, TriangleAlert } from "@lucide/svelte";
@@ -235,25 +235,25 @@
   const customText = $derived(custom ? `${day(custom.from)} ${hourMin(custom.from)} – ${custom.to - custom.from > 86400_000 ? day(custom.to) + " " : ""}${hourMin(custom.to)}` : "");
 
   const FACETS: { key: "host" | "source" | "unit" | "level"; title: string; field: keyof LogFacets }[] = [
-    { key: "level", title: "Nivel", field: "levels" },
-    { key: "host", title: "Equipo", field: "hosts" },
-    { key: "source", title: "Fuente", field: "sources" },
-    { key: "unit", title: "Unidad o contenedor", field: "units" },
+    { key: "level", title: "Level", field: "levels" },
+    { key: "host", title: "Host", field: "hosts" },
+    { key: "source", title: "Source", field: "sources" },
+    { key: "unit", title: "Unit o container", field: "units" },
   ];
   const SOURCE_LABEL: Record<string, string> = { journald: "journald", docker: "Docker", sentinel: "Sentinel" };
   const dropped = $derived(facets ? Object.entries(facets.dropped.rate).filter(([, n]) => n > 0) : []);
 
   const EXAMPLES: { q: string; text: string }[] = [
-    { q: "timeout", text: "líneas con esa palabra (en el mensaje o la unidad)" },
+    { q: "timeout", text: "líneas con esa palabra (en el mensaje o la unit)" },
     { q: "conex*", text: "palabras que empiezan así" },
     { q: '"no space left"', text: "la frase exacta" },
     { q: "error -retry", text: "con error y sin retry" },
-    { q: "host:hub", text: "de un equipo (host:hub|server para dos)" },
-    { q: "source:docker", text: "fuente: docker, journald o sentinel" },
-    { q: "unit:frigate", text: "unidad o contenedor; unit:ssh también encuentra ssh.service" },
+    { q: "host:hub", text: "de un host (host:hub|server para dos)" },
+    { q: "source:docker", text: "source: docker, journald o sentinel" },
+    { q: "unit:frigate", text: "unit o container; unit:ssh también encuentra ssh.service" },
     { q: "unit:cron*", text: "con comodín; -unit:cron* para excluir" },
-    { q: "level:error", text: "nivel exacto: debug, info, notice, warn, error, crit" },
-    { q: "level:>=warn", text: "advertencias y peores (también >, <=, <)" },
+    { q: "level:error", text: "level exacto: debug, info, notice, warn, error, crit" },
+    { q: "level:>=warn", text: "warn y peores (también >, <=, <)" },
     { q: "since:1h", text: "solo lo último: s, m, h, d o w (since:7d)" },
   ];
 
@@ -274,11 +274,11 @@
 
 <svelte:window onkeydown={onHelpKey} />
 
-<PageHeader title="Logs" sub="Lo que escriben los equipos, sus servicios y contenedores, y Sentinel.">
+<PageHeader title="Logs" sub="Lo que escriben los hosts, sus servicios y containers, y Sentinel.">
   <Seg label="Rango" value={custom ? ("" as Preset) : preset} options={PRESETS.map((p) => ({ value: p.value, label: p.label, title: `Últimos ${p.label}` }))} onchange={choosePreset} />
-  <button class="btn live" class:on={live} aria-pressed={live} onclick={toggleLive} title="Mostrar las líneas nuevas a medida que llegan">
+  <button class="btn live" class:on={live} aria-pressed={live} onclick={toggleLive} title="Tail: mostrar las líneas nuevas a medida que llegan">
     {#if live && paused}<Pause size={14} />{:else}<Radio size={14} />{/if}
-    {live ? (paused ? "Pausado" : "En vivo") : "En vivo"}
+    {live ? (paused ? "Paused" : "Live") : "Live"}
   </button>
 </PageHeader>
 
@@ -365,7 +365,7 @@
                 <button class="fitem" class:on aria-pressed={on} onclick={() => onfilter(f.key, it.value)} title={on ? `Sacar ${f.key}:${it.value} de la búsqueda` : `Agregar ${f.key}:${it.value} a la búsqueda`}>
                   <span class="box" aria-hidden="true"></span>
                   {#if f.key === "level"}<span class="dot" style="background: var({LEVEL_COLOR[it.value as LogLevel]})"></span>{/if}
-                  <span class="v ellipsis mono">{f.key === "source" ? (SOURCE_LABEL[it.value] ?? it.value) : it.value || "(sin unidad)"}</span>
+                  <span class="v ellipsis mono">{f.key === "source" ? (SOURCE_LABEL[it.value] ?? it.value) : it.value || "(sin unit)"}</span>
                   <span class="n num">{num(it.n)}</span>
                 </button>
               </li>
@@ -406,8 +406,8 @@
         <Empty
           icon={ScrollText}
           title="Todavía no hay logs en este rango"
-          text='Los equipos mandan sus logs (journald y Docker) si está activo "Pedir logs a los agentes". Los mensajes de Sentinel entran siempre.'
-          action="Ir a Settings → Equipos"
+          text='Los hosts mandan sus logs (journald y Docker) si está activo "Pedir logs a los agentes". Los mensajes de Sentinel entran siempre.'
+          action="Ir a Settings → Hosts"
           href={href("settings", "hosts")}
         />
       {/if}
@@ -417,7 +417,7 @@
         <div class="paused" role="status">
           <Pause size={14} />
           <span>Pausado mientras mirás más arriba{pending.length ? ` · ${num(pending.length)} ${pending.length === 1 ? "línea nueva" : "líneas nuevas"}` : ""}</span>
-          <button class="btn sm primary" onclick={follow}><ArrowDown size={14} />Seguir</button>
+          <button class="btn sm primary" onclick={follow}><ArrowDown size={14} />Follow</button>
         </div>
       {/if}
     {/if}

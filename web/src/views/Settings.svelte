@@ -1,6 +1,6 @@
 <script lang="ts">
   // Settings: las secciones que describe el backend (core.Section/Field), dibujadas en
-  // forma genérica, más paneles propios: Enchufes, Agentes, Home Assistant, Apariencia y Datos. Cada sección se guarda
+  // forma genérica, más paneles propios: Enchufes, Agentes, Home Assistant, Theme y Datos. Cada sección se guarda
   // por separado; los errores del PUT aparecen debajo de cada campo.
   import { Save } from "@lucide/svelte";
   import PageHeader from "../components/PageHeader.svelte";
