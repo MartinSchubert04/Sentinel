@@ -37,6 +37,7 @@ import (
 const (
 	defaultInterval = 10 * time.Second
 	minInterval     = 2 * time.Second
+	detailSoon      = 500 * time.Millisecond
 	maxInterval     = 10 * time.Minute
 	maxBackoff      = 5 * time.Minute
 )
@@ -326,6 +327,12 @@ func (l *loop) run(ctx context.Context, push func(*core.AgentPayload) (core.Agen
 		fails = 0
 		l.delivered()
 		l.apply(resp)
+		if l.detail && p.Detail == nil {
+			// El server pide el detalle porque alguien abrió este equipo: va enseguida, no en
+			// el próximo intervalo (medio segundo, para que el % de CPU tenga de dónde salir).
+			timer.Reset(detailSoon)
+			continue
+		}
 		timer.Reset(max(l.interval-time.Since(start), 0))
 	}
 }

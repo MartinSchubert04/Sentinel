@@ -90,7 +90,8 @@ func (m *Module) Settings() []core.Section {
 				Help: "Cada cuánto manda sus datos cada equipo (el server también). Se lo dice el server " +
 					"al agente en cada respuesta, así que el cambio vale desde el próximo envío. Más corto " +
 					"es más al día pero más trabajo para los equipos; un equipo se marca desconectado " +
-					"después de 3 intervalos sin noticias.",
+					"después de 3 intervalos sin noticias. Mientras alguien mira el detalle de un equipo, " +
+					"ese equipo manda cada 3 s (o menos, si este valor es menor).",
 				Default: 10, Min: ptr(2), Max: ptr(300),
 			},
 			{
@@ -193,6 +194,9 @@ func TopicLive(id string) string   { return "hosts.live." + id }
 func TopicDetail(id string) string { return "hosts.detail." + id }
 
 // wantDetail: alguien mira este equipo en particular (ver el comentario del paquete).
+// watchInterval: intervalo de un equipo mientras alguien mira su detalle.
+const watchInterval = 3
+
 func (m *Module) wantDetail(id string) bool {
 	return m.env.Bus.Subscribers(TopicDetail(id)) > 0
 }
@@ -240,9 +244,14 @@ func (m *Module) Accept(p core.AgentPayload) core.AgentResponse {
 		}
 		m.env.Ingest(p.Logs)
 	}
+	detail := m.wantDetail(p.ID)
+	if detail {
+		// Alguien mira el equipo: se actualiza más seguido mientras dure.
+		iv = min(iv, watchInterval)
+	}
 	return core.AgentResponse{
 		Interval: iv,
-		Detail:   m.wantDetail(p.ID),
+		Detail:   detail,
 		Logs:     store.Bool(m.env.Settings, "hosts.logs", false),
 	}
 }
