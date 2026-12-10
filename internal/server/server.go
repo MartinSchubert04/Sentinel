@@ -4,11 +4,13 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -18,6 +20,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	"github.com/MartinSchubert04/sentinel/internal/core"
 	"github.com/MartinSchubert04/sentinel/internal/store"
@@ -156,7 +159,7 @@ func (s *Server) Register(mods []core.Module) http.Handler {
 		writeErr(w, http.StatusNotFound, "no existe")
 	})
 	mux.Handle("/", uiHandler())
-	return s.hostCheck(mux)
+	return s.hostCheck(utf8Check(mux))
 }
 
 // Run sirve hasta que se cancela ctx: escucha, arranca los módulos y los loops del core.
@@ -224,6 +227,38 @@ func (s *Server) Run(ctx context.Context, mods []core.Module) error {
 	s.log.Log("info", "core", "detenido")
 	return err
 }
+
+// ---------- cuerpos JSON en UTF-8 ----------
+
+// utf8Check rechaza los cuerpos JSON que no son UTF-8 válido. encoding/json cambiaría cada
+// byte inválido por U+FFFD y el texto (por ejemplo, la descripción de una app mandada desde
+// una consola de Windows con otra codificación) quedaría guardado con "�".
+func utf8Check(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Body != nil && r.Header.Get("Content-Encoding") == "" &&
+			strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+			b, err := io.ReadAll(io.LimitReader(r.Body, maxJSONBody+1))
+			r.Body.Close()
+			if err != nil {
+				writeErr(w, http.StatusBadRequest, "no se pudo leer el cuerpo")
+				return
+			}
+			if len(b) > maxJSONBody {
+				writeErr(w, http.StatusRequestEntityTooLarge, "cuerpo demasiado grande")
+				return
+			}
+			if !utf8.Valid(b) {
+				writeErr(w, http.StatusBadRequest, "el cuerpo no es UTF-8: mandalo con esa codificación")
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(b))
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// maxJSONBody: ningún JSON de la API llega a esto (el más grande es el push de un agente).
+const maxJSONBody = 8 << 20
 
 // ---------- chequeo del header Host ----------
 
