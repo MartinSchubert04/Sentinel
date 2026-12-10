@@ -76,11 +76,13 @@ export type Range = "24h" | "7d" | "30d" | "12m";
 export type PowerRange = "15m" | Range;
 
 /** Un punto de /api/power/history: `t` (epoch en segundos) en 24h y 7d; `l` (AAAA-MM-DD o
- *  AAAA-MM) en 30d y 12m. `cost` es null mientras no hay facturas (sin precio). */
+ *  AAAA-MM) en 30d y 12m. Con `view=power` siempre `t` (30d cada 2 h, 12m por día) y
+ *  `w_max`, la hora más alta del bucket. `cost` es null mientras no hay facturas (sin precio). */
 export interface PowerPoint {
   t?: number;
   l?: string;
   w: number;
+  w_max?: number;
   cpu_w: number | null;
   gpu_w: number | null;
   kwh: number;
@@ -90,6 +92,7 @@ export interface PowerPoint {
 export interface PowerHistory {
   range: PowerRange;
   device: string;
+  view?: "power";
   points: PowerPoint[];
 }
 

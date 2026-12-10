@@ -131,6 +131,7 @@ type Point struct {
 	T    int64    `json:"t,omitempty"`
 	L    string   `json:"l,omitempty"`
 	W    float64  `json:"w"`
+	WMax *float64 `json:"w_max,omitempty"` // solo con view=power: la hora más alta del bucket
 	CPUW *float64 `json:"cpu_w"`
 	GPUW *float64 `json:"gpu_w"`
 	KWh  float64  `json:"kwh"`
@@ -242,6 +243,68 @@ func (m *Module) history(ctx context.Context, device, rng string) ([]Point, erro
 		return byMonth(days), err
 	}
 	return nil, fmt.Errorf("rango inválido (15m, 24h, 7d, 30d, 12m)")
+}
+
+// powerHistory es /api/power/history con view=power: la potencia por tiempo (t) también en
+// 30d (cada 2 h) y 12m (por día local), para el gráfico de líneas. Sale de power_hour, así que
+// no necesita otra tabla: cada bucket promedia sus horas medidas y w_max es la hora más alta.
+// En 15m, 24h y 7d es lo mismo que sin view (ya es potencia por tiempo).
+func (m *Module) powerHistory(ctx context.Context, device, rng string) ([]Point, error) {
+	now := m.now()
+	switch rng {
+	case "30d":
+		return m.powerSeries(ctx, device, startOfDay(now.AddDate(0, 0, -29)).Unix(), 7200, dayOffset())
+	case "12m":
+		return m.powerSeries(ctx, device, time.Date(now.Year(), now.Month()-11, 1, 0, 0, 0, 0, now.Location()).Unix(), 86400, dayOffset())
+	}
+	return m.history(ctx, device, rng)
+}
+
+// powerSeries agrupa las horas (la suma de los enchufes en cada hora) en buckets de step
+// segundos alineados a la hora local (off = desfase horario). w, cpu_w y gpu_w son el promedio
+// de las horas medidas del bucket (cpu_w y gpu_w, de las que los tienen); w_max, la hora más
+// alta; kwh, la suma. T es el comienzo del bucket.
+func (m *Module) powerSeries(ctx context.Context, device string, since, step, off int64) ([]Point, error) {
+	hours, err := m.buckets(ctx, "power_hour", "ts", device, since)
+	if err != nil {
+		return nil, err
+	}
+	type sums struct {
+		w, max, cpu, gpu, wh float64
+		n, ncpu, ngpu        int
+	}
+	var out []Point
+	var acc []sums
+	for _, h := range hours {
+		b := (h.b+off)/step*step - off
+		if len(out) == 0 || out[len(out)-1].T != b {
+			out = append(out, Point{T: b})
+			acc = append(acc, sums{})
+		}
+		a := &acc[len(acc)-1]
+		a.w, a.n, a.wh = a.w+h.w, a.n+1, a.wh+h.wh
+		a.max = max(a.max, h.w)
+		if h.cpu != nil {
+			a.cpu, a.ncpu = a.cpu+*h.cpu, a.ncpu+1
+		}
+		if h.gpu != nil {
+			a.gpu, a.ngpu = a.gpu+*h.gpu, a.ngpu+1
+		}
+	}
+	for i, a := range acc {
+		p := &out[i]
+		p.W, p.WMax = round1(a.w/float64(a.n)), ptr(round1(a.max))
+		if a.ncpu > 0 {
+			p.CPUW = ptr(round1(a.cpu / float64(a.ncpu)))
+		}
+		if a.ngpu > 0 {
+			p.GPUW = ptr(round1(a.gpu / float64(a.ngpu)))
+		}
+		p.KWh = a.wh / 1000
+		// El precio del medio del bucket (el mediodía en 12m), como los días de 30d.
+		p.Cost = cost(p.KWh, time.Unix(p.T+step/2, 0))
+	}
+	return out, nil
 }
 
 // days devuelve energía y costo por día local, con el precio de cada día.

@@ -136,12 +136,55 @@ function history(device: string, range: PowerRange): PowerPoint[] {
       const m = new Date(d.getFullYear(), d.getMonth() - i, 1);
       const days = new Date(d.getFullYear(), d.getMonth() - i + 1, 0).getDate();
       const b = bucket(device, m.getTime(), days * DAY, 96);
-      // Más consumo en verano (aire acondicionado).
-      const month = m.getMonth();
-      const f = month <= 2 || month === 11 ? 1.35 : month >= 5 && month <= 7 ? 1.1 : 1;
+      const f = season(m.getTime());
       const kwh = r1(b.kwh * f);
       pts.push({ l: `${m.getFullYear()}-${pad(m.getMonth() + 1)}`, w: r1((kwh * 1000) / (days * 24)), cpu_w: b.cpu_w, gpu_w: b.gpu_w, kwh, cost: cost(kwh) });
     }
+  }
+  return pts;
+}
+
+/** Más consumo en verano (aire acondicionado): el mismo factor en las barras y en las líneas de 12m. */
+const season = (t: number) => {
+  const month = new Date(t).getMonth();
+  return month <= 2 || month === 11 ? 1.35 : month >= 5 && month <= 7 ? 1.1 : 1;
+};
+
+/** view=power (como el server): 30d cada 2 h y 12m por día, de las horas; w, cpu_w y gpu_w
+ *  promedio de las horas, w_max la hora más alta y kwh la suma. */
+function powerHistory(device: string, range: PowerRange): PowerPoint[] {
+  if (range !== "30d" && range !== "12m") return history(device, range);
+  const now = Date.now();
+  const d = new Date(now);
+  const start = range === "30d" ? new Date(d.getFullYear(), d.getMonth(), d.getDate() - 29).getTime() : new Date(d.getFullYear(), d.getMonth() - 11, 1).getTime();
+  const step = range === "30d" ? 2 * HOUR : DAY;
+  const pts: PowerPoint[] = [];
+  for (let t = start; t <= now; t += step) {
+    const f = range === "12m" ? season(t) : 1;
+    let w = 0,
+      max = 0,
+      cpu = 0,
+      gpu = 0,
+      nCpu = 0,
+      nGpu = 0,
+      n = 0;
+    for (let h = t; h < t + step && h <= now; h += HOUR) {
+      const b = bucket(device, h, HOUR, 6);
+      w += b.w;
+      max = Math.max(max, b.w);
+      n++;
+      if (b.cpu_w != null) {
+        cpu += b.cpu_w;
+        nCpu++;
+      }
+      if (b.gpu_w != null) {
+        gpu += b.gpu_w;
+        nGpu++;
+      }
+    }
+    if (!n) continue;
+    const kwh = (w * f) / 1000;
+    pts.push({ t: t / 1000, w: r1((w / n) * f), w_max: r1(max * f), cpu_w: nCpu ? r1(cpu / nCpu) : null, gpu_w: nGpu ? r1(gpu / nGpu) : null, kwh, cost: cost(kwh) });
   }
   return pts;
 }
@@ -548,6 +591,9 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
     const range = (q.get("range") || "24h") as PowerRange;
     if (!["15m", "24h", "7d", "30d", "12m"].includes(range)) return fail(400, "rango inválido (15m, 24h, 7d, 30d, 12m)");
     const device = q.get("device") ?? "";
+    const view = q.get("view") ?? "";
+    if (view === "power") return json({ range, device, view, points: powerHistory(device, range) });
+    if (view) return fail(400, "view inválido (vacío o power)");
     return json({ range, device, points: history(device, range) });
   }
   if (p === "/api/power/summary") return json(summary());

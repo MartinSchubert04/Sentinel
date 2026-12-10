@@ -199,7 +199,10 @@ números con formato es-AR (coma decimal, punto de miles) desde `lib/format.ts`.
   crosshair con tooltip (fecha y valor de cada serie con su cuadradito), leyenda arriba
   desde dos series, umbral como línea punteada con etiqueta. Una sola escala Y: si dos
   medidas tienen unidades distintas, van en dos gráficos. Se actualiza con `setData`, sin
-  recrearse.
+  recrearse. Un promedio con su máximo (Energía en 30 d y 12 m) lleva el máximo como banda
+  tenue del color de la serie (`band`), del promedio hasta el máximo. Si un panel tiene más de
+  una vista (Energía: Líneas, Barras, Tabla), un `.btn.sm.ghost` arriba a la derecha las
+  recorre mostrando el ícono y el nombre de la siguiente; la elegida se recuerda por rango.
 - **Meter** (`Meter`): barra fina; el relleno lleva la severidad (acento, amarillo desde 80 %,
   rojo desde 92 %), marca punteada opcional (el tope del subsidio).
 - **Barra segmentada** (RAM): partes proporcionales con 2 px de separación, extremos

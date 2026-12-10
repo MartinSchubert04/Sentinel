@@ -68,7 +68,7 @@ Tipos de campo de Settings: `duration` se guarda en segundos (número; el PUT ac
 
 ### power
 | GET `/api/power/devices` | `[{id, name, kind: "plug", host_id?, state: ok\|off\|no_response\|unconfigured, w}]` |
-| GET `/api/power/history?device=&range=15m\|24h\|7d\|30d\|12m` | `{range, device, points: [{t\|l, w, cpu_w, gpu_w, kwh, cost}]}`: `t` epoch en segundos (15m cada minuto, para arrancar el gráfico en vivo; 24h cada 10 min, 7d cada hora), `l` `AAAA-MM-DD` (30d) o `AAAA-MM` (12m); `w`, `cpu_w` y `gpu_w` son promedios (en 12m, de los días medidos del mes); `cost` null sin facturas |
+| GET `/api/power/history?device=&range=15m\|24h\|7d\|30d\|12m[&view=power]` | `{range, device, points: [{t\|l, w, cpu_w, gpu_w, kwh, cost}]}`: `t` epoch en segundos (15m cada minuto, para arrancar el gráfico en vivo; 24h cada 10 min, 7d cada hora), `l` `AAAA-MM-DD` (30d) o `AAAA-MM` (12m); `w`, `cpu_w` y `gpu_w` son promedios (en 12m, de los días medidos del mes); `cost` null sin facturas Con `view=power` (para el gráfico de líneas) siempre devuelve `t`: 30d cada 2 h y 12m por día local, de `power_hour`, con `w`, `cpu_w` y `gpu_w` promedio de las horas medidas y `w_max` (la hora más alta); en 15m, 24h y 7d es igual que sin `view` |
 | GET `/api/power/summary` | `{today: {total: {kwh, cost}, devices: [{id, name, kwh, cost}]}, month: {...}, forecast: {kwh, cost}, days_measured}` |
 | GET/POST `/api/power/plugs` · PUT/DELETE `/api/power/plugs/{id}` | enchufes: `[{id, name, device_id, ip, version: 3.4\|3.5, host_id?, has_key, state, w}]`; alta y edición con `local_key` (vacía al editar = no cambiarla) |
 | topic `power.live` | `{devices: [{id, name, host_id?, w, cpu_w?, gpu_w?, state}], total_w}` cada intervalo |

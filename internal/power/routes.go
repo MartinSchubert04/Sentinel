@@ -25,7 +25,16 @@ func (m *Module) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/power/history", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		rng := q.Get("range")
-		pts, err := m.history(r.Context(), q.Get("device"), rng)
+		var pts []Point
+		var err error
+		switch q.Get("view") {
+		case "":
+			pts, err = m.history(r.Context(), q.Get("device"), rng)
+		case "power":
+			pts, err = m.powerHistory(r.Context(), q.Get("device"), rng)
+		default:
+			err = errors.New("view inválido (vacío o power)")
+		}
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
@@ -36,7 +45,11 @@ func (m *Module) Routes(mux *http.ServeMux) {
 		if rng == "" {
 			rng = "24h"
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"range": rng, "device": q.Get("device"), "points": pts})
+		out := map[string]any{"range": rng, "device": q.Get("device"), "points": pts}
+		if v := q.Get("view"); v != "" {
+			out["view"] = v
+		}
+		writeJSON(w, http.StatusOK, out)
 	})
 	mux.HandleFunc("GET /api/power/summary", func(w http.ResponseWriter, r *http.Request) {
 		s, err := m.summary(r.Context())

@@ -5,6 +5,9 @@
     color: string;
     /** Lavado del 10 % debajo de la línea (solo para la serie principal). */
     fill?: boolean;
+    /** Techo de la serie anterior (el máximo de un promedio): línea fina tenue y una banda
+     *  hasta la serie anterior. Va inmediatamente después de ella. */
+    band?: boolean;
   }
 </script>
 
@@ -178,15 +181,17 @@
           const c = cssVar(s.color);
           return {
             label: s.label,
-            stroke: c,
-            width: 2,
-            fill: kind === "bars" ? c : s.fill ? alpha(c, 0.1) : undefined,
+            stroke: s.band ? alpha(c, 0.55) : c,
+            width: s.band ? 1 : 2,
+            fill: kind === "bars" ? c : s.fill && !s.band ? alpha(c, 0.1) : undefined,
             paths: bars,
             points: { show: false },
             spanGaps: false,
           } satisfies uPlot.Series;
         }),
       ],
+      // La banda va del techo (índice i + 1 en uPlot) a la serie anterior (i).
+      bands: series.flatMap((s, i) => (s.band && i > 0 ? [{ series: [i + 1, i] as [number, number], fill: alpha(cssVar(s.color), 0.13) }] : [])),
       hooks: {
         draw: [
           (u) => {
@@ -230,7 +235,7 @@
       },
     };
     chart = new uPlot(opts, [xSec, ...ys] as uPlot.AlignedData, box);
-    sig = series.map((s) => s.label + s.color).join("|") + kind + height + (threshold?.value ?? "") + theme.id;
+    sig = series.map((s) => s.label + s.color + (s.band ? "^" : "")).join("|") + kind + height + (threshold?.value ?? "") + theme.id;
   }
 
   onMount(() => {
@@ -247,7 +252,7 @@
   $effect(() => {
     const data = [xSec, ...ys] as uPlot.AlignedData;
     // Con otro tema se redibuja: los colores del canvas salen de las variables CSS.
-    const s = series.map((s) => s.label + s.color).join("|") + kind + height + (threshold?.value ?? "") + theme.id;
+    const s = series.map((s) => s.label + s.color + (s.band ? "^" : "")).join("|") + kind + height + (threshold?.value ?? "") + theme.id;
     if (!chart) return;
     if (s !== sig) build();
     else chart.setData(data);
@@ -263,7 +268,7 @@
 {#if series.length > 1}
   <ul class="legend" aria-label="Series">
     {#each series as s (s.label)}
-      <li><span class="key" class:bar={kind === "bars"} style="background: var({s.color})"></span>{s.label}</li>
+      <li><span class="key" class:bar={kind === "bars"} class:band={s.band} style="--c: var({s.color})"></span>{s.label}</li>
     {/each}
   </ul>
 {/if}
@@ -319,6 +324,14 @@
     height: 2px;
     border-radius: 1px;
     flex: none;
+  }
+  .legend .key {
+    background: var(--c);
+  }
+  .legend .key.band {
+    height: 8px;
+    border-radius: 2px;
+    opacity: 0.4;
   }
   .key.bar {
     width: 8px;

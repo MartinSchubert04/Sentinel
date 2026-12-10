@@ -244,3 +244,66 @@ func TestPlugCRUD(t *testing.T) {
 		t.Error("la baja borra la clave")
 	}
 }
+
+// view=power: la potencia por tiempo en 30d (cada 2 h) y 12m (por día), de power_hour.
+func TestPowerSeries(t *testing.T) {
+	env := testEnv(t)
+	m := New(env).(*Module)
+	base := startOfDay(time.Now().AddDate(0, 0, -3))
+	m.now = func() time.Time { return base.Add(3*24*time.Hour + 5*time.Hour) }
+	core.Hooks.PriceKWh = func(time.Time) (float64, bool) { return 100, true }
+	defer func() { core.Hooks.PriceKWh = nil }()
+	ins := func(dev string, h int64, w float64, cpu any) {
+		ts := base.Unix() + h*3600
+		if _, err := env.DB.Exec(`INSERT INTO power_hour VALUES(?,?,720,?,?,NULL,?)`, dev, ts, w, cpu, w); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ins("a", 0, 100, 30.0)
+	ins("b", 0, 50, nil)
+	ins("a", 1, 200, nil)
+	ins("a", 2, 10, nil)
+	ins("a", 30, 40, 20.0) // el día siguiente
+
+	pts, err := m.powerHistory(context.Background(), "", "30d")
+	if err != nil || len(pts) != 3 {
+		t.Fatalf("30d: %+v %v", pts, err)
+	}
+	p := pts[0]
+	if p.T != base.Unix() || p.W != 175 || *p.WMax != 200 || *p.CPUW != 30 || p.GPUW != nil || p.KWh != 0.35 || p.Cost == nil || *p.Cost != 35 {
+		t.Errorf("30d primer bucket: %+v", p)
+	}
+	if pts[1].T-pts[0].T != 7200 || pts[1].W != 10 || pts[1].CPUW != nil {
+		t.Errorf("30d segundo bucket: %+v", pts[1])
+	}
+	pts, err = m.powerHistory(context.Background(), "", "12m")
+	if err != nil || len(pts) != 2 || pts[0].T != base.Unix() || pts[0].W != 120 || *pts[0].WMax != 200 || pts[1].T != base.Unix()+86400 {
+		t.Fatalf("12m: %+v %v", pts, err)
+	}
+	// Un enchufe solo.
+	if pts, _ := m.powerHistory(context.Background(), "b", "12m"); len(pts) != 1 || pts[0].W != 50 {
+		t.Errorf("12m de b: %+v", pts)
+	}
+	// La energía es la misma que la de las barras.
+	days, _ := m.history(context.Background(), "", "30d")
+	if len(days) != 2 || days[0].KWh != 0.36 {
+		t.Errorf("30d por día: %+v", days)
+	}
+
+	mux := http.NewServeMux()
+	m.Routes(mux)
+	get := func(url string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
+		return w
+	}
+	if w := get("/api/power/history?range=12m&view=power"); w.Code != 200 || !strings.Contains(w.Body.String(), `"w_max":200`) || !strings.Contains(w.Body.String(), `"view":"power"`) {
+		t.Errorf("view=power: %d %s", w.Code, w.Body)
+	}
+	if w := get("/api/power/history?range=12m"); w.Code != 200 || strings.Contains(w.Body.String(), "w_max") || !strings.Contains(w.Body.String(), `"l":`) {
+		t.Errorf("sin view no cambia: %d %s", w.Code, w.Body)
+	}
+	if w := get("/api/power/history?range=12m&view=x"); w.Code != 400 {
+		t.Errorf("view inválido: %d", w.Code)
+	}
+}
