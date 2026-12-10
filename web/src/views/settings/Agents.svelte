@@ -11,10 +11,22 @@
   import { toast } from "../../lib/toast.svelte";
   import { tick } from "../../lib/now.svelte";
   import { ago, dayYear } from "../../lib/format";
-  import { app } from "../../lib/app.svelte";
-  import type { Agent } from "../../lib/types";
+  import { app, has } from "../../lib/app.svelte";
+  import type { Agent, Plug } from "../../lib/types";
 
   const agents = resource(() => get<Agent[]>("/api/hosts/agents"), { every: 30_000 });
+  // Enchufes que esperan su equipo: asociados a un id que no es de ningún agente, o sin
+  // equipo (su propio id se sugiere, como "pc_main" para el enchufe "PC main").
+  const plugs = resource(() => (has("power") ? get<Plug[]>("/api/power/plugs").catch(() => [] as Plug[]) : Promise.resolve([] as Plug[])));
+  const waiting = $derived.by(() => {
+    const ids = new Set((agents.data ?? []).map((a) => a.id));
+    const out: { id: string; plug: string }[] = [];
+    for (const p of plugs.data ?? []) {
+      const id = p.host_id || p.id;
+      if (id !== "server" && !ids.has(id) && !out.some((x) => x.id === id)) out.push({ id, plug: p.name });
+    }
+    return out;
+  });
 
   let open = $state(false);
   let form = $state({ id: "", name: "" });
@@ -141,7 +153,13 @@
       <label class="field">
         <span class="label">Id</span>
         <input bind:value={form.id} oninput={() => (idTouched = true)} class="mono" placeholder="escritorio" aria-invalid={!!errors.id} />
-        <span class="hint">Minúsculas, números y guiones. Aparece en los links (#/equipos/<span class="mono">{form.id || "id"}</span>).</span>
+        <span class="hint">Minúsculas, números, guiones y guiones bajos. Aparece en los links (#/equipos/<span class="mono">{form.id || "id"}</span>).</span>
+        {#if waiting.length}
+          <span class="hint">
+            Para que la potencia de un enchufe aparezca en este equipo, usá su id:
+            {#each waiting as w, i (w.id)}{i ? ", " : " "}<button class="linkish mono" onclick={() => ((form.id = w.id), (idTouched = true))} title="Enchufe {w.plug}">{w.id}</button>{/each}.
+          </span>
+        {/if}
         {#if errors.id}<span class="error"><CircleAlert size={13} />{errors.id}</span>{/if}
       </label>
     {:else}
@@ -168,7 +186,7 @@
             {#if copied === "cmd"}<Check size={13} /> Copiado{:else}<Copy size={13} /> Copiar comando{/if}
           </button>
         </div>
-        <span class="hint">Manda un dato de prueba: el equipo aparece en Equipos y se apaga solo si no manda más. El agente (<span class="mono">sentinel agent</span>) llega en v0.2.0.</span>
+        <span class="hint">Manda un dato de prueba: el equipo aparece en Equipos y se apaga solo si no manda más. Para instalar el agente (<span class="mono">sentinel agent</span>) como servicio, ver <span class="mono">deploy/README.md</span>.</span>
       </div>
     {/if}
     {#snippet footer()}
@@ -184,6 +202,11 @@
 {/if}
 
 <style>
+  .linkish {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
   .actions {
     width: 48px;
     text-align: right;

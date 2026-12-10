@@ -567,6 +567,16 @@ export const settings: SettingsDoc = {
           max: 300,
         },
         {
+          key: "hosts.temp_warn",
+          label: "Temperatura alta",
+          type: "number",
+          unit: "°C",
+          help: 'Desde cuántos grados una temperatura se marca como alta en el detalle de un equipo: la línea de referencia del gráfico de temperatura y la marca "Alta" en Sensores. Vale para CPU, GPU y los demás sensores de temperatura que informa cada equipo. Solo cambia cómo se muestra (no avisa ni guarda nada); se ve al abrir de nuevo el equipo.',
+          default: 80,
+          min: 40,
+          max: 120,
+        },
+        {
           key: "hosts.minute_days",
           label: "Días de detalle por minuto",
           type: "number",
@@ -891,7 +901,16 @@ export function detail(h: HostSummary): HostDetail {
     cpu_name: h.id === "hub" ? "ARM Cortex-A76 ×4" : h.id === "server" ? "CPU de ejemplo 12 núcleos" : "CPU de ejemplo 16 núcleos",
     cores: Array.from({ length: ncores }, (_, i) => r1(clamp(jit(h.cpu + (i % 3) * 6, 12), 0, 100))),
     ram: isWin
-      ? { so: Math.round(used * 0.35), apps: Math.round(used * 0.55), cache: Math.round((total - used) * 0.4) }
+      ? {
+          procesos: Math.round(used * 0.62),
+          kernel: Math.round(used * 0.34),
+          modificada: Math.round(used * 0.04),
+          cache: Math.round((total - used) * 0.4),
+          "proc:chrome.exe": Math.round(used * 0.2),
+          "proc:Code.exe": Math.round(used * 0.09),
+          commit: Math.round(used * 1.3),
+          commit_limit: total + 8 * GB,
+        }
       : { so: Math.round(used * 0.18), contenedores: Math.round(used * 0.62), otros: Math.round(used * 0.2), cache: Math.round((total - used) * 0.6) },
     disks: isWin
       ? [{ mount: "C:", dev: "disco0", fs: "NTFS", used: 412e9, total: 1e12, read: Math.round(jit(2e6, 1e6)), write: Math.round(jit(1e6, 6e5)) }]

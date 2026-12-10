@@ -6,8 +6,12 @@
 //     releen con pread(2) en un buffer fijo: cero asignaciones por tick. Contenedores por
 //     cgroups v2 (sin preguntarle a Docker salvo los nombres), GPU NVIDIA por NVML con purego
 //     (solo amd64, y solo si está libnvidia-ml.so.1).
-//   - Windows (sysinfo_windows.go): llamadas directas a la API (sin WMI), NVML por nvml.dll
-//     y temperatura, potencia y ventilador de CPU por el driver PawnIO.
+//   - Windows (sysinfo_windows.go): llamadas directas a la API (sin WMI ni procesos), sin
+//     permisos de administrador: listas de memoria (mem_windows.go), IO por volumen
+//     (disk_windows.go), zonas térmicas de ACPI y potencia RAPL por los contadores del kernel
+//     (perf_windows.go) y NVML por nvml.dll. Si está el driver PawnIO (hace falta correr como
+//     administrador o LocalSystem), la temperatura, la potencia y el ventilador de la CPU
+//     salen de ahí.
 //
 // Reader no es seguro para usar desde varias goroutines a la vez: lo usa un solo loop.
 //
@@ -25,6 +29,9 @@
 //	              ya contados dentro de servicios, sesiones o docker
 //
 // contenedores + docker + servicios + sesiones + kernel = RAMUsed del resumen.
+//
+// En Windows las claves son otras (procesos, kernel, modificada, cache, proc:<nombre>,
+// commit y commit_limit): ver mem_windows.go.
 package sysinfo
 
 import "time"

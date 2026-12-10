@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !windows
 
 package agent
 
@@ -8,9 +8,7 @@ import (
 	"github.com/MartinSchubert04/sentinel/internal/core"
 )
 
-// logTail fuera de Linux todavía no existe.
-// TODO(windows): leer el Event Log (EvtSubscribe/EvtNext de wevtapi.dll, canales System y
-// Application, nivel ≤ advertencia) con un bookmark para seguir desde donde quedó.
+// logTail fuera de Linux y Windows (macOS, BSD) no lee nada.
 type logTail struct{}
 
 func newLogTail(string) *logTail                                { return &logTail{} }

@@ -2,84 +2,98 @@ package agent
 
 import (
 	"context"
-	"syscall"
-	"unsafe"
+	"os"
+	"path/filepath"
+
+	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/svc"
 )
 
-// Protocolo de servicio de Windows por llamadas directas a advapi32 (sin x/sys/windows).
-// El servicio se crea con deploy/install-agent.ps1.
+// Servicio nativo de Windows (golang.org/x/sys/windows/svc). El servicio lo crea, actualiza
+// y quita deploy/install-agent.ps1: corre como LocalSystem, arranca con la PC sin iniciar
+// sesión y el administrador de servicios lo reinicia si se cae.
 
 const serviceName = "SentinelAgent"
 
-var (
-	advapi32 = syscall.NewLazyDLL("advapi32.dll")
+type service struct{ run func(context.Context) }
 
-	procStartServiceCtrlDispatcherW = advapi32.NewProc("StartServiceCtrlDispatcherW")
-	procRegisterServiceCtrlHandlerW = advapi32.NewProc("RegisterServiceCtrlHandlerExW")
-	procSetServiceStatus            = advapi32.NewProc("SetServiceStatus")
-
-	svc struct {
-		handle uintptr
-		run    func(context.Context)
-		cancel context.CancelFunc
-	}
-)
-
-const (
-	svcStopped      = 1
-	svcStopPending  = 3
-	svcRunning      = 4
-	acceptStop      = 1
-	acceptShutdown  = 4
-	ctrlStop        = 1
-	ctrlInterrogate = 4
-	ctrlShutdown    = 5
-)
-
-type serviceStatus struct {
-	ServiceType, CurrentState, ControlsAccepted, Win32ExitCode, SpecificExitCode, CheckPoint, WaitHint uint32
-}
-
-func setServiceState(state, accepted, waitHint uint32) {
-	st := serviceStatus{ServiceType: 0x10, CurrentState: state, ControlsAccepted: accepted, WaitHint: waitHint} // SERVICE_WIN32_OWN_PROCESS
-	procSetServiceStatus.Call(svc.handle, uintptr(unsafe.Pointer(&st)))
-}
-
-func serviceHandler(control, eventType, eventData, context uintptr) uintptr {
-	switch control {
-	case ctrlStop, ctrlShutdown:
-		setServiceState(svcStopPending, 0, 5000)
-		svc.cancel() // el loop termina, serviceMain avisa SERVICE_STOPPED
-	case ctrlInterrogate:
-	}
-	return 0
-}
-
-func serviceMain(argc, argv uintptr) uintptr {
-	name, _ := syscall.UTF16PtrFromString(serviceName)
-	svc.handle, _, _ = procRegisterServiceCtrlHandlerW.Call(uintptr(unsafe.Pointer(name)), syscall.NewCallback(serviceHandler), 0)
-	if svc.handle == 0 {
-		return 0
-	}
+func (s service) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
+	status <- svc.Status{State: svc.StartPending}
 	ctx, cancel := context.WithCancel(context.Background())
-	svc.cancel = cancel
-	setServiceState(svcRunning, acceptStop|acceptShutdown, 0)
+	done := make(chan struct{})
 	go func() {
-		svc.run(ctx)
-		setServiceState(svcStopped, 0, 0) // el dispatcher retorna y Main termina
+		defer close(done)
+		s.run(ctx)
 	}()
-	return 0
+	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
+	for {
+		select {
+		case c := <-req:
+			switch c.Cmd {
+			case svc.Interrogate:
+				status <- c.CurrentStatus
+			case svc.Stop, svc.Shutdown:
+				status <- svc.Status{State: svc.StopPending, WaitHint: 5000}
+				cancel()
+				<-done
+				return false, 0
+			}
+		case <-done: // el loop terminó solo (no debería): el administrador lo reinicia
+			cancel()
+			return false, 1
+		}
+	}
 }
 
 // runAsService corre run bajo el administrador de servicios y vuelve cuando el servicio se
 // detiene. Devuelve false enseguida si el proceso no fue lanzado como servicio (consola).
+// Como servicio no hay consola: stderr (los avisos del agente y de sysinfo, y un panic) va
+// a agent.log en la carpeta de estado, que se vacía al arrancar si pasa de 1 MB.
 func runAsService(run func(context.Context)) bool {
-	svc.run = run
-	name, _ := syscall.UTF16PtrFromString(serviceName)
-	table := [2]struct {
-		name *uint16
-		proc uintptr
-	}{{name, syscall.NewCallback(serviceMain)}}
-	rc, _, _ := procStartServiceCtrlDispatcherW.Call(uintptr(unsafe.Pointer(&table[0])))
-	return rc != 0
+	if is, err := svc.IsWindowsService(); err != nil || !is {
+		return false
+	}
+	if dir := stateDir(); dir != "" {
+		name := filepath.Join(dir, "agent.log")
+		flag := os.O_CREATE | os.O_WRONLY | os.O_APPEND
+		if st, err := os.Stat(name); err == nil && st.Size() > 1<<20 {
+			flag |= os.O_TRUNC
+		}
+		if f, err := os.OpenFile(name, flag, 0o600); err == nil {
+			os.Stderr = f
+			windows.SetStdHandle(windows.STD_ERROR_HANDLE, windows.Handle(f.Fd()))
+		}
+	}
+	if err := svc.Run(serviceName, service{run}); err != nil {
+		logf("servicio: %v", err)
+	}
+	return true
+}
+
+// stateDir es la carpeta del marcador del Event Log y del log del servicio:
+// %ProgramData%\Sentinel (la crea el instalador, solo SYSTEM y Administradores) o, si no se
+// puede escribir ahí (el agente corrido a mano sin ser administrador), la de configuración
+// del usuario.
+func stateDir() string {
+	if d := os.Getenv("STATE_DIRECTORY"); d != "" {
+		return d
+	}
+	var dirs []string
+	if pd := os.Getenv("ProgramData"); pd != "" {
+		dirs = append(dirs, filepath.Join(pd, "Sentinel"))
+	}
+	if cd, err := os.UserConfigDir(); err == nil {
+		dirs = append(dirs, filepath.Join(cd, "Sentinel"))
+	}
+	for _, d := range dirs {
+		if os.MkdirAll(d, 0o700) != nil {
+			continue
+		}
+		if f, err := os.CreateTemp(d, "probe-*"); err == nil {
+			f.Close()
+			os.Remove(f.Name())
+			return d
+		}
+	}
+	return ""
 }

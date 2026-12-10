@@ -56,14 +56,14 @@ deploy/                Dockerfile de build, sentinel.service, install.sh, ejempl
 | PUT `/api/core/settings` | `{key: value, ...}` → valida contra el Field; si uno falla no se guarda ninguno: 400 con `{error, errors: {key: msg}}`; si anda, devuelve lo mismo que el GET (valores normalizados) |
 | PUT `/api/core/secret` | `{key, value}` (value vacío borra) → `{key, set}` |
 | GET `/api/core/storage` | `{max_bytes, used_bytes, file_bytes, modules: [{name, share, bytes}]}` |
-| GET `/api/stream?topics=a,b` | SSE: cada evento `event: <topic>` + `data: <core.Event>`; keepalive cada 15 s. Los topics son prefijos; al conectarse llega el último evento de cada topic |
+| GET `/api/stream?topics=a,b` | SSE: cada evento `event: <topic>` + `data: <core.Event>`; keepalive cada 15 s. Los topics son prefijos que cortan en un `.` (`hosts.live` y `hosts.live.` valen para `hosts.live.hub`; `hosts.live.hu` no); sin topics llega todo. Al conectarse llega el último evento de cada topic |
 
 Tipos de campo de Settings: `duration` se guarda en segundos (número; el PUT acepta también
 `"10m"`), `bytes` en bytes, `list` como lista de textos.
 
 ### power
 | GET `/api/power/devices` | `[{id, name, kind: "plug", host_id?, state: ok\|off\|no_response\|unconfigured, w}]` |
-| GET `/api/power/history?device=&range=24h\|7d\|30d\|12m` | `{range, device, points: [{t\|l, w, cpu_w, gpu_w, kwh, cost}]}`: `t` epoch en segundos (24h cada 10 min, 7d cada hora), `l` `AAAA-MM-DD` (30d) o `AAAA-MM` (12m); `cost` null sin facturas |
+| GET `/api/power/history?device=&range=24h\|7d\|30d\|12m` | `{range, device, points: [{t\|l, w, cpu_w, gpu_w, kwh, cost}]}`: `t` epoch en segundos (24h cada 10 min, 7d cada hora), `l` `AAAA-MM-DD` (30d) o `AAAA-MM` (12m); `w`, `cpu_w` y `gpu_w` son promedios (en 12m, de los días medidos del mes); `cost` null sin facturas |
 | GET `/api/power/summary` | `{today: {total: {kwh, cost}, devices: [{id, name, kwh, cost}]}, month: {...}, forecast: {kwh, cost}, days_measured}` |
 | GET/POST `/api/power/plugs` · PUT/DELETE `/api/power/plugs/{id}` | enchufes: `[{id, name, device_id, ip, version: 3.4\|3.5, host_id?, has_key, state, w}]`; alta y edición con `local_key` (vacía al editar = no cambiarla) |
 | topic `power.live` | `{devices: [{id, name, host_id?, w, cpu_w?, gpu_w?, state}], total_w}` cada intervalo |
@@ -85,12 +85,12 @@ amount}]`), `adjustments`, `previous_balance`, `subtotal`, `public_lighting`,
 
 ### hosts (equipos)
 | GET `/api/hosts` | `[{id, name, hostname, os, arch, version, kind: server\|agent, online, last_seen, interval, cpu, ram, temp, power_w, metrics: HostMetrics}]` |
-| GET `/api/hosts/{id}` | `{host: <resumen>, detail: HostDetail \| null, detail_ts}` (el último detalle que llegó) |
-| GET `/api/hosts/{id}/history?range=1h\|24h\|7d\|30d` | `{range, points: [{t, cpu, load1, ram_used, ram_total, swap_used, temp, net_rx, net_tx, disk_used, disk_total, cpu_w, gpu_w, gpu_util, gpu_temp, containers, fan_rpm}]}` |
+| GET `/api/hosts/{id}` | `{host: <resumen>, detail: HostDetail \| null, detail_ts, temp_warn}` (el último detalle que llegó; `temp_warn` es el setting `hosts.temp_warn`) |
+| GET `/api/hosts/{id}/history?range=1h\|24h\|7d\|30d\|12m` | `{range, points: [{t, w, cpu, load1, ram_used, ram_total, swap_used, temp, net_rx, net_tx, disk_used, disk_total, cpu_w, gpu_w, gpu_util, gpu_temp, containers, fan_rpm}]}`: un punto por minuto (1h), 10 min (24h), hora (7d), 6 h (30d) o día (12m). `w` es la potencia del enchufe asociado al equipo (`core.Hooks.HostPower`; null sin enchufe); `cpu_w` y `gpu_w` se completan con lo del enchufe donde el equipo no los tiene |
 | GET/POST `/api/hosts/agents` · DELETE `/api/hosts/agents/{id}` | agentes `[{id, name, created, last_seen}]`; el alta (`{id, name}`) devuelve además `token`, una sola vez |
 | POST `/api/hosts/push` | ingesta de agentes (ver abajo) |
 | topic `hosts.live.<id>` | el resumen, en cada push |
-| topic `hosts.detail.<id>` | `HostDetail`; el server se lo pide al agente solo si hay alguien suscripto a ese topic (`Bus.Subscribers`) |
+| topic `hosts.detail.<id>` | `HostDetail`; el server se lo pide al agente solo si hay alguien suscripto a ese topic por nombre o por un prefijo de segmento (`Bus.Subscribers`; un stream sin topics no cuenta) |
 
 ### apps
 | GET `/api/apps[?all=1]` | `[{id, name, desc, icon (URL o null), url ("" = solo local), kind: docker\|service\|process, web, state: running\|stopped\|restarting\|unhealthy, since, uptime, cpu, ram, ports: [{port, proto, scope, web, url?}], container?, image?, project?, unit?, hidden, override?, auto: {name, desc, url}}]`; sin `all` no vienen las ocultas (ni, según Settings, las paradas o sin web) |
@@ -182,6 +182,30 @@ contenedores de Docker con el driver `json-file` o `local` por el socket
 (`/containers/{id}/logs?since=`); los que usan el driver `journald` ya vienen por journalctl
 con fuente `docker`. Hasta 256 líneas de journald y 256 de Docker por push. El server mismo
 corre el mismo loop en proceso, así que sus logs entran igual.
+
+El id del equipo es el del token (el que se le dio al darlo de alta en Settings → Equipos);
+`--id` del agente tiene que coincidir, porque es el `host` de sus líneas de log. Un enchufe
+se asocia a un equipo con su `host_id` (Settings → Energía): puede ser un id que todavía no
+mandó datos (por ejemplo `pc_main` para el enchufe "PC main"), y la potencia aparece en el
+equipo apenas empieza.
+
+### Por sistema
+
+| | Linux (hub, otros) | Windows (PC main) |
+|---|---|---|
+| Servicio | systemd `sentinel-agent` (`deploy/sentinel-agent.service`, DynamicUser) | servicio nativo `SentinelAgent` (`golang.org/x/sys/windows/svc`), LocalSystem |
+| Instalar | `deploy/install-agent.sh` | `deploy/install-agent.ps1` |
+| Token | `/etc/sentinel/agent.token` (credencial de systemd) | `%ProgramData%\Sentinel\agent.token`, solo SYSTEM y Administradores |
+| Resumen | `/proc`, `/sys` con pread | GetSystemTimes, GlobalMemoryStatusEx, GetIfTable2 |
+| RAM del detalle | por cgroup (contenedores, docker, servicios, sesiones, kernel, caché, `unit:*`) | procesos, kernel, modificada, caché (en espera), `proc:*`, `commit`/`commit_limit` |
+| Temperatura y potencia de CPU | hwmon, RAPL de `/sys` | zonas térmicas de ACPI y RAPL (contadores del kernel, sin drivers) o PawnIO si está |
+| GPU | NVML (amd64) | NVML (`nvml.dll`) |
+| Logs (`source`) | journald (`journald`, unit = unidad o contenedor), cursor en `StateDirectory` | Event Log System y Application, advertencia o más (`eventlog`, unit = proveedor), marcador por canal en `%ProgramData%\Sentinel` |
+| Actualizar | `sentinel agent update` o `install-agent.sh --update` | `sentinel agent update` o `install-agent.ps1 -Update` |
+
+`sentinel agent update` baja de la última release de GitHub el asset
+`sentinel-<os>-<arch>[.exe]`, lo verifica contra `SHA256SUMS` y corriéndolo (`version`), lo
+reemplaza y reinicia el servicio. Los assets los deja `deploy/Dockerfile`.
 
 ## Versiones
 

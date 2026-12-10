@@ -218,8 +218,8 @@ function tickHosts() {
 
 function hostHistory(h: HostSummary, range: HostRange): { range: HostRange; points: HostPoint[] } {
   const now = Date.now();
-  const step = range === "1h" ? MIN : range === "24h" ? 10 * MIN : range === "7d" ? HOUR : 6 * HOUR;
-  const span = range === "1h" ? HOUR : range === "24h" ? DAY : range === "7d" ? 7 * DAY : 30 * DAY;
+  const step = range === "1h" ? MIN : range === "24h" ? 10 * MIN : range === "7d" ? HOUR : range === "30d" ? 6 * HOUR : DAY;
+  const span = range === "1h" ? HOUR : range === "24h" ? DAY : range === "7d" ? 7 * DAY : range === "30d" ? 30 * DAY : 365 * DAY;
   const plug = D.plugs.find((p) => p.host_id === h.id);
   const total = D.RAM_TOTAL[h.id];
   const points: HostPoint[] = [];
@@ -241,6 +241,7 @@ function hostHistory(h: HostSummary, range: HostRange): { range: HostRange; poin
       net_tx: Math.round(h.metrics.net_tx * (1 + 0.5 * Math.cos(t / 5_000_000))),
       disk_used: h.metrics.disk_used,
       disk_total: h.metrics.disk_total,
+      w: s ? r1(s.w) : null,
       cpu_w: h.id === "hub" ? null : r1(s?.cpu_w ?? 14 + 4 * noise(t, 2)),
       gpu_w: h.id === "escritorio" ? r1(s?.gpu_w ?? 0) : null,
       gpu_util: h.id === "escritorio" ? r1(Math.min(100, (s?.gpu_w ?? 0) / 2)) : null,
@@ -650,7 +651,7 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
     if (!h) return fail(404, "equipo desconocido");
     if (m[2]) {
       const range = (q.get("range") || "24h") as HostRange;
-      if (!["1h", "24h", "7d", "30d"].includes(range)) return fail(400, "rango inválido (1h, 24h, 7d, 30d)");
+      if (!["1h", "24h", "7d", "30d", "12m"].includes(range)) return fail(400, "rango inválido (1h, 24h, 7d, 30d, 12m)");
       return json(hostHistory(h, range));
     }
     // El último detalle que llegó (puede ser viejo, o nulo si nadie miró el equipo todavía).
@@ -658,7 +659,7 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
       lastDetail[h.id] = D.detail(h);
       detailTs[h.id] = Math.round(Date.now() / 1000) - 40;
     }
-    return json({ host: h, detail: lastDetail[h.id] ?? null, detail_ts: detailTs[h.id] ?? 0 });
+    return json({ host: h, detail: lastDetail[h.id] ?? null, detail_ts: detailTs[h.id] ?? 0, temp_warn: 80 });
   }
 
   // apps

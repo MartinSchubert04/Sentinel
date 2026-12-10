@@ -469,9 +469,11 @@ export interface HostFull {
   detail: HostDetail | null;
   /** epoch segundos; 0 si nunca llegó. */
   detail_ts: number;
+  /** Setting hosts.temp_warn: desde cuántos °C una temperatura es alta. */
+  temp_warn?: number;
 }
 
-export type HostRange = "1h" | "24h" | "7d" | "30d";
+export type HostRange = "1h" | "24h" | "7d" | "30d" | "12m";
 
 /** Un punto de /api/hosts/{id}/history: promedios por bucket; null = no se midió. */
 export interface HostPoint {
@@ -486,6 +488,8 @@ export interface HostPoint {
   net_tx: number | null;
   disk_used: number | null;
   disk_total: number | null;
+  /** Potencia del enchufe del equipo; null sin enchufe asociado. */
+  w?: number | null;
   cpu_w: number | null;
   gpu_w: number | null;
   gpu_util: number | null;

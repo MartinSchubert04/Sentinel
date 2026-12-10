@@ -70,6 +70,7 @@ func New(env core.Env) core.Module {
 		env.Log.Log("error", "power", "no se pudo preparar la base", "err", m.err)
 	}
 	core.Hooks.EnergyKWh = m.energyKWh
+	core.Hooks.HostPower = m.hostPower
 	return m
 }
 

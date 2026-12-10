@@ -13,10 +13,12 @@
   import { toast } from "../../lib/toast.svelte";
   import { deviceStatus } from "../../lib/status";
   import { join, watts } from "../../lib/format";
-  import type { HostSummary, Plug, PlugInput } from "../../lib/types";
+  import type { Agent, HostSummary, Plug, PlugInput } from "../../lib/types";
 
   const plugs = resource(() => get<Plug[]>("/api/power/plugs"));
   const hosts = resource(() => get<HostSummary[]>("/api/hosts").catch(() => [] as HostSummary[]));
+  // Los agentes dados de alta que todavía no mandaron datos no están en /api/hosts.
+  const agents = resource(() => get<Agent[]>("/api/hosts/agents").catch(() => [] as Agent[]));
 
   let editing = $state<Plug | null>(null);
   let creating = $state(false);
@@ -26,7 +28,24 @@
   let saving = $state(false);
 
   const VERSIONS = ["3.4", "3.5"].map((v) => ({ value: v, label: v }));
-  const hostOpts = $derived([{ value: "", label: "Ninguno", hint: "El enchufe no alimenta un equipo medido" }, ...(hosts.data ?? []).map((h) => ({ value: h.id, label: h.name }))]);
+  // Equipos conocidos (los que mandaron datos y los agentes dados de alta). Si el enchufe no
+  // tiene equipo, se ofrece también su propio id ("PC main" → pc_main): el equipo que se dé
+  // de alta con ese id en Settings → Equipos toma la potencia del enchufe apenas mande datos.
+  const hostOpts = $derived.by(() => {
+    const opts = [{ value: "", label: "Ninguno", hint: "El enchufe no alimenta un equipo medido" }];
+    const seen = new Set<string>([""]);
+    const add = (value: string, label: string, hint?: string) => {
+      if (seen.has(value)) return;
+      seen.add(value);
+      opts.push({ value, label, hint: hint ?? value });
+    };
+    for (const h of hosts.data ?? []) add(h.id, h.name);
+    for (const a of agents.data ?? []) add(a.id, a.name, a.last_seen ? a.id : `${a.id} · todavía no mandó datos`);
+    if (form.host_id) add(form.host_id, form.host_id, "Equipo que todavía no mandó datos");
+    const own = editing?.id;
+    if (own && !seen.has(own)) add(own, own, "Todavía no existe: dalo de alta con este id en Settings → Equipos");
+    return opts;
+  });
 
   function open(p: Plug | null) {
     editing = p;
@@ -102,7 +121,7 @@
               <td class="mono">{p.ip}</td>
               <td class="mono muted ellipsis id">{p.device_id}</td>
               <td class="mono">{p.version}</td>
-              <td>{hosts.data?.find((h) => h.id === p.host_id)?.name ?? p.host_id ?? "—"}</td>
+              <td>{hosts.data?.find((h) => h.id === p.host_id)?.name ?? agents.data?.find((a) => a.id === p.host_id)?.name ?? p.host_id ?? "—"}</td>
               <td>{#if p.has_key}<StateBadge tone="ok" label="Guardada" />{:else}<StateBadge tone="warn" label="Falta" />{/if}</td>
               <td class="actions">
                 <button class="icon-btn" title="Editar" onclick={() => open(p)}><PencilLine size={14} /></button>
@@ -156,7 +175,7 @@
       {@render err("local_key")}
     </label>
     <div class="field">
-      <span class="label" title="Si el enchufe alimenta un equipo con agente, el consumo del enchufe se muestra en ese equipo y se desglosa en CPU, GPU y resto con lo que informa el equipo.">Equipo que alimenta</span>
+      <span class="label" title="Si el enchufe alimenta un equipo con agente, el consumo del enchufe se muestra en ese equipo (ahora y en su historia) y se desglosa en CPU, GPU y resto con lo que informa el equipo. Se puede elegir un equipo que todavía no mandó datos: toma la potencia apenas empiece.">Equipo que alimenta</span>
       <Select value={form.host_id ?? ""} options={hostOpts} onchange={(v) => (form.host_id = v)} label="Equipo que alimenta" />
       {@render err("host_id")}
     </div>

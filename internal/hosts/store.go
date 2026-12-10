@@ -1,8 +1,10 @@
 package hosts
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -148,7 +150,10 @@ func (m *Module) prune(ctx context.Context, bytes int64) error {
 	return err
 }
 
-// history devuelve la serie de un equipo: 1h y 24h salen de los minutos, 7d y 30d de las horas.
+// history devuelve la serie de un equipo: 1h y 24h salen de los minutos, 7d, 30d y 12m de las
+// horas. Cada punto trae además w, la potencia del enchufe del equipo (core.Hooks.HostPower,
+// de power; null sin enchufe), y cpu_w y gpu_w se completan con lo que guardó el enchufe en
+// los períodos en que el equipo no los tiene (por ejemplo, el histórico importado).
 func (m *Module) history(ctx context.Context, id, rng string) ([]map[string]any, error) {
 	now := m.now().Unix()
 	var table string
@@ -162,16 +167,26 @@ func (m *Module) history(ctx context.Context, id, rng string) ([]map[string]any,
 		table, since, step = "hosts_hour", now-7*86400, 3600
 	case "30d":
 		table, since, step = "hosts_hour", now-30*86400, 6*3600
+	case "12m":
+		table, since, step = "hosts_hour", now-365*86400, 86400
 	default:
-		return nil, fmt.Errorf("rango inválido (1h, 24h, 7d, 30d)")
+		return nil, fmt.Errorf("rango inválido (1h, 24h, 7d, 30d, 12m)")
 	}
+	since = since / step * step
 	rows, err := m.env.DB.QueryContext(ctx, fmt.Sprintf(`SELECT ts/%[1]d*%[1]d b`+avgCols()+` FROM %[2]s
 		WHERE host=? AND ts>=? GROUP BY b ORDER BY b`, step, table), id, since)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
+	var pw map[int64]core.PowerAvg
+	if f := core.Hooks.HostPower; f != nil {
+		if pw, err = f(ctx, id, since, step); err != nil {
+			m.env.Log.Log("warn", "hosts", "no se pudo leer la potencia del enchufe", "id", id, "err", err)
+		}
+	}
 	out := []map[string]any{}
+	seen := map[int64]bool{}
 	for rows.Next() {
 		var t int64
 		vals := make([]*float64, ncols)
@@ -190,7 +205,44 @@ func (m *Module) history(ctx context.Context, id, rng string) ([]map[string]any,
 				p[c] = nil
 			}
 		}
+		addPower(p, pw, t)
+		seen[t] = true
 		out = append(out, p)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	// Períodos con enchufe y sin datos del equipo (el equipo apagado o sin agente todavía).
+	added := false
+	for t := range pw {
+		if !seen[t] {
+			p := map[string]any{"t": t}
+			for _, c := range cols {
+				p[c] = nil
+			}
+			addPower(p, pw, t)
+			out = append(out, p)
+			added = true
+		}
+	}
+	if added {
+		slices.SortFunc(out, func(a, b map[string]any) int { return cmp.Compare(a["t"].(int64), b["t"].(int64)) })
+	}
+	return out, nil
+}
+
+// addPower pone w del enchufe y completa cpu_w y gpu_w si el equipo no los tiene.
+func addPower(p map[string]any, pw map[int64]core.PowerAvg, t int64) {
+	a, ok := pw[t]
+	if !ok {
+		p["w"] = nil
+		return
+	}
+	p["w"] = a.W
+	if p["cpu_w"] == nil && a.CPUW != nil {
+		p["cpu_w"] = *a.CPUW
+	}
+	if p["gpu_w"] == nil && a.GPUW != nil {
+		p["gpu_w"] = *a.GPUW
+	}
 }

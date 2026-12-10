@@ -16,7 +16,11 @@ import (
 	"github.com/MartinSchubert04/sentinel/internal/core"
 )
 
-// Métricas de Windows por llamadas directas a la API (sin WMI ni procesos).
+// Métricas de Windows por llamadas directas a la API (sin WMI, PowerShell ni procesos):
+// GetSystemTimes, GlobalMemoryStatusEx, GetIfTable2 y NtQuerySystemInformation para el
+// resumen; procesos, núcleos, listas de memoria (mem_windows.go), IOCTL_DISK_PERFORMANCE por
+// volumen y los contadores de zonas térmicas y RAPL (perf_windows.go) para el detalle. Nada
+// de esto pide permisos de administrador; PawnIO (pawnio_windows.go) sí.
 
 var (
 	kernel32 = syscall.NewLazyDLL("kernel32.dll")
@@ -33,6 +37,7 @@ var (
 	procGetTickCount64       = kernel32.NewProc("GetTickCount64")
 	procNtQuerySystemInfo    = ntdll.NewProc("NtQuerySystemInformation")
 	procGetIfTable2          = iphlpapi.NewProc("GetIfTable2")
+	procGetIfEntry2          = iphlpapi.NewProc("GetIfEntry2")
 	procFreeMibTable         = iphlpapi.NewProc("FreeMibTable")
 )
 
@@ -41,11 +46,56 @@ type Reader struct {
 	cnt counters
 
 	sens               *sensores
+	perf               *perfReader
+	last               sensorSample // la última lectura de PawnIO (el detalle no vuelve a leer)
 	gpu                *gpuDev
 	gpuV               core.GPUMetrics
 	tempV, fanV, cpuWV float64
 
 	det *detail
+
+	ifIdx []uint32 // interfaces físicas conectadas (de la tabla completa, cada minuto)
+	ifAt  time.Time
+	ifRow []byte
+}
+
+// netBytes suma los bytes recibidos y enviados de las interfaces físicas conectadas.
+// GetIfTable2 tarda ~3 ms (arma todas las interfaces, también las virtuales): se usa una vez
+// por minuto para saber cuáles son las físicas y, entre medio, GetIfEntry2 de cada una
+// (unos µs). Si una deja de existir, se vuelve a leer la tabla.
+func (r *Reader) netBytes(now time.Time) (rx, tx uint64) {
+	if r.ifIdx != nil && now.Sub(r.ifAt) < time.Minute {
+		if r.ifRow == nil {
+			r.ifRow = make([]byte, ifRowSize)
+		}
+		ok := true
+		for _, idx := range r.ifIdx {
+			clear(r.ifRow)
+			binary.LittleEndian.PutUint32(r.ifRow[ifOffIndex:], idx)
+			if rc, _, _ := procGetIfEntry2.Call(uintptr(unsafe.Pointer(&r.ifRow[0]))); rc != 0 {
+				ok = false
+				break
+			}
+			row := parseIfRow(r.ifRow)
+			if row.up {
+				rx += row.rx
+				tx += row.tx
+			}
+		}
+		if ok {
+			return rx, tx
+		}
+		rx, tx = 0, 0
+	}
+	r.ifIdx, r.ifAt = r.ifIdx[:0], now
+	eachIfRow(func(row ifRow) {
+		if row.physical && row.up {
+			r.ifIdx = append(r.ifIdx, row.index)
+			rx += row.rx
+			tx += row.tx
+		}
+	})
+	return rx, tx
 }
 
 type detail struct {
@@ -57,6 +107,11 @@ type detail struct {
 	procs   map[uint64]uint64
 	ifInfo  map[int]ifCache
 	ifAt    time.Time
+	disks   map[byte]*diskStat
+
+	// De collectProcs, para el desglose de la RAM.
+	private uint64
+	byName  map[string]uint64
 }
 
 type ifCache struct {
@@ -72,7 +127,7 @@ func New(o Options) *Reader {
 			dir = filepath.Dir(exe)
 		}
 	}
-	r := &Reader{sens: openSensores(dir), gpu: gpuOpen()}
+	r := &Reader{sens: openSensores(dir), perf: openPerf(), gpu: gpuOpen()}
 	var m core.HostMetrics
 	r.Metrics(&m)
 	return r
@@ -80,6 +135,12 @@ func New(o Options) *Reader {
 
 func (r *Reader) Close() {
 	r.sens.close()
+	r.perf.close()
+	if r.det != nil {
+		for _, d := range r.det.disks {
+			d.close()
+		}
+	}
 	r.gpu.close()
 }
 
@@ -123,13 +184,7 @@ func (r *Reader) Metrics(m *core.HostMetrics) {
 	up, _, _ := procGetTickCount64.Call()
 	m.Uptime = int64(up / 1000)
 
-	var rx, tx uint64
-	eachIfRow(func(r ifRow) {
-		if r.physical && r.up {
-			rx += r.rx
-			tx += r.tx
-		}
-	})
+	rx, tx := r.netBytes(now)
 	m.CPU, m.NetRX, m.NetTX = r.cnt.update(now, cpu, rx, tx)
 
 	if sys := os.Getenv("SystemDrive"); sys != "" {
@@ -138,12 +193,21 @@ func (r *Reader) Metrics(m *core.HostMetrics) {
 		}
 	}
 	s := r.sens.read()
-	if s.CPUTemp >= 0 {
-		r.tempV = s.CPUTemp
+	r.last = s
+	r.perf.read()
+	// Sin PawnIO, la zona térmica más caliente y la potencia de RAPL de los contadores.
+	if t := s.CPUTemp; t >= 0 || r.perf.cpuTemp() >= 0 {
+		if t < 0 {
+			t = r.perf.cpuTemp()
+		}
+		r.tempV = t
 		m.TempC = &r.tempV
 	}
-	if s.CPUPkgW >= 0 {
-		r.cpuWV = s.CPUPkgW
+	if w := s.CPUPkgW; w >= 0 || r.perf.pkgW() >= 0 {
+		if w < 0 {
+			w = r.perf.pkgW()
+		}
+		r.cpuWV = w
 		m.CPUW = &r.cpuWV
 	}
 	if s.FanRPM >= 0 {
@@ -175,33 +239,36 @@ type ifRow struct {
 
 // eachIfRow recorre la tabla de interfaces (MIB_IF_ROW2, 1352 bytes por fila; la tabla
 // arranca tras un ULONG alineado a 8).
+const (
+	ifRowSize   = 1352
+	ifOffIndex  = 8
+	ifOffFlags  = 1152 // bit 0 = HardwareInterface
+	ifOffOper   = 1156 // 1 = IfOperStatusUp
+	ifOffInOct  = 1208
+	ifOffOutOct = 1280
+)
+
+func parseIfRow(b []byte) ifRow {
+	le := binary.LittleEndian
+	return ifRow{
+		index:    le.Uint32(b[ifOffIndex:]),
+		physical: b[ifOffFlags]&1 != 0,
+		up:       le.Uint32(b[ifOffOper:]) == 1,
+		rx:       le.Uint64(b[ifOffInOct:]),
+		tx:       le.Uint64(b[ifOffOutOct:]),
+	}
+}
+
 func eachIfRow(fn func(ifRow)) {
-	const (
-		rowSize   = 1352
-		offIndex  = 8
-		offAlias  = 28   // WCHAR[257]
-		offFlags  = 1152 // bit 0 = HardwareInterface
-		offOper   = 1156 // 1 = IfOperStatusUp
-		offInOct  = 1208
-		offOutOct = 1280
-	)
 	var table *byte // memoria de Windows, fuera del heap de Go
 	if rc, _, _ := procGetIfTable2.Call(uintptr(unsafe.Pointer(&table))); rc != 0 || table == nil {
 		return
 	}
 	defer procFreeMibTable.Call(uintptr(unsafe.Pointer(table)))
 	n := *(*uint32)(unsafe.Pointer(table))
-	rows := unsafe.Slice((*byte)(unsafe.Add(unsafe.Pointer(table), 8)), int(n)*rowSize)
-	le := binary.LittleEndian
+	rows := unsafe.Slice((*byte)(unsafe.Add(unsafe.Pointer(table), 8)), int(n)*ifRowSize)
 	for i := 0; i < int(n); i++ {
-		b := rows[i*rowSize:]
-		fn(ifRow{
-			index:    le.Uint32(b[offIndex:]),
-			physical: b[offFlags]&1 != 0,
-			up:       le.Uint32(b[offOper:]) == 1,
-			rx:       le.Uint64(b[offInOct:]),
-			tx:       le.Uint64(b[offOutOct:]),
-		})
+		fn(parseIfRow(rows[i*ifRowSize:]))
 	}
 }
 
@@ -219,6 +286,7 @@ func (r *Reader) Detail() *core.HostDetail {
 	out := &core.HostDetail{CPUName: d.cpuName, Cores: []float64{}, Disks: []core.Disk{}, Sensors: []core.Sensor{},
 		Procs: []core.Proc{}, Containers: []core.Container{}, Ifaces: []core.Iface{}} // [] y no null en el JSON
 	r.collect(d, out)
+	out.RAM = ramBreakdown(d.private, d.byName)
 	return out
 }
 
@@ -237,10 +305,8 @@ func (r *Reader) collect(d *detail, out *core.HostDetail) {
 	}
 	d.cores = cores
 
+	readDisks(d, out, dt)
 	if out != nil {
-		// TODO: desglose de RAM en Windows (por ejemplo por servicio con NtQuerySystemInformation);
-		// por ahora RAM queda vacío y la UI muestra solo el total del resumen.
-		out.Disks = readDisks()
 		out.Sensors = r.sensors()
 	}
 	r.collectProcs(d, out, dt)
@@ -267,34 +333,9 @@ func readCoreTimes() []cpuTimes {
 	return out
 }
 
-// readDisks: discos fijos con su espacio y sistema de archivos. TODO: lectura/escritura por
-// segundo (IOCTL_DISK_PERFORMANCE); por ahora van en cero.
-func readDisks() []core.Disk {
-	mask, _, _ := procGetLogicalDrives.Call()
-	out := []core.Disk{}
-	for i := 0; i < 26; i++ {
-		if mask&(1<<i) == 0 {
-			continue
-		}
-		root := [4]uint16{uint16('A' + i), ':', '\\', 0}
-		if t, _, _ := procGetDriveTypeW.Call(uintptr(unsafe.Pointer(&root[0]))); t != 3 { // DRIVE_FIXED
-			continue
-		}
-		letter := string(rune('A'+i)) + ":"
-		total, free, ok := diskSpace(letter + `\`)
-		if !ok {
-			continue
-		}
-		var fs [32]uint16
-		procGetVolumeInfoW.Call(uintptr(unsafe.Pointer(&root[0])), 0, 0, 0, 0, 0, uintptr(unsafe.Pointer(&fs[0])), uintptr(len(fs)))
-		out = append(out, core.Disk{Mount: letter, Dev: letter, FS: syscall.UTF16ToString(fs[:]), Total: total, Used: total - free})
-	}
-	return out
-}
-
 func (r *Reader) sensors() []core.Sensor {
 	out := []core.Sensor{}
-	s := r.sens.read()
+	s := r.last
 	if s.CPUTemp >= 0 {
 		out = append(out, core.Sensor{Name: "CPU", Kind: "temp", Value: round1(s.CPUTemp), Unit: "°C"})
 	}
@@ -303,6 +344,16 @@ func (r *Reader) sensors() []core.Sensor {
 	}
 	if s.FanRPM >= 0 {
 		out = append(out, core.Sensor{Name: "Ventilador CPU", Kind: "fan", Value: round1(s.FanRPM), Unit: "rpm"})
+	}
+	if r.perf != nil {
+		for _, z := range r.perf.temps {
+			out = append(out, core.Sensor{Name: "acpitz " + z.name, Kind: "temp", Value: round1(z.c), Unit: "°C"})
+		}
+		for _, p := range r.perf.powers {
+			if round1(p.w) > 0 {
+				out = append(out, core.Sensor{Name: "rapl " + raplLabel(p.name), Kind: "power", Value: round1(p.w), Unit: "W"})
+			}
+		}
 	}
 	var g core.GPUMetrics
 	if r.gpu.read(&g) {
@@ -316,6 +367,8 @@ func (r *Reader) sensors() []core.Sensor {
 // collectProcs: NtQuerySystemInformation(SystemProcessInformation) trae todos los procesos
 // en una sola llamada. SYSTEM_PROCESS_INFORMATION: +0 NextEntryOffset, +8 WorkingSetPrivateSize,
 // +40 UserTime, +48 KernelTime, +56 ImageName (UNICODE_STRING), +80 UniqueProcessId.
+// En el detalle van los TopProcs que más CPU usan y los TopProcs que más RAM usan (working
+// set privado, la columna "Memoria" del Administrador de tareas), sin repetir.
 func (r *Reader) collectProcs(d *detail, out *core.HostDetail, dt float64) {
 	if d.procBuf == nil {
 		d.procBuf = make([]byte, 1<<19)
@@ -367,29 +420,59 @@ func (r *Reader) collectProcs(d *detail, out *core.HostDetail, dt float64) {
 	if out == nil {
 		return
 	}
-	sort.Slice(list, func(i, j int) bool {
-		if list[i].cpu != list[j].cpu {
-			return list[i].cpu > list[j].cpu
-		}
-		return list[i].mem > list[j].mem
-	})
-	n := min(len(list), TopProcs)
-	out.Procs = make([]core.Proc, n)
-	for i, s := range list[:n] {
-		name := "System"
+	name := func(s sample) string {
 		if s.nameOff > 0 && s.nameLen > 0 && s.nameOff+s.nameLen <= len(d.procBuf) {
 			u := make([]uint16, s.nameLen/2)
 			for k := range u {
 				u[k] = le.Uint16(d.procBuf[s.nameOff+2*k:])
 			}
-			name = string(utf16.Decode(u))
+			return string(utf16.Decode(u))
 		}
+		return "System"
+	}
+	// RAM por programa (para el desglose): se decodifican los nombres de todos.
+	d.private = 0
+	d.byName = make(map[string]uint64, 64)
+	names := make([]string, len(list))
+	for i, s := range list {
+		names[i] = name(s)
+		d.private += s.mem
+		d.byName[names[i]] += s.mem
+	}
+	idx := make([]int, len(list))
+	for i := range idx {
+		idx[i] = i
+	}
+	pick := map[int]bool{}
+	sort.Slice(idx, func(a, b int) bool {
+		x, y := list[idx[a]], list[idx[b]]
+		if x.cpu != y.cpu {
+			return x.cpu > y.cpu
+		}
+		return x.mem > y.mem
+	})
+	for _, i := range idx[:min(len(idx), TopProcs)] {
+		pick[i] = true
+	}
+	sort.Slice(idx, func(a, b int) bool { return list[idx[a]].mem > list[idx[b]].mem })
+	for _, i := range idx[:min(len(idx), TopProcs)] {
+		pick[i] = true
+	}
+	out.Procs = make([]core.Proc, 0, len(pick))
+	for i := range pick {
+		s := list[i]
 		cpu := 0.0
 		if dt > 0 {
 			cpu = round1(float64(s.cpu) / 1e7 / dt * 100) // unidades de 100 ns
 		}
-		out.Procs[i] = core.Proc{PID: int(s.pid), Name: name, CPU: cpu, RSS: s.mem}
+		out.Procs = append(out.Procs, core.Proc{PID: int(s.pid), Name: names[i], CPU: cpu, RSS: s.mem})
 	}
+	sort.Slice(out.Procs, func(a, b int) bool {
+		if out.Procs[a].CPU != out.Procs[b].CPU {
+			return out.Procs[a].CPU > out.Procs[b].CPU
+		}
+		return out.Procs[a].RSS > out.Procs[b].RSS
+	})
 }
 
 func (r *Reader) collectIfaces(d *detail, out *core.HostDetail, dt float64, now time.Time) {

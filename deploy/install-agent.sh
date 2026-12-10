@@ -3,14 +3,19 @@
 # Correr como root, en la carpeta con el binario y deploy/sentinel-agent.service:
 #
 #   echo "$TOKEN" | sudo sh install-agent.sh --server https://sentinel.example.ts.net --id hub
+#   sudo sh install-agent.sh --update [--binary ./sentinel]
 #   sudo sh install-agent.sh --uninstall
+#
+# --update sin --binary corre `sentinel agent update`: baja la última release de GitHub para
+# esta arquitectura, la verifica (SHA-256 de SHA256SUMS y que corra) y reinicia el servicio.
+# Con --binary instala ese binario y reinicia.
 #
 # El token (Settings → Equipos en la UI) se lee de la entrada estándar para que no quede en
 # el historial ni en la lista de procesos. Binario: --binary (por defecto ./sentinel); para
 # la Raspberry Pi, compilado con GOARCH=arm64.
 set -eu
 
-server= id=$(hostname -s | tr '[:upper:]' '[:lower:]') bin=./sentinel uninstall=
+server= id=$(hostname -s | tr '[:upper:]' '[:lower:]') bin= uninstall= update=
 unit=$(dirname "$0")/sentinel-agent.service
 while [ $# -gt 0 ]; do
 	case $1 in
@@ -18,6 +23,7 @@ while [ $# -gt 0 ]; do
 	--id) id=$2; shift 2 ;;
 	--binary) bin=$2; shift 2 ;;
 	--uninstall) uninstall=1; shift ;;
+	--update) update=1; shift ;;
 	*) echo "opción desconocida: $1" >&2; exit 2 ;;
 	esac
 done
@@ -32,6 +38,21 @@ if [ -n "$uninstall" ]; then
 	exit 0
 fi
 
+if [ -n "$update" ]; then
+	[ -f /etc/systemd/system/sentinel-agent.service ] || { echo "el agente no está instalado: instalarlo con --server" >&2; exit 1; }
+	if [ -z "$bin" ]; then
+		exec /usr/local/bin/sentinel agent update
+	fi
+	[ -f "$bin" ] || { echo "no está el binario $bin" >&2; exit 1; }
+	"$bin" version >/dev/null || { echo "$bin no corre en este equipo" >&2; exit 1; }
+	install -m 0755 "$bin" /usr/local/bin/sentinel.new
+	mv /usr/local/bin/sentinel.new /usr/local/bin/sentinel
+	systemctl restart sentinel-agent
+	echo "Listo: agente actualizado a $(/usr/local/bin/sentinel version)"
+	exit 0
+fi
+
+bin=${bin:-./sentinel}
 [ -n "$server" ] || { echo "falta --server" >&2; exit 2; }
 [ -f "$bin" ] || { echo "no está el binario $bin" >&2; exit 1; }
 [ -f "$unit" ] || { echo "no está $unit" >&2; exit 1; }

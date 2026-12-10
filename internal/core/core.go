@@ -120,12 +120,15 @@ func (b *Bus) Subscribe(prefixes ...string) (<-chan Event, func()) {
 }
 
 // Subscribers dice cuántas pestañas miran un topic: sirve para medir caro solo si alguien mira.
+// Cuenta solo a quien lo pidió por nombre o por un prefijo que termina en un límite de
+// segmento (ver matchTopic): "hosts.detail.hub2" no cuenta para "hosts.detail.hub", y un
+// stream sin topics (que recibe todo) no cuenta para ninguno.
 func (b *Bus) Subscribers(topic string) int {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	n := 0
 	for s := range b.subs {
-		if s.wants(topic) {
+		if len(s.prefixes) > 0 && s.wants(topic) {
 			n++
 		}
 	}
@@ -171,11 +174,20 @@ func (s *sub) wants(topic string) bool {
 		return true
 	}
 	for _, p := range s.prefixes {
-		if strings.HasPrefix(topic, p) {
+		if matchTopic(topic, p) {
 			return true
 		}
 	}
 	return false
+}
+
+// matchTopic: p es el topic entero o un prefijo que corta en un ".": "hosts.live." y
+// "hosts.live" valen para "hosts.live.hub", pero "hosts.live.hu" no.
+func matchTopic(topic, p string) bool {
+	if !strings.HasPrefix(topic, p) {
+		return false
+	}
+	return len(topic) == len(p) || strings.HasSuffix(p, ".") || topic[len(p)] == '.'
 }
 
 // ---------- Settings ----------

@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -117,8 +118,12 @@ const (
 // Lo que no se pueda abrir queda sin leer; devuelve nil si no hay nada.
 func openSensores(dir string) *sensores {
 	s := &sensores{}
+	// Sin los módulos no se avisa: PawnIO es opcional (sin él, la temperatura y la potencia
+	// salen de los contadores de Windows, ver perf_windows.go).
 	if m, err := loadPawnModule(filepath.Join(dir, "IntelMSR.bin")); err != nil {
-		logf("sensores: sin temperatura ni potencia de CPU: %v", err)
+		if !errors.Is(err, fs.ErrNotExist) {
+			logf("sensores: PawnIO sin temperatura ni potencia de CPU: %v", err)
+		}
 	} else if unit, err := m.call("ioctl_read_msr", msrRaplPowerUnit); err != nil {
 		logf("sensores: sin temperatura ni potencia de CPU: %v", err)
 	} else {
@@ -128,7 +133,9 @@ func openSensores(dir string) *sensores {
 		}
 	}
 	if m, err := loadPawnModule(filepath.Join(dir, "LpcIO.bin")); err != nil {
-		logf("sensores: sin ventilador de CPU: %v", err)
+		if !errors.Is(err, fs.ErrNotExist) {
+			logf("sensores: PawnIO sin ventilador de CPU: %v", err)
+		}
 	} else if err := s.findITE(m); err != nil {
 		logf("sensores: sin ventilador de CPU: %v", err)
 		syscall.CloseHandle(m.h)

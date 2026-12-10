@@ -135,6 +135,41 @@ como resultado.
 | Desglose de RAM por `memory.stat` de cada servicio | En la Pi no existe: el kernel arranca con `cgroup_disable=memory`. Ahí se suma la memoria propia (`statm`: residente − compartida) de cada proceso según su cgroup, leído una sola vez por proceso | sí, con las dos fuentes |
 | Logs con `journalctl -f -o json --output-fields=...` solo mientras el server los pide | El agente casi no cambia (+0,5 MB por el buffer de lectura); `journalctl` es otro proceso de ~10 MB de RSS, pero solo 1,6 MB propios (el resto son los archivos del journal mapeados, compartidos con la caché) | sí |
 
+## Windows (PC main)
+
+Medido en una notebook con Windows 11 (i7-13700H, 20 hilos, sin GPU NVIDIA, sin PawnIO, sin
+ser administrador): el binario de release (`CGO_ENABLED=0 -trimpath -ldflags '-s -w'`) corrido
+como proceso normal contra `cmd/agent-testrecv`, intervalo de 10 s, 5 minutos, tres agentes a
+la vez. `cmd/agent-testrecv/measure.ps1` mide la CPU por `QueryProcessCycleTime` (ciclos / MHz
+nominal; cruza con `TotalProcessorTime`), el working set cada 10 s, el WS privado (contador
+"Proceso") y el commit.
+
+| Modo | CPU % de un núcleo | WS prom. / máx. | WS privado | Commit | Payload |
+|---|---|---|---|---|---|
+| Resumen | 0,02 % | 14,3 / 16,6 MB | 3,5 MB | 48 MB | ~385 B |
+| Resumen + logs (Event Log) | 0,02–0,04 % | 12,2 / 14,1 MB | 1,1 MB | 49 MB | ~480 B (13 líneas en la primera hora) |
+| Con detalle | 0,24 % | 15,2 / 15,5 MB | 4,8 MB | 49 MB | ~2,8 KB |
+
+Dentro del presupuesto (< 0,1 % de un núcleo con el resumen, < 20 MB). El working set incluye
+las DLL del sistema que carga cualquier proceso (compartidas): lo propio del agente es el WS
+privado. El commit es casi todo reserva del runtime de Go, no memoria usada.
+
+Benchmarks (`go test -bench Windows ./internal/sysinfo`): `Metrics` 0,9 ms y 29 asignaciones
+por tick. Lo que más tarda son los contadores de temperatura y potencia (0,4–0,7 ms) y
+`GetSystemTimes`/`GetSystemInfo`.
+
+| Probado | Resultado | Quedó |
+|---|---|---|
+| `GetIfTable2` en cada tick | ~3 ms: arma todas las interfaces, también las virtuales. Ahora la tabla se lee una vez por minuto para saber cuáles son físicas y entre medio `GetIfEntry2` de cada una: el resumen pasó de 4,2 ms a 0,9 ms y de 0,06 % a 0,02 % de CPU | sí |
+| Temperatura y RAPL por PDH (`pdh.dll`) | +7,6 MB de working set (carga el catálogo de contadores) y nombres traducidos al idioma del sistema | no |
+| Los mismos contadores por la API de PerfLib V2 (`PerfOpenQueryHandle`, `PerfQueryCounterData`) con los GUID de "Thermal Zone Information" y "Energy Meter" | +1 a 3 MB, sin nombres traducidos, sin drivers ni administrador | sí |
+| Listas de memoria (en espera, modificada, libre) por `NtQuerySystemInformation` clase 80 | Funciona sin administrador; microsegundos | sí |
+| IO por disco con `IOCTL_DISK_PERFORMANCE` sobre `\\.\C:` abierto sin permisos de lectura | Sin administrador; el handle queda abierto | sí |
+| Event Log con `EvtSubscribe` (pull, un evento por canal) solo mientras el server pide logs | El agente espera en `WaitForMultipleObjects`: sin eventos no gasta nada. El texto sale de `EvtFormatMessage` con los metadatos del proveedor en caché | sí |
+
+No se pudo medir: NVML (no hay GPU NVIDIA en esta máquina; `nvml_windows.go` carga
+`nvml.dll` de System32 sin lanzar procesos) y el servicio instalado (hace falta administrador).
+
 ## El server midiéndose a sí mismo (RunLocal)
 
 En el server (i5-10400F, 12 hilos, 26 contenedores, GPU NVIDIA) el mismo código corre dentro

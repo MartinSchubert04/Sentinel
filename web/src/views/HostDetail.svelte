@@ -33,8 +33,9 @@
   const history = resource(() => get<HostHistory>(`/api/hosts/${encodeURIComponent(id)}/history?range=${range}`), { every: 60_000 });
   let detail = $state<HostDetail | null>(null);
   let detailTs = $state(0);
-  // Línea de referencia del gráfico de temperatura (las alertas configurables llegan en v0.6).
-  const tempWarn = 80;
+  // Desde cuántos °C una temperatura es alta (setting hosts.temp_warn): línea de referencia del
+  // gráfico y marca "Alta" en Sensores.
+  const tempWarn = $derived(full.data?.temp_warn ?? 80);
 
   $effect(() => watchHosts([id]));
   $effect(() =>
@@ -80,30 +81,74 @@
     return { ys, series };
   });
   const fmtX = $derived((ms: number) => (range === "1h" || range === "24h" ? hourMin(ms) : range === "7d" ? `${day(ms)} ${hourMin(ms)}` : dayYear(ms)));
+  // Potencia: la del enchufe del equipo (si tiene) y la de CPU y GPU que informa el equipo.
+  const powerChart = $derived.by(() => {
+    const ys: (number | null)[][] = [];
+    const series: { label: string; color: string }[] = [];
+    if (hp.some((p) => p.w != null)) {
+      ys.push(hp.map((p) => p.w ?? null));
+      series.push({ label: "Enchufe", color: "--s3" });
+    }
+    if (hp.some((p) => p.cpu_w != null)) {
+      ys.push(hp.map((p) => p.cpu_w));
+      series.push({ label: "CPU", color: "--s1" });
+    }
+    if (hp.some((p) => p.gpu_w != null)) {
+      ys.push(hp.map((p) => p.gpu_w));
+      series.push({ label: "GPU", color: "--s2" });
+    }
+    return { ys, series };
+  });
 
   // ---------- RAM ----------
-  const RAM_LABEL: Record<string, string> = { so: "Sistema", contenedores: "Contenedores", apps: "Programas", otros: "Otros", cache: "Caché" };
-  const RAM_COLOR: Record<string, string> = { so: "--s1", contenedores: "--s2", apps: "--s3", otros: "--s4", cache: "--s-other" };
-  /** "unit:containerd.service" → "containerd", "unit:app-touchkio.scope" → "touchkio". */
+  // Las partes de la barra suman la RAM (lo que falta es libre). "unit:" (Linux) y "proc:"
+  // (Windows) son los que más usan, ya contados dentro de las partes: van en una lista
+  // aparte. "commit" y "commit_limit" (Windows) son la memoria comprometida, que no es RAM.
+  const RAM_LABEL: Record<string, string> = {
+    so: "Sistema",
+    contenedores: "Contenedores",
+    docker: "Docker",
+    servicios: "Servicios",
+    sesiones: "Sesiones",
+    procesos: "Procesos",
+    apps: "Programas",
+    otros: "Otros",
+    kernel: "Kernel y resto",
+    modificada: "Modificada",
+    cache: "Caché",
+  };
+  const RAM_COLOR: Record<string, string> = { so: "--s1", contenedores: "--s2", docker: "--s3", servicios: "--s1", sesiones: "--s4", procesos: "--s2", apps: "--s3", otros: "--s4", kernel: "--s5", modificada: "--s6", cache: "--s-other" };
+  const RAM_HELP: Record<string, string> = {
+    kernel: "Lo que está en uso y no es de un grupo de arriba: kernel, drivers, memoria compartida entre programas.",
+    modificada: "Páginas que hay que escribir al disco antes de poder reusarlas. Cuenta como en uso.",
+    cache: "Caché de disco (en Windows, la lista en espera): no cuenta como en uso y se libera sola.",
+  };
+  const ORDER = ["so", "contenedores", "docker", "servicios", "sesiones", "procesos", "apps", "otros", "kernel", "modificada", "cache"];
+  const isTop = (k: string) => k.startsWith("unit:") || k.startsWith("proc:");
+  /** "unit:containerd.service" → "containerd", "unit:app-touchkio.scope" → "touchkio", "proc:chrome.exe" → "chrome". */
   const ramName = (k: string) =>
     k
-      .replace(/^unit:/, "")
-      .replace(/\.(service|scope|slice)$/, "")
+      .replace(/^(unit|proc):/, "")
+      .replace(/\.(service|scope|slice|exe)$/i, "")
       .replace(/^app-/, "");
   const ramParts = $derived.by(() => {
     if (!detail?.ram || !m) return [];
-    // Lo que vale 0 no se muestra; las claves que no son de la lista fija (unidades de
-    // systemd, por ejemplo "unit:containerd.service") toman los colores que quedan libres.
-    const keys = Object.keys(detail.ram)
-      .filter((k) => detail!.ram![k] > 0)
-      .sort((a, b) => (a === "cache" ? 1 : b === "cache" ? -1 : 0));
-    const free = ["--s5", "--s6", "--s7"];
-    let extra = 0;
-    const parts = keys.map((k) => ({ key: k, label: RAM_LABEL[k] ?? ramName(k), color: RAM_COLOR[k] ?? free[extra++] ?? "--s-other", bytes: detail!.ram![k] }));
+    const ram = detail.ram;
+    const keys = Object.keys(ram)
+      .filter((k) => ram[k] > 0 && !isTop(k) && !k.startsWith("commit"))
+      .sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
+    const parts = keys.map((k) => ({ key: k, label: RAM_LABEL[k] ?? k, color: RAM_COLOR[k] ?? "--s7", bytes: ram[k], help: RAM_HELP[k] ?? "" }));
     const used = parts.reduce((a, p) => a + p.bytes, 0);
     const rest = m.ram_total - used;
-    return [...parts, ...(rest > 0 ? [{ key: "libre", label: "Libre", color: "", bytes: rest }] : [])];
+    return [...parts, ...(rest > 0 ? [{ key: "libre", label: "Libre", color: "", bytes: rest, help: "" }] : [])];
   });
+  const ramTop = $derived(
+    Object.entries(detail?.ram ?? {})
+      .filter(([k, v]) => isTop(k) && v > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([k, v]) => ({ key: k, label: ramName(k), bytes: v })),
+  );
+  const commit = $derived(detail?.ram?.commit ? { used: detail.ram.commit, limit: detail.ram.commit_limit ?? 0 } : null);
 
   // ---------- procesos ----------
   let procQ = $state("");
@@ -164,7 +209,7 @@
   <Banner text={full.error.includes("404") || full.error.includes("No existe") ? `No hay ningún equipo "${id}".` : `No se pudo cargar el equipo: ${full.error}`} retry={full.reload} />
 {:else}
   <div class="tiles" class:stale={host && !host.online}>
-    <StatTile label="CPU" value={m && host?.online ? pct(m.cpu) : null} loading={full.loading} sub={m ? `carga ${num(m.load1, 2)}${detail?.cpu_name ? ` · ${detail.cpu_name}` : ""}` : undefined} />
+    <StatTile label="CPU" value={m && host?.online ? pct(m.cpu) : null} loading={full.loading} sub={m ? [host?.os === "windows" ? "" : `carga ${num(m.load1, 2)}`, detail?.cpu_name ?? ""].filter(Boolean).join(" · ") || undefined : undefined} />
     <StatTile label="RAM" value={m && host?.online ? bytes(m.ram_used) : null} loading={full.loading} sub={m ? `de ${bytesText(m.ram_total)}${m.swap_total ? ` · swap ${bytesText(m.swap_used)}` : ""}` : undefined}>
       {#if m}<div class="tile-meter"><Meter value={m.ram_used} max={m.ram_total} label="RAM usada" height={4} /></div>{/if}
     </StatTile>
@@ -196,7 +241,7 @@
     <div class="panel-head">
       <h2>Historia</h2>
       <span class="grow"></span>
-      <Seg bind:value={range} label="Rango de la historia" options={[{ value: "1h", label: "1 h" }, { value: "24h", label: "24 h" }, { value: "7d", label: "7 d" }, { value: "30d", label: "30 d" }]} />
+      <Seg bind:value={range} label="Rango de la historia" options={[{ value: "1h", label: "1 h" }, { value: "24h", label: "24 h" }, { value: "7d", label: "7 d" }, { value: "30d", label: "30 d" }, { value: "12m", label: "12 m" }]} />
     </div>
     <div class="panel-body charts">
       {#if history.loading}
@@ -207,7 +252,7 @@
         <Empty
           title="Todavía no hay historia"
           text={hp.length === 1 && range !== "1h"
-            ? `Hay un solo punto en este rango (${range === "24h" ? "uno cada 10 minutos" : range === "7d" ? "uno por hora" : "uno cada 6 horas"}): el gráfico aparece con el segundo. En 1 h se ve antes.`
+            ? `Hay un solo punto en este rango (${range === "24h" ? "uno cada 10 minutos" : range === "7d" ? "uno por hora" : range === "30d" ? "uno cada 6 horas" : "uno por día"}): el gráfico aparece con el segundo. En 1 h se ve antes.`
             : "Se guarda un punto por minuto desde que el equipo empezó a mandar datos."}
         />
       {:else}
@@ -221,10 +266,10 @@
           <TimeChart label="Temperatura de la CPU y de la GPU" x={hx} ys={tempChart.ys} series={tempChart.series} height={170} yMin={20} threshold={{ value: tempWarn, label: `${tempWarn} °C` }} fmtY={(v) => num(v)} fmtTip={(v) => join(temp(v))} {fmtX} unit="°C" />
         </div>
         {/if}
-        {#if hp.some((p) => p.cpu_w != null || p.gpu_w != null)}
+        {#if powerChart.series.length}
         <div>
-          <h3 class="ch">Potencia de CPU y GPU</h3>
-          <TimeChart label="Potencia de CPU y GPU que informa el equipo" x={hx} ys={[hp.map((p) => p.cpu_w), hp.map((p) => p.gpu_w)]} series={[{ label: "CPU", color: "--s1" }, { label: "GPU", color: "--s2" }]} height={170} fmtY={(v) => num(v)} fmtTip={(v) => join(watts(v))} {fmtX} unit="W" />
+          <h3 class="ch">Potencia</h3>
+          <TimeChart label="Potencia del enchufe del equipo y de CPU y GPU que informa el equipo" x={hx} ys={powerChart.ys} series={powerChart.series} height={170} fmtY={(v) => num(v)} fmtTip={(v) => join(watts(v))} {fmtX} unit="W" />
         </div>
         {/if}
       {/if}
@@ -271,7 +316,7 @@
             </div>
             <ul class="ram-legend">
               {#each ramParts as p (p.key)}
-                <li>
+                <li title={p.help || undefined}>
                   <span class="key" class:free={!p.color} style={p.color ? `background: var(${p.color})` : ""}></span>
                   <span>{p.label}</span>
                   <span class="num">{bytesText(p.bytes)}</span>
@@ -279,6 +324,24 @@
                 </li>
               {/each}
             </ul>
+            {#if ramTop.length}
+              <h3 class="section-label top-label">Los que más usan</h3>
+              <ul class="ram-legend">
+                {#each ramTop as p (p.key)}
+                  <li>
+                    <span></span>
+                    <span class="ellipsis">{p.label}</span>
+                    <span class="num">{bytesText(p.bytes)}</span>
+                    <span class="num meta">{pctText((p.bytes / m.ram_total) * 100)}</span>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            {#if commit}
+              <p class="muted commit" title="Memoria que los programas reservaron y Windows garantiza (RAM más archivo de paginación). Si llega al límite, los programas no pueden pedir más.">
+                Comprometida: {bytesText(commit.used)}{commit.limit ? ` de ${bytesText(commit.limit)}` : ""}
+              </p>
+            {/if}
           {:else}
             <p class="muted">El equipo no informa el desglose de la memoria.</p>
           {/if}
@@ -575,6 +638,13 @@
   }
   .ram-legend .num {
     text-align: right;
+  }
+  .top-label {
+    margin: 14px 0 6px;
+  }
+  .commit {
+    margin-top: 12px;
+    font-size: 12.5px;
   }
   .gpu {
     display: grid;

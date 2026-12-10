@@ -45,7 +45,7 @@ const (
 )
 
 // Main corre `sentinel agent [flags]` hasta que llega SIGINT/SIGTERM (o el administrador de
-// servicios de Windows lo detiene).
+// servicios de Windows lo detiene). `sentinel agent update` actualiza el binario (update.go).
 //
 //	--server URL        server de Sentinel (https://sentinel.example.ts.net)
 //	--token-file PATH   archivo con el token del equipo (o SENTINEL_TOKEN, o la credencial
@@ -55,6 +55,9 @@ const (
 //	--ca-file PATH      CA propia para el https del server (por defecto, las del sistema)
 //	--pawnio-dir PATH   (Windows) carpeta con los módulos de PawnIO
 func Main(args []string) error {
+	if len(args) > 0 && args[0] == "update" {
+		return runUpdate(args[1:])
+	}
 	fs := flag.NewFlagSet("agent", flag.ContinueOnError)
 	server := fs.String("server", "", "URL del server de Sentinel, por ejemplo https://sentinel.example.ts.net")
 	tokenFile := fs.String("token-file", "", "archivo con el token del equipo (si no, SENTINEL_TOKEN)")

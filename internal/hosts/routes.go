@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/MartinSchubert04/sentinel/internal/core"
+	"github.com/MartinSchubert04/sentinel/internal/store"
 )
 
 func (m *Module) Routes(mux *http.ServeMux) {
@@ -75,7 +76,8 @@ func (m *Module) handleHost(w http.ResponseWriter, r *http.Request) {
 	s, det, dts := m.summaryLocked(h, now), h.detail, h.detailTS
 	m.mu.Unlock()
 	// El detalle puede ser viejo: la UI se suscribe a hosts.detail.<id> para tenerlo al día.
-	writeJSON(w, http.StatusOK, map[string]any{"host": s, "detail": det, "detail_ts": dts})
+	writeJSON(w, http.StatusOK, map[string]any{"host": s, "detail": det, "detail_ts": dts,
+		"temp_warn": store.Int(m.env.Settings, "hosts.temp_warn", 80)})
 }
 
 // handlePush recibe a un agente remoto: el token dice qué equipo es.

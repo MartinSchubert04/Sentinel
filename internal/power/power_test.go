@@ -162,6 +162,28 @@ func TestRecordHistorySummary(t *testing.T) {
 			t.Errorf("%s: %+v %v", r, pts, err)
 		}
 	}
+	// 12m trae también la potencia promedio (no solo energía y costo).
+	if pts, _ := m.history(context.Background(), "server", "12m"); len(pts) != 1 || pts[0].W != 60 || pts[0].CPUW == nil || *pts[0].CPUW != 20 || *pts[0].GPUW != 10 {
+		t.Errorf("12m sin potencia: %+v", pts)
+	}
+	// La potencia del enchufe por equipo (core.Hooks.HostPower), de minutos y de horas.
+	if err := m.savePlugs([]Plug{p}); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []int64{600, 86400} {
+		hp, err := m.hostPower(context.Background(), "server", now.Unix()-86400, step)
+		if err != nil || len(hp) != 1 {
+			t.Fatalf("hostPower %d: %+v %v", step, hp, err)
+		}
+		for _, a := range hp {
+			if a.W != 60 || a.CPUW == nil || *a.CPUW != 20 {
+				t.Errorf("hostPower %d: %+v", step, a)
+			}
+		}
+	}
+	if hp, _ := m.hostPower(context.Background(), "otro", 0, 3600); hp != nil {
+		t.Errorf("equipo sin enchufe: %+v", hp)
+	}
 	if _, err := m.history(context.Background(), "", "1x"); err == nil {
 		t.Error("rango inválido")
 	}

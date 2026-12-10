@@ -95,6 +95,14 @@ func (m *Module) Settings() []core.Section {
 				Default: 10, Min: ptr(2), Max: ptr(300),
 			},
 			{
+				Key: "hosts.temp_warn", Label: "Temperatura alta", Type: "number", Unit: "°C",
+				Help: "Desde cuántos grados una temperatura se marca como alta en el detalle de un equipo: " +
+					"la línea de referencia del gráfico de temperatura y la marca \"Alta\" en Sensores. " +
+					"Vale para CPU, GPU y los demás sensores de temperatura que informa cada equipo. " +
+					"Solo cambia cómo se muestra (no avisa ni guarda nada); se ve al abrir de nuevo el equipo.",
+				Default: 80, Min: ptr(40), Max: ptr(120),
+			},
+			{
 				Key: "hosts.minute_days", Label: "Días de detalle por minuto", Type: "number", Unit: "días",
 				Help: "Cuántos días se guardan las métricas por minuto de cada equipo; después quedan solo " +
 					"los promedios por hora, que se guardan siempre. Bajarlo borra minutos viejos en la " +

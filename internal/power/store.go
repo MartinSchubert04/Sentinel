@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/MartinSchubert04/sentinel/internal/core"
@@ -253,20 +254,46 @@ func (m *Module) days(ctx context.Context, device string, since int64) ([]Point,
 	return pts, err
 }
 
-// byMonth suma los días por mes; el costo queda null si falta en algún día.
+// byMonth suma los días por mes; el costo queda null si falta en algún día. La potencia (w,
+// cpu_w, gpu_w) es el promedio de los días medidos del mes; cpu_w y gpu_w, de los días que
+// los tienen (null si ninguno).
 func byMonth(days []Point) []Point {
 	var out []Point
+	type sums struct {
+		w, cpu, gpu    float64
+		nw, ncpu, ngpu int
+	}
+	var acc []sums
 	for _, d := range days {
 		mo := d.L[:7]
 		if len(out) == 0 || out[len(out)-1].L != mo {
 			out = append(out, Point{L: mo, Cost: ptr(0)})
+			acc = append(acc, sums{})
 		}
-		p := &out[len(out)-1]
+		p, a := &out[len(out)-1], &acc[len(acc)-1]
 		p.KWh += d.KWh
 		if p.Cost != nil && d.Cost != nil {
 			*p.Cost += *d.Cost
 		} else {
 			p.Cost = nil
+		}
+		a.w, a.nw = a.w+d.W, a.nw+1
+		if d.CPUW != nil {
+			a.cpu, a.ncpu = a.cpu+*d.CPUW, a.ncpu+1
+		}
+		if d.GPUW != nil {
+			a.gpu, a.ngpu = a.gpu+*d.GPUW, a.ngpu+1
+		}
+	}
+	for i, a := range acc {
+		if a.nw > 0 {
+			out[i].W = round1(a.w / float64(a.nw))
+		}
+		if a.ncpu > 0 {
+			out[i].CPUW = ptr(round1(a.cpu / float64(a.ncpu)))
+		}
+		if a.ngpu > 0 {
+			out[i].GPUW = ptr(round1(a.gpu / float64(a.ngpu)))
 		}
 	}
 	return out
@@ -394,4 +421,46 @@ func (m *Module) energyKWh(from, to time.Time) map[string]float64 {
 		add(`SELECT device, SUM(wh) FROM power_minute WHERE ts >= ? AND ts < ? GROUP BY device`, f, t)
 	}
 	return out
+}
+
+// hostPower (core.Hooks.HostPower): potencia promedio de los enchufes de un equipo por bucket.
+// Cada enchufe se promedia por separado y después se suman (un equipo con dos enchufes).
+func (m *Module) hostPower(ctx context.Context, host string, since, step int64) (map[int64]core.PowerAvg, error) {
+	var ids []any
+	for _, p := range m.loadPlugs() {
+		if p.HostID == host {
+			ids = append(ids, p.ID)
+		}
+	}
+	if len(ids) == 0 || step <= 0 {
+		return nil, nil
+	}
+	table := "power_hour"
+	if step < 3600 {
+		table = "power_minute"
+	}
+	q := fmt.Sprintf(`SELECT b, SUM(w), SUM(cpu_w), SUM(gpu_w) FROM (
+		SELECT device, ts/%[1]d*%[1]d AS b, SUM(w*n)/SUM(n) w,
+			SUM(cpu_w*n)/SUM(CASE WHEN cpu_w IS NULL THEN 0 ELSE n END) cpu_w,
+			SUM(gpu_w*n)/SUM(CASE WHEN gpu_w IS NULL THEN 0 ELSE n END) gpu_w
+		FROM %[2]s WHERE ts >= ? AND device IN (?%[3]s) GROUP BY device, b) GROUP BY b`,
+		step, table, strings.Repeat(",?", len(ids)-1))
+	rs, err := m.env.DB.QueryContext(ctx, q, append([]any{since}, ids...)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rs.Close()
+	out := map[int64]core.PowerAvg{}
+	for rs.Next() {
+		var b int64
+		var w sql.NullFloat64
+		var a core.PowerAvg
+		if err := rs.Scan(&b, &w, &a.CPUW, &a.GPUW); err != nil {
+			return nil, err
+		}
+		a.W = round1(w.Float64)
+		a.CPUW, a.GPUW = r1p(a.CPUW), r1p(a.GPUW)
+		out[b] = a
+	}
+	return out, rs.Err()
 }
