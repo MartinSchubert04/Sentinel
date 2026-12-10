@@ -24,6 +24,7 @@ import (
 	"github.com/MartinSchubert04/sentinel/internal/billing"
 	"github.com/MartinSchubert04/sentinel/internal/core"
 	"github.com/MartinSchubert04/sentinel/internal/hosts"
+	"github.com/MartinSchubert04/sentinel/internal/logs"
 	"github.com/MartinSchubert04/sentinel/internal/power"
 	"github.com/MartinSchubert04/sentinel/internal/server"
 	"github.com/MartinSchubert04/sentinel/internal/store"
@@ -38,6 +39,7 @@ var modules = []func(core.Env) core.Module{
 	billing.New,
 	hosts.New,
 	apps.New,
+	logs.New,
 }
 
 // runLocalAgent mide el server mismo en proceso y entra por hosts.Accept con id "server".
@@ -106,6 +108,12 @@ func runServer(args []string) error {
 	mods := make([]core.Module, 0, len(modules))
 	for _, newMod := range modules {
 		mods = append(mods, newMod(env))
+	}
+	// El módulo que guarda los logs recibe lo que entra por Env.Ingest.
+	for _, m := range mods {
+		if l, ok := m.(interface{ Ingest([]core.LogLine) }); ok {
+			srv.SetIngest(l.Ingest)
+		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

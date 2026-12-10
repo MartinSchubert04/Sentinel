@@ -7,6 +7,7 @@
 
 import type { Agent, App, AppOverride, Bill, BusEvent, Field, HostPoint, HostRange, HostSummary, Plug, PlugInput, PowerPoint, Range } from "../types";
 import * as D from "./data";
+import * as L from "./logs";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -698,6 +699,13 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
   }
   if (p === "/api/apps/refresh" && method === "POST") return json(visibleApps(q.get("all") === "1"));
 
+  // logs
+  const logs = { "/api/logs/search": L.search, "/api/logs/histogram": L.histogram, "/api/logs/facets": L.facets }[p];
+  if (logs) {
+    const r = logs(q);
+    return "error" in r ? fail(400, r.error) : json(r);
+  }
+
   return fail(404, `El mock no conoce ${method} ${p}`);
 }
 
@@ -723,4 +731,11 @@ export function install() {
   setInterval(powerLoop, 2000);
   setInterval(hostLoop, 3000);
   setInterval(appsLoop, 10_000);
+  L.tailLoop(
+    () => [...sources].filter((s) => s.readyState === 1).flatMap((s) => s.topics),
+    (t, data) => {
+      publish(t, data);
+      lastEvents.delete(t); // como Bus.Forget: el tail no se repite al conectarse
+    },
+  );
 }

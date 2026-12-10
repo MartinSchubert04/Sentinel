@@ -102,7 +102,7 @@ func TestPushWithToken(t *testing.T) {
 	}
 	var resp core.AgentResponse
 	json.Unmarshal(w.Body.Bytes(), &resp)
-	if resp.Interval != 10 || resp.Detail || resp.Logs { // logs apagados por defecto (hosts.logs)
+	if resp.Interval != 10 || resp.Detail || !resp.Logs { // logs prendidos por defecto (hosts.logs)
 		t.Errorf("respuesta %+v", resp)
 	}
 	// El id sale del token, no del cuerpo; los logs van a Ingest con el host.
@@ -113,6 +113,10 @@ func TestPushWithToken(t *testing.T) {
 	}
 	if len(*logs) != 1 || (*logs)[0].Host != "hub" {
 		t.Errorf("logs: %+v", *logs)
+	}
+	env.Settings.Set("hosts.logs", []byte("false"))
+	if m.Accept(core.AgentPayload{ID: "hub"}).Logs {
+		t.Error("con hosts.logs apagado no se piden logs")
 	}
 
 	// Alguien mira el equipo: se pide el detalle. Escuchar el resumen no lo pide.

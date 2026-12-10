@@ -132,6 +132,40 @@ func (b *Bus) Subscribers(topic string) int {
 	return n
 }
 
+// Prefixes devuelve, sin repetir, los prefijos suscriptos que empiezan con under. Sirve para
+// topics con parámetros (logs.tail.<filtro>): el módulo ve qué filtros mira alguien y
+// trabaja solo para esos.
+func (b *Bus) Prefixes(under string) []string {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	var out []string
+	for s := range b.subs {
+		for _, p := range s.prefixes {
+			if strings.HasPrefix(p, under) && !contains(out, p) {
+				out = append(out, p)
+			}
+		}
+	}
+	return out
+}
+
+// Forget borra el último evento guardado de un topic: para eventos que no son un estado
+// (líneas nuevas de un tail) y no tienen que repetirse a una pestaña que se conecta después.
+func (b *Bus) Forget(topic string) {
+	b.mu.Lock()
+	delete(b.last, topic)
+	b.mu.Unlock()
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
 func (s *sub) wants(topic string) bool {
 	if len(s.prefixes) == 0 {
 		return true

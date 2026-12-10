@@ -18,6 +18,8 @@
   import { hostsLive, watchHosts } from "../lib/live.svelte";
   import { tick } from "../lib/now.svelte";
   import { href } from "../lib/router.svelte";
+  import { has } from "../lib/app.svelte";
+  import { logsHref } from "../lib/logs";
   import { bytes, bytesText, rate, rateText, pct, pctText, temp, watts, join, duration, num, toMs, day, hourMin, dayYear, ago } from "../lib/format";
   import { containerStatus, hostStatus, OS_LABEL } from "../lib/status";
   import type { HostDetail, HostFull, HostHistory, HostMetrics, HostRange, Sensor } from "../lib/types";
@@ -155,6 +157,7 @@
   back={{ href: href("equipos"), label: "Equipos" }}
 >
   {#if st}<StateBadge tone={st.tone} label={st.label} />{/if}
+  {#if has("logs")}<a class="btn sm" href={logsHref(`host:${id}`)}>Ver logs</a>{/if}
 </PageHeader>
 
 {#if full.error && !full.data}

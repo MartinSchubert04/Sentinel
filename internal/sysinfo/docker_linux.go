@@ -160,3 +160,12 @@ func (r *Reader) collectContainers(d *detail, out *core.HostDetail, dt float64, 
 		out.Containers = append(out.Containers, c)
 	}
 }
+
+// DockerGet es dockerGet para otros paquetes (el agente lee los logs de los contenedores).
+// ok=false si Docker no está o no contestó 200.
+func DockerGet(path string) ([]byte, bool) {
+	if !exists(dockerSock) {
+		return nil, false
+	}
+	return dockerGet(path)
+}

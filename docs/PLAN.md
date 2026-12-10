@@ -39,7 +39,7 @@ internal/hosts/        equipos: el server mismo y los agentes (recibe /api/hosts
 internal/sysinfo/      lectura del sistema por OS (Linux /proc /sys, Windows API, NVML, sensores)
 internal/agent/        modo agente: mide poco y barato y empuja al server
 internal/apps/         apps vivas del server: Docker + servicios + tailscale serve → links
-internal/logs/         ingesta (journald, Docker, HA, AdGuard, agentes) + FTS5 + búsqueda   (v0.3)
+internal/logs/         ingesta (journald y Docker de cada equipo, Sentinel) + FTS5 + búsqueda (v0.3)
 internal/ha/           Home Assistant por WebSocket                                          (v0.4)
 internal/netmap/       red: equipos, tipo, mapa, DNS por equipo, conexiones del server        (v0.5)
 web/                   Svelte; `npm run build` deja web/dist, que embebe internal/server
@@ -98,6 +98,47 @@ amount}]`), `adjustments`, `previous_balance`, `subtotal`, `public_lighting`,
 | POST `/api/apps/refresh` · GET `/api/apps/icon/{id}` | revisar ya · el logo |
 | topic `apps.list` · `apps.stats` | la lista visible cuando cambia · `[{id, cpu, ram, uptime}]` mientras alguien mira |
 
+### logs
+| Método y ruta | Qué |
+|---|---|
+| GET `/api/logs/search?q=&from=&to=&limit=&before=` | `{lines: [Line], next, total, approx, took_ms, from, to, tail}`: de la más nueva a la más vieja, `limit` 200 (hasta 1000); `next` es el cursor para `before` (null si no hay más); `tail` es el topic en vivo de esa búsqueda |
+| GET `/api/logs/histogram?q=&from=&to=&tz=` | `{from, to, step, levels, points: [{t, n: [6 números] \| null}], approx, took_ms}`: cantidad por intervalo y nivel (en el orden de `levels`), unos 120 intervalos de 10 s a 1 día alineados a la hora local (`tz` en minutos al este de UTC); `n` null antes de la línea más vieja guardada |
+| GET `/api/logs/facets?q=&from=&to=` | `{hosts, sources, units, levels: [{value, n}], total, approx, dropped: {rate: {equipo: n}, queue}, took_ms}`: cada faceta se cuenta con todos los filtros menos el suyo; `dropped` es lo descartado desde que arrancó el server |
+| topic `logs.tail.<filtro>.` | `{lines: [Line], repeats: [{id, repeat, last_ts}], skipped}` una vez por segundo con las líneas nuevas que coinciden (de la más vieja a la más nueva). `<filtro>` es la búsqueda en base64url sin relleno; el punto final evita que un topic sea prefijo de otro. Solo se arma para los filtros que alguien mira y no se repite al conectarse |
+
+`from` y `to` en ms (por defecto, las últimas 24 h); `since:` dentro de `q` achica el rango.
+Errores de sintaxis: 400 con el mensaje para mostrar. `Line`: `{id, ts, host, source, unit,
+level, msg, fields?, repeat?, last_ts?}`; `id` = `ts<<10 | nivel<<7 | contador` (ordenar por
+id es ordenar por hora); `repeat` y `last_ts` solo si la línea se repitió.
+
+**Sintaxis de búsqueda** (todo se combina con Y; `-` adelante excluye):
+
+| Escribís | Encuentra |
+|---|---|
+| `disco lleno` | las dos palabras, en el mensaje o la unidad (sin distinguir mayúsculas ni tildes) |
+| `conex*` | palabras que empiezan así |
+| `"no space left"` | la frase exacta |
+| `-timeout`, `-"una frase"` | sin esa palabra o frase |
+| `host:hub`, `host:hub\|server` | de esos equipos (repetir la clave también suma: `host:hub host:server`) |
+| `source:docker` | fuente: `docker`, `journald`, `sentinel` |
+| `unit:frigate`, `unit:cron*`, `unit:"mi unidad"` | unidad o contenedor, con comodín; `unit:ssh` también encuentra `ssh.service` |
+| `level:error`, `level:>=warn` | nivel exacto o con `>=`, `>`, `<=`, `<` (debug < info < notice < warn < error < crit) |
+| `since:15m`, `since:7d` | solo lo último (s, m, h, d, w) |
+
+**Total aproximado.** Sin texto sale de los conteos por día, hora y minuto (exacto salvo los
+bordes de más de 3 días atrás, que se cuentan por hora entera). Con texto, es lo que encuentra
+el índice (el nivel está en el id) por la proporción de los conteos que pasa los filtros de
+equipo, fuente y unidad (`approx: true`). Las facetas y el histograma con texto y esos filtros
+miran las últimas 50.000 líneas que coinciden.
+
+**Rendimiento** (`go test ./internal/logs -run '^$' -bench Queries -benchtime 10x`): 1 M de
+líneas sintéticas en 7 días (4 equipos, 40 unidades), base de 330 MB. En un i7-13700H todas
+las consultas tardan menos de 135 ms: búsqueda sin texto 17–36 ms, palabra común 71 ms, rara
+30 ms, frase 57 ms, prefijo 102 ms, texto y filtros 90 ms, `unit:frigate* level:>=warn` 134 ms;
+histograma 8–80 ms; facetas 4–110 ms. La escritura: unas 17.000 líneas/s en tandas de 5.000.
+En el i5-10400 del server se espera hasta 1,5 veces eso (modernc es SQLite traducido a Go:
+2–3 veces más lento que el de C; por eso las sumas se hacen en Go y no con `GROUP BY`).
+
 ### compat
 `GET /api/live` con el formato de consumo-pc (lo leen sensores REST de Home Assistant).
 
@@ -117,14 +158,21 @@ Respuesta: `{ "interval": 10, "detail": false, "logs": true }`. El server le dic
 cada cuánto mandar y si hace falta el detalle (solo cuando alguien mira ese equipo en la UI):
 así el agente casi no hace nada la mayor parte del tiempo.
 
+`logs` sigue al setting `hosts.logs` (prendido por defecto). Con logs, el agente lee
+`journalctl -f -o json` (sigue desde el último cursor aceptado) y, cada 5 s como mucho, los
+contenedores de Docker con el driver `json-file` o `local` por el socket
+(`/containers/{id}/logs?since=`); los que usan el driver `journald` ya vienen por journalctl
+con fuente `docker`. Hasta 256 líneas de journald y 256 de Docker por push. El server mismo
+corre el mismo loop en proceso, así que sus logs entran igual.
+
 ## Versiones
 
 | Versión | Contenido |
 |---|---|
-| v0.1.0 | Base, UI (estructura, tema, logo), Energía + Facturas, Apps, Equipos (server), Settings |
-| v0.2.0 | Agentes (hub, PCs), Docker por equipo |
-| v0.3.0 | Logs |
-| v0.4.0 | Hogar (Home Assistant) |
+| v0.1.x | Base, UI (estructura, tema, logo), Energía + Facturas, Apps, Equipos (server y agentes Linux), Settings |
+| v0.2.0 | Logs |
+| v0.3.0 | Hogar (Home Assistant) |
+| v0.4.0 | Agentes completos (Windows, actualización, enchufe ↔ equipo) |
 | v0.5.0 | Red |
 | v0.6.0 | Alertas |
 | v1.0.0 | Reemplaza Beszel, Dozzle, Glances y Dashy; CI y releases |

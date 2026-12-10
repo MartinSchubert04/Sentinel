@@ -583,3 +583,78 @@ export interface AppStats {
   ram: number | null;
   uptime: number;
 }
+
+// ---------- logs (internal/logs) ----------
+
+export type LogLevel = "debug" | "info" | "notice" | "warn" | "error" | "crit";
+
+export interface LogLine {
+  /** ts<<10 + contador: ordenar por id es ordenar por hora; sirve de cursor (before). */
+  id: number;
+  /** ms */
+  ts: number;
+  host: string;
+  /** journald, docker, sentinel... */
+  source: string;
+  unit: string;
+  level: LogLevel;
+  msg: string;
+  fields?: Record<string, string>;
+  /** Solo si se repitió (dedupe): cuántas veces y la hora de la última. */
+  repeat?: number;
+  last_ts?: number;
+}
+
+export interface LogSearch {
+  /** De la más nueva a la más vieja. */
+  lines: LogLine[];
+  /** Cursor para la página siguiente (before); null si no hay más. */
+  next: number | null;
+  /** Sin texto sale de los conteos por día, hora y minuto; con texto, del índice. */
+  total: number;
+  /** El total es una estimación (texto junto con filtros de equipo, fuente o unidad). */
+  approx?: boolean;
+  took_ms: number;
+  from: number;
+  to: number;
+  /** Topic del tail para esta búsqueda (logs.tail.<filtro>.). */
+  tail: string;
+}
+
+export interface LogHistogram {
+  from: number;
+  to: number;
+  /** ms */
+  step: number;
+  levels: LogLevel[];
+  /** n: cantidad por nivel en el orden de levels; null antes de la línea más vieja guardada. */
+  points: { t: number; n: number[] | null }[];
+  approx?: boolean;
+  took_ms: number;
+}
+
+export interface LogFacet {
+  value: string;
+  n: number;
+}
+
+export interface LogFacets {
+  hosts: LogFacet[];
+  sources: LogFacet[];
+  units: LogFacet[];
+  levels: LogFacet[];
+  total: number;
+  /** Con texto, contadas sobre las últimas 200.000 que coinciden. */
+  approx?: boolean;
+  /** Descartadas desde que arrancó el server. */
+  dropped: { rate: Record<string, number>; queue: number };
+  took_ms: number;
+}
+
+/** Evento de logs.tail.<filtro>. */
+export interface LogTailEvent {
+  /** De la más vieja a la más nueva. */
+  lines: LogLine[];
+  repeats?: { id: number; repeat: number; last_ts: number }[];
+  skipped?: number;
+}

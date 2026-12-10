@@ -8,7 +8,9 @@
 //
 //   - Cada tick solo se lee el resumen (archivos de /proc abiertos y releídos con pread en
 //     un buffer fijo; JSON escrito a mano): casi sin asignaciones.
-//   - Detalle y logs solo cuando el server los pide en la respuesta (alguien mira el equipo).
+//   - Detalle y logs solo cuando el server los pide en la respuesta (alguien mira el equipo;
+//     los logs, mientras hosts.logs está activo): journald con journalctl y los contenedores
+//     de Docker por su socket, cada 5 s como mucho (ver docker.go).
 //   - Cliente HTTP/1.1 mínimo con keep-alive en vez de net/http.
 //   - Sin goroutines propias salvo la que lee journalctl mientras se piden logs.
 //   - GOMAXPROCS=1 y la memoria del detalle devuelta al sistema apenas se manda.
@@ -190,6 +192,7 @@ type loop struct {
 	detail   bool // el server pidió el detalle en la última respuesta
 	logs     bool // el server pidió logs
 	tail     *logTail
+	docker   *dockerLogs
 	pending  []core.LogLine // logs mandados y todavía no confirmados
 	freeOS   bool           // devolver la memoria después de cada detalle (solo en modo agente)
 	logsErr  string         // último error al arrancar los logs (para no repetirlo)
@@ -197,13 +200,14 @@ type loop struct {
 
 func newLoop(id string, interval time.Duration, opts sysinfo.Options) *loop {
 	host, _ := os.Hostname()
-	l := &loop{r: sysinfo.New(opts), interval: clampInterval(interval), tail: newLogTail(id)}
+	l := &loop{r: sysinfo.New(opts), interval: clampInterval(interval), tail: newLogTail(id), docker: newDockerLogs(id)}
 	l.p = core.AgentPayload{ID: id, Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Version: core.Version}
 	return l
 }
 
 func (l *loop) close() {
 	l.tail.stop()
+	l.docker.stop()
 	l.r.Close()
 }
 
@@ -226,6 +230,7 @@ func (l *loop) build() *core.AgentPayload {
 		}
 		if len(l.pending) == 0 { // si el push anterior falló, se reintenta lo mismo
 			l.pending = l.tail.drain(l.pending[:0], maxLogsPerPush)
+			l.pending = l.docker.drain(l.pending, len(l.pending)+maxLogsPerPush)
 		}
 		p.Logs = l.pending
 	}
@@ -257,6 +262,7 @@ func (l *loop) setLogs(on bool) {
 	l.logs = on
 	if !on {
 		l.tail.stop()
+		l.docker.stop()
 		clear(l.pending)
 		l.pending = l.pending[:0]
 		return
@@ -264,14 +270,20 @@ func (l *loop) setLogs(on bool) {
 	l.startLogs()
 }
 
+// startLogs arranca journalctl y la lectura de Docker. Si no hay ninguno de los dos, los
+// logs quedan apagados hasta que el server los vuelva a pedir.
 func (l *loop) startLogs() {
 	if err := l.tail.start(); err != nil {
 		if msg := err.Error(); msg != l.logsErr { // avisar una vez, no en cada push
 			logf("logs: %s", msg)
 			l.logsErr = msg
 		}
-		l.logs = false
+		if !l.docker.available() {
+			l.logs = false
+			return
+		}
 	}
+	l.docker.start()
 }
 
 // run hace un push por intervalo hasta que se cancela ctx. verbose avisa por stderr los

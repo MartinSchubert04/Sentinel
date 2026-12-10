@@ -1,4 +1,4 @@
 package core
 
 // Version es la versión de Sentinel (la misma que web/package.json).
-const Version = "0.1.5"
+const Version = "0.2.0"

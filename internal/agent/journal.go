@@ -45,8 +45,8 @@ func parseJournalLine(b []byte, host string) (logItem, bool) {
 		l.TS = us / 1000
 	}
 	switch {
-	case e.Container != "":
-		l.Unit = e.Container
+	case e.Container != "": // contenedor con el driver journald
+		l.Unit, l.Source = e.Container, "docker"
 	case e.UserUnit != "":
 		l.Unit = e.UserUnit
 	case e.Unit != "":

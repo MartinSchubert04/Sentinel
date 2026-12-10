@@ -16,6 +16,8 @@
   import { subscribe } from "../lib/stream.svelte";
   import { toast } from "../lib/toast.svelte";
   import { href } from "../lib/router.svelte";
+  import { has } from "../lib/app.svelte";
+  import { logsHref } from "../lib/logs";
   import { appHasProblem, appStatus } from "../lib/status";
   import type { App, AppOverride } from "../lib/types";
 
@@ -192,10 +194,10 @@
     <dl class="kv">
       <dt>Tipo</dt>
       <dd>{KIND[editing.kind] ?? editing.kind}</dd>
-      {#if editing.container}<dt>Contenedor</dt><dd class="mono">{editing.container}</dd>{/if}
+      {#if editing.container}<dt>Contenedor</dt><dd class="mono">{editing.container}{#if has("logs")} · <a href={logsHref(`unit:${editing.container}`)}>Ver logs</a>{/if}</dd>{/if}
       {#if editing.image}<dt>Imagen</dt><dd class="mono ellipsis">{editing.image}</dd>{/if}
       {#if editing.project}<dt>Compose</dt><dd class="mono">{editing.project}</dd>{/if}
-      {#if editing.unit}<dt>Unidad</dt><dd class="mono">{editing.unit}</dd>{/if}
+      {#if editing.unit}<dt>Unidad</dt><dd class="mono">{editing.unit}{#if has("logs")} · <a href={logsHref(`unit:${editing.unit}`)}>Ver logs</a>{/if}</dd>{/if}
       <dt>Puertos</dt>
       <dd class="mono">{editing.ports.map((p) => `${p.port}/${p.proto}${p.scope === "local" ? " (local)" : ""}`).join(", ") || "—"}</dd>
       {#if editing.title}<dt>Título de la página</dt><dd class="ellipsis">{editing.title}</dd>{/if}

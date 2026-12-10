@@ -2,7 +2,9 @@ package agent
 
 import (
 	"context"
+	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -119,7 +121,7 @@ func TestParseJournalLine(t *testing.T) {
 	}
 	line = `{"__CURSOR":"c","PRIORITY":"4","CONTAINER_NAME":"web","_SYSTEMD_UNIT":"docker.service","MESSAGE":"` + strings.Repeat("x", maxMsgBytes+10) + `"}`
 	it, _ = parseJournalLine([]byte(line), "hub")
-	if it.line.Unit != "web" || it.line.Level != "warn" || len(it.line.Msg) > maxMsgBytes+4 {
+	if it.line.Unit != "web" || it.line.Source != "docker" || it.line.Level != "warn" || len(it.line.Msg) > maxMsgBytes+4 {
 		t.Fatalf("contenedor o corte: unit %q level %q largo %d", it.line.Unit, it.line.Level, len(it.line.Msg))
 	}
 	if _, ok := parseJournalLine([]byte(`{"MESSAGE":"sin cursor"}`), "hub"); ok {
@@ -308,5 +310,51 @@ func TestClonePayload(t *testing.T) {
 	*p.Metrics.TempC, p.Metrics.GPU.Name, *p.Metrics.GPU.FanPct, p.Logs[0].Msg = -1, "otra", -1, "b"
 	if *c.Metrics.TempC == -1 || c.Metrics.GPU.Name == "otra" || *c.Metrics.GPU.FanPct == -1 || c.Logs[0].Msg == "b" {
 		t.Fatal("la copia comparte memoria con el payload del loop")
+	}
+}
+
+func TestParseDockerLogs(t *testing.T) {
+	frame := func(kind byte, s string) []byte {
+		h := []byte{kind, 0, 0, 0, 0, 0, 0, 0}
+		binary.BigEndian.PutUint32(h[4:], uint32(len(s)))
+		return append(h, s...)
+	}
+	body := append(frame(1, "2026-12-10T10:00:00.000000001Z hola\n"), frame(2, "2026-12-10T10:00:01.5Z 2026-12-10 10:00:01 ERROR (MainThread) [homeassistant] falló\r\n2026-12-10T10:00:02Z \n")...)
+	var got []string
+	parseDockerLogs(body, false, func(ts int64, stderr bool, msg string) {
+		got = append(got, fmt.Sprintf("%d %v %s %s", ts, stderr, msg, guessLevel(msg)))
+	})
+	want := []string{"1796896800000000001 false hola info", "1796896801500000000 true 2026-12-10 10:00:01 ERROR (MainThread) [homeassistant] falló error"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("multiplexado: %q", got)
+	}
+	got = nil
+	parseDockerLogs([]byte("2026-12-10T10:00:00Z con tty\nbasura sin hora\n"), true, func(ts int64, stderr bool, msg string) {
+		got = append(got, msg)
+	})
+	if !reflect.DeepEqual(got, []string{"con tty"}) {
+		t.Errorf("tty: %q", got)
+	}
+	l := dockerLine("server", "frigate", "img", 1796896800000000001, true, "x")
+	if l.TS != 1796896800000 || l.Source != "docker" || l.Unit != "frigate" || l.Fields["stream"] != "stderr" {
+		t.Errorf("línea: %+v", l)
+	}
+}
+
+func TestGuessLevel(t *testing.T) {
+	for msg, want := range map[string]string{
+		`time="2026-12-10T10:00:00Z" level=warning msg="algo"`: "warn",
+		`{"level":"error","msg":"x"}`:                          "error",
+		"2026-12-10 10:00:01.123 WARNING (MainThread) [x] y":   "warn",
+		"[2026-12-10 10:00:01] [error] upstream timed out":     "error",
+		"[INFO] listo":                    "info",
+		"FATAL: no se pudo abrir la base": "crit",
+		"todo bien, sin errores":          "info",
+		"Error al leer":                   "info", // "Error" con mayúscula inicial es texto, no nivel
+		"DEBUG mqtt conectado":            "debug",
+	} {
+		if got := guessLevel(msg); got != want {
+			t.Errorf("%q: %s, quería %s", msg, got, want)
+		}
 	}
 }

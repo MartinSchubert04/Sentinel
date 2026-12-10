@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, type Component } from "svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import Statusline from "./components/Statusline.svelte";
   import CommandPalette from "./components/CommandPalette.svelte";
@@ -8,12 +8,8 @@
   import Banner from "./components/Banner.svelte";
   import Logo from "./components/Logo.svelte";
   import Overview from "./views/Overview.svelte";
-  import Energy from "./views/Energy.svelte";
-  import Bills from "./views/Bills.svelte";
   import Hosts from "./views/Hosts.svelte";
-  import HostDetail from "./views/HostDetail.svelte";
   import Apps from "./views/Apps.svelte";
-  import Settings from "./views/Settings.svelte";
   import Later from "./views/Later.svelte";
   import NotFound from "./views/NotFound.svelte";
   import { app, has, loadInfo } from "./lib/app.svelte";
@@ -32,6 +28,25 @@
     if (has("power")) startPower();
   });
 
+  // Las vistas pesadas (gráficos, tablas largas) se cargan aparte, la primera vez que se abren:
+  // así el bundle principal no pasa los 300 kB y el Resumen aparece antes.
+  const lazy: Record<string, () => Promise<{ default: Component<any> }>> = {
+    energia: () => import("./views/Energy.svelte"),
+    facturas: () => import("./views/Bills.svelte"),
+    equipo: () => import("./views/HostDetail.svelte"),
+    logs: () => import("./views/Logs.svelte"),
+    settings: () => import("./views/Settings.svelte"),
+  };
+  let loaded = $state<Record<string, Component<any>>>({});
+  let lazyError = $state("");
+  $effect(() => {
+    const v = view.v;
+    if (lazy[v] && !loaded[v])
+      lazy[v]().then(
+        (m) => (loaded[v] = m.default),
+        (e) => (lazyError = String(e)),
+      );
+  });
   function onKey(e: KeyboardEvent) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault();
@@ -45,15 +60,18 @@
     if (a === "energia") return { v: b === "facturas" ? "facturas" : "energia" };
     if (a === "equipos") return b ? { v: "equipo", id: b } : { v: "equipos" };
     if (a === "apps") return { v: "apps" };
+    if (a === "logs" && has("logs")) return { v: "logs" };
     if (a === "settings") return { v: "settings", tab: b };
     const later = NAV.find((n) => n.path[0] === a && ["hogar", "red", "logs", "alertas"].includes(n.id));
     if (later) return { v: "later", label: later.label };
     return { v: "404" };
   });
 
+  const Lazy = $derived(loaded[view.v]);
+
   // Título de la pestaña del navegador según la vista.
   $effect(() => {
-    const names: Record<string, string> = { resumen: "Resumen", energia: "Energía", facturas: "Facturas", equipos: "Equipos", equipo: "Equipo", apps: "Apps", settings: "Settings" };
+    const names: Record<string, string> = { resumen: "Resumen", energia: "Energía", facturas: "Facturas", equipos: "Equipos", equipo: "Equipo", apps: "Apps", logs: "Logs", settings: "Settings" };
     document.title = `${names[view.v] ?? "Sentinel"} · Sentinel`;
   });
 </script>
@@ -78,12 +96,10 @@
       {#key view.v + (view.id ?? "")}
         <div class="page">
           {#if view.v === "resumen"}<Overview />
-          {:else if view.v === "energia"}<Energy />
-          {:else if view.v === "facturas"}<Bills />
           {:else if view.v === "equipos"}<Hosts />
-          {:else if view.v === "equipo"}<HostDetail id={view.id!} />
           {:else if view.v === "apps"}<Apps />
-          {:else if view.v === "settings"}<Settings tab={view.tab} />
+          {:else if lazy[view.v]}
+            {#if Lazy}<Lazy id={view.id} tab={view.tab} />{:else if lazyError}<Banner text="No se pudo cargar esta sección: {lazyError}" />{/if}
           {:else if view.v === "later"}<Later label={view.label!} />
           {:else}<NotFound />
           {/if}

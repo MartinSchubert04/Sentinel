@@ -25,7 +25,7 @@ export const info: Info = {
   version: "0.0.0",
   hostname: "server",
   tailnet: { suffix: "example.ts.net", host: "server.example.ts.net" },
-  modules: ["power", "hosts", "billing", "apps"],
+  modules: ["power", "hosts", "billing", "apps", "logs"],
   ingest_dropped: 0,
 };
 
@@ -579,7 +579,7 @@ export const settings: SettingsDoc = {
           key: "hosts.logs",
           label: "Pedir logs a los agentes",
           type: "bool",
-          help: "Si está activo, los agentes mandan sus logs (journald, Docker, eventos de Windows) junto con las métricas y entran en la sección Logs. Apagado, los agentes no los leen.",
+          help: "Si está activo, cada equipo (el server también) lee sus logs de journald y de los contenedores de Docker y los manda junto con las métricas para la sección Logs. Apagado, los agentes dejan de leerlos desde el próximo envío y no se guarda nada nuevo. Qué se guarda y por cuánto tiempo se elige en Settings → Logs. En Windows todavía no se leen.",
           default: true,
         },
       ],
@@ -753,6 +753,67 @@ export const settings: SettingsDoc = {
   secrets: {},
 };
 
+// Igual que logs.Settings() en Go.
+settings.sections.push({
+  id: "logs",
+  title: "Logs",
+  help: 'Qué se guarda de los logs de los equipos y por cuánto tiempo. Los agentes los mandan si está activo "Pedir logs a los agentes" (Settings → Equipos).',
+  fields: [
+    {
+      key: "logs.days",
+      label: "Días que se guardan",
+      type: "number",
+      unit: "días",
+      help: "Las líneas más viejas que esto se borran en la limpieza de cada hora. Aparte, los logs pueden usar hasta el 60 % del tamaño máximo de la base (Settings → Datos): si lo pasan, se borra lo más viejo aunque no haya cumplido estos días. Bajarlo borra en la próxima limpieza.",
+      default: 30,
+      min: 1,
+      max: 365,
+    },
+    {
+      key: "logs.min_level",
+      label: "Nivel mínimo",
+      type: "select",
+      options: [
+        { value: "debug", label: "debug: todo" },
+        { value: "info", label: "info" },
+        { value: "notice", label: "notice" },
+        { value: "warn", label: "warn: advertencias y errores" },
+        { value: "error", label: "error: solo errores" },
+        { value: "crit", label: "crit: solo críticos" },
+      ],
+      help: "Las líneas de un nivel más bajo se descartan al llegar, sin guardarse. El nivel sale de la prioridad de journald, del nivel que pone Sentinel o, en los contenedores de Docker, de palabras como ERROR o WARN al principio del mensaje. Vale para las líneas que llegan desde ahora.",
+      default: "info",
+    },
+    {
+      key: "logs.ignore",
+      label: "Unidades y contenedores ignorados",
+      type: "list",
+      help: "Unidades de systemd o contenedores de Docker cuyas líneas se descartan al llegar, de todos los equipos. Acepta * como comodín (cron*, *.timer). Viene con sentinel.service porque los mensajes de Sentinel ya entran directo (fuente sentinel) y si no se verían dos veces. Vale para las líneas que llegan desde ahora.",
+      default: ["sentinel.service"],
+    },
+    {
+      key: "logs.dedupe",
+      label: "Ventana de líneas repetidas",
+      type: "duration",
+      unit: "s",
+      help: "La misma línea (mismo equipo, unidad y mensaje, sin contar los números) repetida dentro de este tiempo desde la primera se guarda una sola vez, con la cantidad de repeticiones (×N) y la hora de la última. 0 guarda todas. Más larga ahorra espacio pero junta más.",
+      default: 60,
+      min: 0,
+      max: 3600,
+    },
+    {
+      key: "logs.rate",
+      label: "Tope por equipo",
+      type: "number",
+      unit: "líneas/s",
+      help: "Cuántas líneas por segundo se aceptan de cada equipo, en promedio (se permite juntar hasta 10 segundos, porque los agentes mandan de a tandas). Lo que pasa del tope se descarta y se cuenta en la sección Logs. Evita que un servicio que escribe sin parar llene la base. 0 = sin tope.",
+      default: 200,
+      min: 0,
+      max: 100000,
+    },
+  ],
+});
+
 // Los valores arrancan en el default de cada campo (como el backend), con algunos cambiados.
 for (const s of settings.sections) for (const f of s.fields) if (f.type !== "secret" && f.default !== undefined) settings.values[f.key] = structuredClone(f.default);
 settings.values["core.allowed_hosts"] = ["host.docker.internal"];
@@ -765,8 +826,9 @@ export const storage = (): Storage => ({
     { name: "apps", share: 0.05, bytes: 0.4 * MB },
     { name: "billing", share: 0.05, bytes: 3.2 * MB },
     { name: "core", share: 0.05, bytes: 1.1 * MB },
-    { name: "hosts", share: 0.3, bytes: 241 * MB },
-    { name: "power", share: 0.3, bytes: 182 * MB },
+    { name: "hosts", share: 0.05, bytes: 41 * MB },
+    { name: "logs", share: 0.6, bytes: 312 * MB },
+    { name: "power", share: 0.05, bytes: 182 * MB },
   ],
 });
 
