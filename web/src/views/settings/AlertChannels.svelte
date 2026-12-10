@@ -30,7 +30,7 @@
     }
   }
 
-  const minSev = (c: AlertChannel) => (c.min_severity === "info" ? "Todas" : c.min_severity === "warn" ? "Warn y crit" : "Solo crit");
+  const minSev = (c: AlertChannel) => (c.min_severity === "info" ? "Todas" : c.min_severity === "warn" ? "Warn y critical" : "Solo critical");
 </script>
 
 <Section title="Canales" icon={Megaphone} sub={doc.data ? `${doc.data.channels.filter((c) => c.enabled && !c.missing).length} de ${doc.data.channels.length} prendidos` : ""} flush>

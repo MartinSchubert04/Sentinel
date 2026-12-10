@@ -53,7 +53,7 @@ func (s silence) on(now int64) bool { return s.UntilResolved || s.Until > now }
 // logLevel: en qué nivel se anota en Logs una alerta que dispara.
 var logLevel = map[string]string{"info": "notice", "warn": "warn", "crit": "crit"}
 
-var sevLabel = map[string]string{"info": "Info", "warn": "Warn", "crit": "Crit"}
+var sevLabel = map[string]string{"info": "Info", "warn": "Warn", "crit": "Critical"}
 
 // evaluate corre todas las reglas una vez.
 func (m *Module) evaluate() {

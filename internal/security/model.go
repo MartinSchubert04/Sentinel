@@ -150,7 +150,7 @@ func Score(crit, warn, info int) (int, string) {
 	return s, "F"
 }
 
-// Topes por severidad: muchos warn o info no pueden pesar como un crit. Sin crit, la nota
+// Topes por severidad: muchos warn o info no pueden pesar como un crit. Sin critical, la nota
 // más baja es C (100 − 35 − 5 = 60).
 const (
 	warnCap = 35
@@ -158,8 +158,8 @@ const (
 )
 
 // scoreHow explica el cálculo (va en el resumen para la UI).
-const scoreHow = "Empieza en 100 y resta 25 por cada crit, 5 por cada warn (35 como mucho) y 1 por cada info " +
-	"(5 como mucho), contando los hallazgos open; los accepted no restan. Sin crit, la nota más baja es C. " +
+const scoreHow = "Empieza en 100 y resta 25 por cada critical, 5 por cada warn (35 como mucho) y 1 por cada info " +
+	"(5 como mucho), contando los hallazgos open; los accepted no restan. Sin critical, la nota más baja es C. " +
 	"A desde 90, B desde 75, C desde 60, D desde 40 y F debajo de 40."
 
 // Summary es GET /api/security/summary y el topic security.summary.

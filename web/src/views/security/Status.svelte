@@ -67,7 +67,7 @@
       </div>
 
       <ul class="counts" aria-label="Cuentas">
-        <li title="Hallazgos crit abiertos"><StateBadge tone={s.counts.crit ? "crit" : "off"} label="{num(s.counts.crit)} Crit" /></li>
+        <li title="Hallazgos critical abiertos"><StateBadge tone={s.counts.crit ? "crit" : "off"} label="{num(s.counts.crit)} Critical" /></li>
         <li title="Hallazgos warn abiertos"><StateBadge tone={s.counts.warn ? "warn" : "off"} label="{num(s.counts.warn)} Warn" /></li>
         <li title="Hallazgos info abiertos"><StateBadge tone={s.counts.info ? "info" : "off"} label="{num(s.counts.info)} Info" /></li>
         <li title="Checks en ok, de {num(s.checks)}"><StateBadge tone="ok" label="{num(s.counts.ok)} Ok" /><span class="meta">/{num(s.checks)} checks</span></li>

@@ -69,7 +69,7 @@
   const SEV: { value: Severity; label: string }[] = [
     { value: "info", label: "Info" },
     { value: "warn", label: "Warn" },
-    { value: "crit", label: "Crit" },
+    { value: "crit", label: "Critical" },
   ];
   const SOURCE_MODULE: Record<string, string> = { hosts: "hosts", power: "power", apps: "apps", home: "home", billing: "billing", security: "security", logs: "logs" };
 

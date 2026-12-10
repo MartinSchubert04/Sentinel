@@ -216,8 +216,8 @@
         bind:value={sev}
         options={[
           { value: "", label: "Todas" },
-          { value: "warn", label: "Warn y crit" },
-          { value: "crit", label: "Crit" },
+          { value: "warn", label: "Warn y critical" },
+          { value: "crit", label: "Critical" },
         ]}
       />
       <Seg

@@ -102,8 +102,8 @@ var kinds = []kindDef{
 	{Kind: "ha_integrations", Title: "Integración de HA caída", Source: "home", Exclude: "Integraciones (dominio o nombre)",
 		Help:        "Una integración de Home Assistant no arrancó (error al configurar, reintentando...) durante \"For\".",
 		defaultRule: def("ha_integrations", "warn", true, 0, 5*minute)},
-	{Kind: "security_crit", Title: "Hallazgo de seguridad crit nuevo", Source: "security", Exclude: "Hallazgos (host, título o check, con *)",
-		Help: "Un chequeo de Seguridad encontró algo crit que no estaba (no avisa por los accepted). Se resuelve cuando el " +
+	{Kind: "security_crit", Title: "Hallazgo de seguridad critical nuevo", Source: "security", Exclude: "Hallazgos (host, título o check, con *)",
+		Help: "Un chequeo de Seguridad encontró algo critical que no estaba (no avisa por los accepted). Se resuelve cuando el " +
 			"hallazgo se resuelve o se acepta.",
 		defaultRule: def("security_crit", "crit", true, 0, 0)},
 	{Kind: logsKind, Title: "Patrón en logs", Source: "logs", Unit: "líneas", Threshold: true, Min: 0, Max: 1000000,
@@ -544,7 +544,7 @@ func (w *world) conds(r Rule, env evalEnv) (out []cond, ready bool) {
 			}
 			link := "#/seguridad?f=" + url.QueryEscape(f.ID)
 			out = append(out, cond{Key: key(f.ID), Subject: f.Host, Title: f.Title, Link: link,
-				Text: "crit en " + f.Host, On: true})
+				Text: "critical en " + f.Host, On: true})
 		}
 		// Los que no aparecen se resolvieron o se aceptaron: el motor los resuelve.
 		return out, true

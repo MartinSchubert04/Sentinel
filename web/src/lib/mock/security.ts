@@ -358,7 +358,7 @@ const st = {
 const every = (s: SettingsDoc) => Number(s.values["security.every"] ?? 21600);
 
 const HOW =
-  "Empieza en 100 y resta 25 por cada crit, 5 por cada warn (35 como mucho) y 1 por cada info (5 como mucho), contando los hallazgos open; los accepted no restan. Sin crit, la nota más baja es C. A desde 90, B desde 75, C desde 60, D desde 40 y F debajo de 40.";
+  "Empieza en 100 y resta 25 por cada critical, 5 por cada warn (35 como mucho) y 1 por cada info (5 como mucho), contando los hallazgos open; los accepted no restan. Sin critical, la nota más baja es C. A desde 90, B desde 75, C desde 60, D desde 40 y F debajo de 40.";
 
 function summary(s: SettingsDoc): SecuritySummary {
   const open = findings.filter((f) => f.state === "open");

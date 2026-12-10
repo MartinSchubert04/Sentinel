@@ -69,7 +69,7 @@
 
   const subOf = (items: SecurityFinding[]) => {
     const n = (s: SecSeverity) => items.filter((f) => f.severity === s).length;
-    const parts = [n("crit") && `${n("crit")} crit`, n("warn") && `${n("warn")} warn`, n("info") && `${n("info")} info`].filter(Boolean);
+    const parts = [n("crit") && `${n("crit")} critical`, n("warn") && `${n("warn")} warn`, n("info") && `${n("info")} info`].filter(Boolean);
     return `${items.length} · ${parts.join(", ")}`;
   };
   const filtered = $derived(sev !== "" || stateF !== "open" || host !== "");
@@ -81,8 +81,8 @@
     bind:value={sev}
     options={[
       { value: "", label: "Todas" },
-      { value: "warn", label: "Warn y crit" },
-      { value: "crit", label: "Crit" },
+      { value: "warn", label: "Warn y critical" },
+      { value: "crit", label: "Critical" },
     ]}
   />
   <Seg

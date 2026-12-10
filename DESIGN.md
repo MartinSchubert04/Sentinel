@@ -63,7 +63,7 @@ diría un sysadmin argentino).
 | Disparada / Resuelta | Firing / Resolved | Alertas, filtros, avisos ("Resolved: …") |
 | "para" (duración de la regla) | For | Reglas |
 | Horario silencioso (Silencio desde/hasta) | Quiet hours (desde/hasta) | Canales |
-| Severidad: Info / Aviso / Crítica | Severity: Info / Warn / Crit | Alertas, avisos ("[Crit] …") |
+| Severidad: Info / Aviso / Crítica | Severity: Info / Warn / Critical | Alertas, avisos ("[Critical] …") |
 | Severidad mínima | Min severity | Canales |
 | Sin atender | firing | Cuentas de alertas |
 | En línea / Sin respuesta | Online / Offline | Hosts, Red, enchufes, reglas |

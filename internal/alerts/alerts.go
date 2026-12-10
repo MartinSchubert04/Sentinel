@@ -14,7 +14,7 @@
 //     batería baja e integraciones caídas. No home.states, que manda cada cambio de estado.
 //   - billing.subsidy (cada 10 minutos): la proyección del tope del subsidio.
 //   - security.findings (al terminar cada escaneo de Seguridad o al aceptar un hallazgo): los
-//     hallazgos open, para "Hallazgo de seguridad crit nuevo".
+//     hallazgos open, para "Hallazgo de seguridad critical nuevo".
 //   - logs.tail.<filtro>. de cada regla de logs: el módulo logs revisa en memoria las líneas
 //     nuevas contra ese filtro, una vez por segundo; sin reglas de logs no se arma nada.
 //
@@ -182,9 +182,9 @@ func ptr(f float64) *float64 { return &f }
 // ---------- settings ----------
 
 var severityOptions = []core.Option{
-	{Value: "info", Label: "Todas (info, warn y crit)"},
-	{Value: "warn", Label: "Warn y crit"},
-	{Value: "crit", Label: "Solo crit"},
+	{Value: "info", Label: "Todas (info, warn y critical)"},
+	{Value: "warn", Label: "Warn y critical"},
+	{Value: "crit", Label: "Solo critical"},
 }
 
 // channelFields son los campos que tiene todo canal: prendido, severidad mínima y horario
@@ -215,8 +215,8 @@ func channelFields(id, label string, specific ...core.Field) []core.Field {
 				"disparó durante las quiet hours no se manda después.",
 		},
 		core.Field{
-			Key: p + "quiet_crit", Label: "Crit avisa en quiet hours", Type: "bool", Default: true,
-			Help: "Si está activo, las alertas crit se mandan también durante las quiet hours.",
+			Key: p + "quiet_crit", Label: "Critical avisa en quiet hours", Type: "bool", Default: true,
+			Help: "Si está activo, las alertas critical se mandan también durante las quiet hours.",
 		},
 	)
 }

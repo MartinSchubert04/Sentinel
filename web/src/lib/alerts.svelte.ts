@@ -41,7 +41,7 @@ export function startAlerts() {
   subscribe<AlertsActive>("alerts.active", set);
 }
 
-export const SEV_LABEL: Record<Severity, string> = { info: "Info", warn: "Warn", crit: "Crit" };
+export const SEV_LABEL: Record<Severity, string> = { info: "Info", warn: "Warn", crit: "Critical" };
 export const SEV_TONE: Record<Severity, Tone> = { info: "info", warn: "warn", crit: "crit" };
 
 /** Las que cuentan: firing, sin mute ni ack. */

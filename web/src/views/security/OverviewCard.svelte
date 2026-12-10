@@ -10,7 +10,7 @@
 
   const s = $derived(security.data);
   const title = $derived(
-    !s ? "Seguridad" : s.counts.crit || s.counts.warn ? `Seguridad: ${s.counts.crit} crit, ${s.counts.warn} warn` : "Seguridad: sin hallazgos",
+    !s ? "Seguridad" : s.counts.crit || s.counts.warn ? `Seguridad: ${s.counts.crit} critical, ${s.counts.warn} warn` : "Seguridad: sin hallazgos",
   );
 </script>
 
@@ -25,7 +25,7 @@
     {:else}
       <span class="grade num" title={s.how}>{s.grade} · {s.score}/100</span>
       {#if s.counts.crit || s.counts.warn}
-        {#if s.counts.crit}<StateBadge tone="crit" label="{s.counts.crit} crit" />{/if}
+        {#if s.counts.crit}<StateBadge tone="crit" label="{s.counts.crit} critical" />{/if}
         {#if s.counts.warn}<StateBadge tone="warn" label="{s.counts.warn} warn" />{/if}
       {:else}
         <StateBadge tone="ok" label="Sin hallazgos" />

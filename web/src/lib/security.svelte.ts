@@ -14,7 +14,7 @@ export const security = $state({ ready: false, error: "", data: null as Security
 function navCount(d: SecuritySummary) {
   const { crit, warn } = d.counts;
   if (!crit && !warn) return clearNavCount("seguridad");
-  setNavCount("seguridad", { text: String(crit + warn), tone: crit ? "crit" : "warn", title: `${crit} crit, ${warn} warn abiertos` });
+  setNavCount("seguridad", { text: String(crit + warn), tone: crit ? "crit" : "warn", title: `${crit} critical, ${warn} warn abiertos` });
 }
 
 export function setSecurity(d: SecuritySummary) {
@@ -52,7 +52,7 @@ export async function scanSecurity(opts: { lan_ports?: boolean; cves?: boolean }
   }
 }
 
-export const SEC_LABEL: Record<SecSeverity | "skip" | "error", string> = { ok: "Ok", info: "Info", warn: "Warn", crit: "Crit", skip: "Skip", error: "Error" };
+export const SEC_LABEL: Record<SecSeverity | "skip" | "error", string> = { ok: "Ok", info: "Info", warn: "Warn", crit: "Critical", skip: "Skip", error: "Error" };
 export const SEC_TONE: Record<SecSeverity | "skip" | "error", Tone> = { ok: "ok", info: "info", warn: "warn", crit: "crit", skip: "off", error: "crit" };
 
 /** Categorías en el orden de la vista. */

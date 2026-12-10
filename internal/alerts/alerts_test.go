@@ -645,7 +645,7 @@ func TestChannelWebhookGrouped(t *testing.T) {
 	if b["title"] != "Sentinel: 3 alertas nuevas" || len(b["alerts"].([]any)) != 3 {
 		t.Fatalf("webhook: %v", b)
 	}
-	if !strings.HasPrefix(b["text"].(string), "• [Crit] Host nas offline") {
+	if !strings.HasPrefix(b["text"].(string), "• [Critical] Host nas offline") {
 		t.Fatalf("la más grave primero: %q", b["text"])
 	}
 }
@@ -700,7 +700,7 @@ func TestChannelHA(t *testing.T) {
 	h.set("alerts.ha.services", []string{"notify.mobile_app_uno", "mobile_app_dos"})
 	h.set("alerts.base_url", "https://sentinel.example.ts.net")
 	h.m.notify.flush(context.Background(), []notice{{Alert: alertN(1, "crit", "Host nas offline")}})
-	if len(calls) != 2 || calls[0].svc != "mobile_app_uno" || calls[0].title != "[Crit] Host nas offline" ||
+	if len(calls) != 2 || calls[0].svc != "mobile_app_uno" || calls[0].title != "[Critical] Host nas offline" ||
 		calls[0].msg != "97 % (90 %)" || calls[0].link != "https://sentinel.example.ts.net/#/hosts/hub" {
 		t.Fatalf("llamadas: %+v", calls)
 	}

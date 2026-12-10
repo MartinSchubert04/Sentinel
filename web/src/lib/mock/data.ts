@@ -813,7 +813,7 @@ settings.sections.push({
         { value: "notice", label: "notice" },
         { value: "warn", label: "warn: warn y errores" },
         { value: "error", label: "error: solo errores" },
-        { value: "crit", label: "crit: solo crit" },
+        { value: "crit", label: "critical: solo critical" },
       ],
       help: "Las líneas de un level más bajo se descartan al llegar, sin guardarse. El level sale de la prioridad de journald, del nivel que pone Sentinel o, en los contenedores de Docker, de palabras como ERROR o WARN al principio del mensaje. Vale para las líneas que llegan desde ahora.",
       default: "info",
