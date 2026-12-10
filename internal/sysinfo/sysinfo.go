@@ -27,6 +27,8 @@
 // contenedores + docker + servicios + sesiones + kernel = RAMUsed del resumen.
 package sysinfo
 
+import "time"
+
 // Options configura el Reader.
 type Options struct {
 	// PawnIODir es la carpeta con IntelMSR.bin y LpcIO.bin (solo Windows). Vacío = la
@@ -44,4 +46,27 @@ func rate(cur, prev uint64, dt float64) float64 {
 		return 0
 	}
 	return float64(cur-prev) / dt
+}
+
+// counters guarda la lectura anterior de los contadores del resumen (CPU y red) y los
+// últimos ritmos. Si se vuelve a medir antes de medio segundo (el primer push, justo después
+// de New), repite los ritmos anteriores en vez de calcularlos sobre milisegundos.
+type counters struct {
+	cpu                     cpuTimes
+	rx, tx                  uint64
+	at                      time.Time
+	lastCPU, lastRX, lastTX float64
+}
+
+func (c *counters) update(now time.Time, cpu cpuTimes, rx, tx uint64) (cpuPct, rxRate, txRate float64) {
+	dt := now.Sub(c.at).Seconds()
+	switch {
+	case c.at.IsZero():
+	case dt < 0.5:
+		return c.lastCPU, c.lastRX, c.lastTX
+	default:
+		c.lastCPU, c.lastRX, c.lastTX = cpu.usage(c.cpu), rate(rx, c.rx, dt), rate(tx, c.tx, dt)
+	}
+	c.cpu, c.rx, c.tx, c.at = cpu, rx, tx, now
+	return c.lastCPU, c.lastRX, c.lastTX
 }

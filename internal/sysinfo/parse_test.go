@@ -4,6 +4,7 @@ import (
 	"math"
 	"reflect"
 	"testing"
+	"time"
 )
 
 // Fixtures sintéticos con el formato real de cada archivo.
@@ -237,5 +238,20 @@ func TestClassifyCgroup(t *testing.T) {
 	}
 	if p := cgroupPath([]byte("12:cpu:/x\n0::/system.slice/ssh.service\n")); p != "/system.slice/ssh.service" {
 		t.Errorf("cgroupPath = %q", p)
+	}
+}
+
+func TestCountersTooSoon(t *testing.T) {
+	var c counters
+	t0 := time.Unix(1000, 0)
+	c.update(t0, cpuTimes{idle: 100, total: 200}, 1000, 1000)
+	cpu, rx, _ := c.update(t0.Add(10*time.Second), cpuTimes{idle: 150, total: 300}, 2000, 1000)
+	if cpu != 50 || rx != 100 {
+		t.Fatalf("cpu %v rx %v", cpu, rx)
+	}
+	// 1 ms después: repite, no calcula sobre un tick suelto
+	cpu, rx, _ = c.update(t0.Add(10*time.Second+time.Millisecond), cpuTimes{idle: 150, total: 301}, 2010, 1000)
+	if cpu != 50 || rx != 100 {
+		t.Fatalf("muy seguido: cpu %v rx %v", cpu, rx)
 	}
 }

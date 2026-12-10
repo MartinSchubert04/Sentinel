@@ -232,7 +232,7 @@ func (l *loop) setLogs(on bool) {
 // run hace un push por intervalo hasta que se cancela ctx. verbose avisa por stderr los
 // cambios de estado de la conexión (no en RunLocal).
 func (l *loop) run(ctx context.Context, push func(*core.AgentPayload) (core.AgentResponse, error), verbose bool) {
-	timer := time.NewTimer(0)
+	timer := time.NewTimer(time.Second) // el primer push con ritmos de al menos 1 s
 	defer timer.Stop()
 	fails := 0
 	last := time.Time{}

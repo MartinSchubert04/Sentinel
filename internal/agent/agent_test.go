@@ -260,15 +260,38 @@ func TestBackoffOnFailure(t *testing.T) {
 	l := newLoop("x", 2*time.Second, sysinfo.Options{})
 	defer l.close()
 	l.detail = true
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	calls := 0
 	l.run(ctx, func(p *core.AgentPayload) (core.AgentResponse, error) {
 		calls++
 		return core.AgentResponse{}, io.ErrUnexpectedEOF
 	}, false)
-	// primer intento enseguida, el segundo a los 2 s, el tercero a los 4 s (afuera)
+	// primer intento al segundo (más medio de la primera muestra del detalle), el segundo 2 s
+	// después y el tercero 4 s después (afuera)
 	if calls != 2 || l.detail {
 		t.Fatalf("intentos = %d, detalle = %v", calls, l.detail)
+	}
+}
+
+// Costo de un tick de RunLocal (lo que hace el server para medirse a sí mismo): armar el
+// payload, sin y con detalle. Entre muestras pasan microsegundos en vez de 10 s: los ritmos
+// no significan nada, pero el trabajo es el mismo.
+func BenchmarkTick(b *testing.B) {
+	for _, detail := range []bool{false, true} {
+		name := "resumen"
+		if detail {
+			name = "con_detalle"
+		}
+		b.Run(name, func(b *testing.B) {
+			l := newLoop("server", defaultInterval, sysinfo.Options{})
+			defer l.close()
+			l.detail = detail
+			l.build()
+			b.ReportAllocs()
+			for b.Loop() {
+				l.build()
+			}
+		})
 	}
 }

@@ -38,9 +38,7 @@ var (
 
 // Reader lee el sistema. Crear con New; no usar desde varias goroutines a la vez.
 type Reader struct {
-	prevCPU        cpuTimes
-	prevRX, prevTX uint64
-	prevAt         time.Time
+	cnt counters
 
 	sens               *sensores
 	gpu                *gpuDev
@@ -110,14 +108,7 @@ func readMem() (m memStatus) {
 func (r *Reader) Metrics(m *core.HostMetrics) {
 	*m = core.HostMetrics{}
 	now := time.Now()
-	dt := now.Sub(r.prevAt).Seconds()
-	first := r.prevAt.IsZero()
-
-	t := readCPUTimes()
-	if !first {
-		m.CPU = t.usage(r.prevCPU)
-	}
-	r.prevCPU = t
+	cpu := readCPUTimes()
 
 	ms := readMem()
 	m.RAMTotal, m.RAMUsed = ms.TotalPhys, ms.TotalPhys-ms.AvailPhys
@@ -139,10 +130,7 @@ func (r *Reader) Metrics(m *core.HostMetrics) {
 			tx += r.tx
 		}
 	})
-	if !first {
-		m.NetRX, m.NetTX = rate(rx, r.prevRX, dt), rate(tx, r.prevTX, dt)
-	}
-	r.prevRX, r.prevTX = rx, tx
+	m.CPU, m.NetRX, m.NetTX = r.cnt.update(now, cpu, rx, tx)
 
 	if sys := os.Getenv("SystemDrive"); sys != "" {
 		if total, free, ok := diskSpace(sys + `\`); ok {
@@ -165,7 +153,6 @@ func (r *Reader) Metrics(m *core.HostMetrics) {
 	if r.gpu.read(&r.gpuV) {
 		m.GPU = &r.gpuV
 	}
-	r.prevAt = now
 }
 
 func diskSpace(root string) (total, free uint64, ok bool) {

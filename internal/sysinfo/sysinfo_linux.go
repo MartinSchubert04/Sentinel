@@ -25,11 +25,9 @@ type Reader struct {
 	temp, fan, rapl             *pfile
 	raplMax                     uint64
 
-	prevCPU        cpuTimes
-	prevRX, prevTX uint64
-	prevAt         time.Time
-	raplPrev       uint64
-	raplAt         time.Time
+	cnt      counters
+	raplPrev uint64
+	raplAt   time.Time
 
 	ctrCount int
 	ctrAt    time.Time
@@ -149,15 +147,9 @@ func (r *Reader) findSensors() {
 func (r *Reader) Metrics(m *core.HostMetrics) {
 	*m = core.HostMetrics{}
 	now := time.Now()
-	dt := now.Sub(r.prevAt).Seconds()
-	first := r.prevAt.IsZero()
-
+	var cpu cpuTimes
 	if b, ok := r.stat.read(&r.buf); ok {
-		t, _, _ := parseStat(b, nil)
-		if !first {
-			m.CPU = t.usage(r.prevCPU)
-		}
-		r.prevCPU = t
+		cpu, _, _ = parseStat(b, nil)
 	}
 	if b, ok := r.mem.read(&r.buf); ok {
 		mi := parseMeminfo(b)
@@ -175,19 +167,16 @@ func (r *Reader) Metrics(m *core.HostMetrics) {
 	if b, ok := r.up.read(&r.buf); ok {
 		m.Uptime = int64(firstFloat(b))
 	}
+	var rx, tx uint64
 	if b, ok := r.netdev.read(&r.buf); ok {
-		var rx, tx uint64
 		parseNetDev(b, func(name []byte, r, t uint64) {
 			if !netVirtual(name) {
 				rx += r
 				tx += t
 			}
 		})
-		if !first {
-			m.NetRX, m.NetTX = rate(rx, r.prevRX, dt), rate(tx, r.prevTX, dt)
-		}
-		r.prevRX, r.prevTX = rx, tx
 	}
+	m.CPU, m.NetRX, m.NetTX = r.cnt.update(now, cpu, rx, tx)
 	var st syscall.Statfs_t
 	if r.root >= 0 && syscall.Fstatfs(r.root, &st) == nil { // con el fd abierto: Statfs("/") asigna el camino
 		bs := uint64(st.Bsize)
@@ -223,7 +212,6 @@ func (r *Reader) Metrics(m *core.HostMetrics) {
 		r.ctrCount, r.ctrAt = r.countContainers(), now
 	}
 	m.Containers = r.ctrCount
-	r.prevAt = now
 }
 
 // countContainers cuenta los cgroups de contenedores de Docker (driver systemd o cgroupfs).
