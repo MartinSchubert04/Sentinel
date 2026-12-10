@@ -1,0 +1,281 @@
+// Package agent es el modo agente de Sentinel: mide el equipo con internal/sysinfo y lo empuja
+// al server (POST /api/hosts/push, ver docs/PLAN.md). El server se mide a sí mismo con el
+// mismo loop, en proceso (RunLocal).
+//
+// Presupuesto en el hub (Raspberry Pi 5 que además es el kiosco), con intervalo de 10 s y
+// sin nadie mirando: RSS < 10 MB y CPU < 0,2 % de un núcleo; con el detalle pedido, < 2 %.
+// Mediciones y técnicas en docs/agent-performance.md. Lo que lo hace barato:
+//
+//   - Cada tick solo se lee el resumen (archivos de /proc abiertos y releídos con pread en
+//     un buffer fijo; JSON escrito a mano): casi sin asignaciones.
+//   - Detalle y logs solo cuando el server los pide en la respuesta (alguien mira el equipo).
+//   - Cliente HTTP/1.1 mínimo con keep-alive en vez de net/http.
+//   - Sin goroutines propias salvo la que lee journalctl mientras se piden logs.
+//   - GC más agresivo que el default (el heap vivo es de unos cientos de KB).
+//   - Si el server no responde: reintentos con espera creciente, el detalle se deja de medir
+//     y los logs se cortan (se retoman desde el cursor de journald), así no crece la memoria.
+package agent
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"runtime/debug"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/MartinSchubert04/sentinel/internal/core"
+	"github.com/MartinSchubert04/sentinel/internal/sysinfo"
+)
+
+const (
+	defaultInterval = 10 * time.Second
+	minInterval     = 2 * time.Second
+	maxInterval     = 10 * time.Minute
+	maxBackoff      = 5 * time.Minute
+)
+
+// Main corre `sentinel agent [flags]` hasta que llega SIGINT/SIGTERM (o el administrador de
+// servicios de Windows lo detiene).
+//
+//	--server URL        server de Sentinel (https://sentinel.example.ts.net)
+//	--token-file PATH   archivo con el token del equipo (o SENTINEL_TOKEN, o la credencial
+//	                    "token" de systemd en $CREDENTIALS_DIRECTORY)
+//	--id ID             id del equipo (por defecto, el hostname en minúsculas)
+//	--interval 10s      intervalo inicial; después manda el server (AgentResponse.Interval)
+//	--ca-file PATH      CA propia para el https del server (por defecto, las del sistema)
+//	--pawnio-dir PATH   (Windows) carpeta con los módulos de PawnIO
+func Main(args []string) error {
+	fs := flag.NewFlagSet("agent", flag.ContinueOnError)
+	server := fs.String("server", "", "URL del server de Sentinel, por ejemplo https://sentinel.example.ts.net")
+	tokenFile := fs.String("token-file", "", "archivo con el token del equipo (si no, SENTINEL_TOKEN)")
+	id := fs.String("id", "", "id del equipo (por defecto, el hostname en minúsculas)")
+	interval := fs.Duration("interval", defaultInterval, "intervalo entre pushes hasta que el server diga otro")
+	caFile := fs.String("ca-file", "", "certificado PEM de la CA del server, si no es una pública")
+	pawnio := fs.String("pawnio-dir", "", "(Windows) carpeta con IntelMSR.bin y LpcIO.bin de PawnIO")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *server == "" {
+		return errors.New("falta --server")
+	}
+	token, err := readToken(*tokenFile)
+	if err != nil {
+		return err
+	}
+	if *id == "" {
+		*id = defaultID()
+	}
+	tuneRuntime()
+	cl, err := newClient(*server, token, *caFile)
+	if err != nil {
+		return err
+	}
+	opts := sysinfo.Options{PawnIODir: *pawnio}
+	run := func(ctx context.Context) {
+		l := newLoop(*id, *interval, opts)
+		defer l.close()
+		defer cl.close()
+		l.run(ctx, cl.push, true)
+	}
+	if runAsService(run) { // Windows: lanzado por el administrador de servicios
+		return nil
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	logf("agente %s: empujando a %s cada %s", *id, *server, *interval)
+	run(ctx)
+	return nil
+}
+
+// RunLocal corre el mismo loop dentro del server, sin HTTP: push recibe cada payload y
+// devuelve lo que contestaría /api/hosts/push. Bloquea hasta que se cancela ctx. No toca la
+// configuración del GC (es la del server).
+func RunLocal(ctx context.Context, id string, push func(core.AgentPayload) core.AgentResponse) {
+	l := newLoop(id, defaultInterval, sysinfo.Options{})
+	defer l.close()
+	l.run(ctx, func(p *core.AgentPayload) (core.AgentResponse, error) { return push(*p), nil }, false)
+}
+
+// tuneRuntime ajusta el GC para un proceso chico que vive mucho (solo en modo agente).
+// El heap vivo es de unos cientos de KB: con GOGC=100 el runtime deja crecer hasta 4 MB
+// antes de recolectar. Con 25 el piso baja a 1 MB y el costo extra de CPU es despreciable
+// (ver docs/agent-performance.md). GOGC y GOMEMLIMIT del entorno tienen prioridad.
+func tuneRuntime() {
+	if os.Getenv("GOGC") == "" {
+		debug.SetGCPercent(25)
+	}
+	if os.Getenv("GOMEMLIMIT") == "" {
+		debug.SetMemoryLimit(16 << 20)
+	}
+}
+
+func readToken(file string) (string, error) {
+	if file == "" {
+		if t := strings.TrimSpace(os.Getenv("SENTINEL_TOKEN")); t != "" {
+			return t, nil
+		}
+		if d := os.Getenv("CREDENTIALS_DIRECTORY"); d != "" { // systemd LoadCredential=token:...
+			file = filepath.Join(d, "token")
+		}
+	}
+	if file == "" {
+		return "", errors.New("falta el token: --token-file o SENTINEL_TOKEN")
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return "", fmt.Errorf("token: %w", err)
+	}
+	t := strings.TrimSpace(string(b))
+	if t == "" {
+		return "", fmt.Errorf("token: %s está vacío", file)
+	}
+	return t, nil
+}
+
+func defaultID() string {
+	h, _ := os.Hostname()
+	if i := strings.IndexByte(h, '.'); i > 0 {
+		h = h[:i]
+	}
+	return strings.ToLower(h)
+}
+
+func logf(format string, a ...any) { fmt.Fprintf(os.Stderr, format+"\n", a...) }
+
+// ---------- Loop ----------
+
+type loop struct {
+	r        *sysinfo.Reader
+	p        core.AgentPayload
+	interval time.Duration
+	detail   bool // el server pidió el detalle en la última respuesta
+	logs     bool // el server pidió logs
+	tail     *logTail
+	pending  []core.LogLine // logs mandados y todavía no confirmados
+}
+
+func newLoop(id string, interval time.Duration, opts sysinfo.Options) *loop {
+	host, _ := os.Hostname()
+	l := &loop{r: sysinfo.New(opts), interval: clampInterval(interval), tail: newLogTail(id)}
+	l.p = core.AgentPayload{ID: id, Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Version: core.Version}
+	return l
+}
+
+func (l *loop) close() {
+	l.tail.stop()
+	l.r.Close()
+}
+
+func clampInterval(d time.Duration) time.Duration { return min(max(d, minInterval), maxInterval) }
+
+// build arma el payload del tick. El payload y sus buffers se reutilizan entre ticks.
+func (l *loop) build() *core.AgentPayload {
+	p := &l.p
+	p.TS = time.Now().Unix()
+	l.r.Metrics(&p.Metrics)
+	p.Detail = nil
+	if l.detail {
+		p.Detail = l.r.Detail()
+	}
+	p.Logs = nil
+	if l.logs {
+		if len(l.pending) == 0 { // si el push anterior falló, se reintenta lo mismo
+			l.pending = l.tail.drain(l.pending[:0], maxLogsPerPush)
+		}
+		p.Logs = l.pending
+	}
+	return p
+}
+
+// delivered: el server aceptó el push.
+func (l *loop) delivered() {
+	if len(l.pending) > 0 {
+		l.tail.commit()
+		clear(l.pending) // que el GC suelte los strings
+		l.pending = l.pending[:0]
+	}
+}
+
+// apply sigue lo que pidió el server.
+func (l *loop) apply(r core.AgentResponse) {
+	if r.Interval > 0 {
+		l.interval = clampInterval(time.Duration(r.Interval) * time.Second)
+	}
+	l.detail = r.Detail
+	l.setLogs(r.Logs)
+}
+
+func (l *loop) setLogs(on bool) {
+	if on == l.logs {
+		return
+	}
+	l.logs = on
+	if !on {
+		l.tail.stop()
+		clear(l.pending)
+		l.pending = l.pending[:0]
+		return
+	}
+	if err := l.tail.start(); err != nil {
+		logf("logs: %v", err)
+		l.logs = false
+	}
+}
+
+// run hace un push por intervalo hasta que se cancela ctx. verbose avisa por stderr los
+// cambios de estado de la conexión (no en RunLocal).
+func (l *loop) run(ctx context.Context, push func(*core.AgentPayload) (core.AgentResponse, error), verbose bool) {
+	timer := time.NewTimer(0)
+	defer timer.Stop()
+	fails := 0
+	last := time.Time{}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-timer.C:
+		case <-l.tail.full():
+			// Muchos logs esperando: se adelanta el push (como mucho uno por segundo).
+			if wait := time.Second - time.Since(last); wait > 0 {
+				timer.Reset(wait)
+				continue
+			}
+			timer.Stop() // desde Go 1.23 no queda un valor viejo en timer.C
+		}
+		start := time.Now()
+		last = start
+		resp, err := push(l.build())
+		if err != nil {
+			fails++
+			// Sin server nadie mira: no se mide el detalle y, tras varios fallos, se cortan
+			// los logs para no acumular (se retoman desde el cursor).
+			l.detail = false
+			if fails >= 3 {
+				l.setLogs(false)
+			}
+			wait := min(l.interval<<min(fails-1, 6), maxBackoff)
+			if errors.Is(err, errAuth) {
+				wait = maxBackoff
+			}
+			if verbose && (fails == 1 || errors.Is(err, errAuth) && fails%12 == 1) {
+				logf("push: %v (reintento en %s)", err, wait.Round(time.Second))
+			}
+			timer.Reset(wait)
+			continue
+		}
+		if verbose && fails > 0 {
+			logf("push: conectado de nuevo después de %d intentos", fails)
+		}
+		fails = 0
+		l.delivered()
+		l.apply(resp)
+		timer.Reset(max(l.interval-time.Since(start), 0))
+	}
+}
