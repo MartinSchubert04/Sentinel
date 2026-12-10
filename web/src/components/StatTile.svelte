@@ -20,6 +20,7 @@
     href,
     oneLine = false,
     subTitle,
+    big = false,
     children,
   }: {
     label: string;
@@ -38,11 +39,13 @@
     oneLine?: boolean;
     /** Tooltip del subtítulo (por defecto, con oneLine, el subtítulo mismo). */
     subTitle?: string;
+    /** Número grande centrado en el alto de la card (tiles sin sparkline al lado de uno que la tiene). */
+    big?: boolean;
     children?: Snippet;
   } = $props();
 </script>
 
-<svelte:element this={href ? "a" : "div"} class="tile panel" class:link={!!href} {href}>
+<svelte:element this={href ? "a" : "div"} class="tile panel" class:link={!!href} class:big {href}>
   <div class="head">
     <span class="label" title={help}>{label}</span>
     {#if stale}<span class="meta">{stale}</span>{/if}
@@ -166,6 +169,18 @@
   }
   .delta.bad::before {
     background: var(--warn);
+  }
+  .tile.big .value {
+    margin-top: auto;
+    font-size: 30px;
+    line-height: 1.2;
+  }
+  .tile.big .value .unit {
+    font-size: 15px;
+  }
+  .tile.big .foot {
+    margin-bottom: auto;
+    font-size: 12.5px;
   }
   .sp {
     margin-top: auto;

@@ -89,6 +89,7 @@
       help="Costo de lo consumido desde las 0 h, con el precio marginal de la última factura."
       value={summary.data ? money(summary.data.today.total.cost) : null}
       prefix
+      big
       loading={summary.loading}
       sub={summary.data ? join(kwh(summary.data.today.total.kwh)) : undefined}
     />
@@ -97,6 +98,7 @@
       help="Desde el 1 del mes. La proyección supone que seguís consumiendo como hasta ahora."
       value={summary.data ? money(summary.data.month.total.cost) : null}
       prefix
+      big
       loading={summary.loading}
       sub={summary.data ? `${join(kwh(summary.data.month.total.kwh))}${summary.data.forecast.cost != null ? ` · proyección medida ${moneyText(summary.data.forecast.cost)}` : ""}` : undefined}
     />
