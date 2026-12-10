@@ -106,13 +106,12 @@ func tsRuns(d tsData, now time.Time, keyDays int) []*run {
 		}
 		sort.Strings(ids)
 		nShared, withExpiry := 0, 0
+		var sharedNames []string
 		for _, id := range ids {
 			p := st.Peer[id]
 			if p.ShareeNode {
 				nShared++
-				shared.add(sevInfo, p.name(), "Nodo compartido: "+p.name(),
-					p.name()+" es un nodo de otro tailnet compartido con este: su dueño lo administra y puede llegar a lo que le permitan las ACL.",
-					"Si ya no lo usás, sacá el share en la consola de Tailscale (Machines → Share).", "", link)
+				sharedNames = append(sharedNames, p.name())
 				continue
 			}
 			nodes = append(nodes, p)
@@ -132,7 +131,7 @@ func tsRuns(d tsData, now time.Time, keyDays int) []*run {
 			case p.Expired || left <= 0:
 				keys.add(sevWarn, p.name(), "Llave de Tailscale vencida: "+p.name(),
 					"La llave de "+who+" venció: ese nodo no se conecta al tailnet hasta que alguien vuelva a iniciar sesión.",
-					"Entrá en ese equipo y corré tailscale up, o en la consola desactivá el vencimiento de la llave (Disable key expiry) si es un server.",
+					"Entrá en ese host y corré tailscale up, o en la consola desactivá el vencimiento de la llave (Disable key expiry) si es un server.",
 					"sudo tailscale up --force-reauth", link)
 			case left < time.Duration(keyDays)*24*time.Hour:
 				sev := sevWarn
@@ -147,6 +146,12 @@ func tsRuns(d tsData, now time.Time, keyDays int) []*run {
 		}
 		keys.Note = fmt.Sprintf("%d nodos, %d con vencimiento de llave", len(nodes), withExpiry)
 		shared.Note = plural(nShared, "nodo compartido", "nodos compartidos")
+		if len(sharedNames) > 0 {
+			// Un solo hallazgo: se revisan todos en el mismo lugar de la consola.
+			shared.add(sevInfo, "shared", listTitle(sharedNames, "Nodo compartido: ", "nodos compartidos desde otros tailnets"),
+				"Son nodos de otro tailnet compartidos con este: su dueño los administra y pueden llegar a lo que les permitan las ACL. "+listMax(sharedNames, 20)+".",
+				"Si ya no los usás, sacá el share en la consola de Tailscale (Machines → Share).", "", link)
+		}
 	}
 	// serve y funnel.
 	var sv tsServeCfg

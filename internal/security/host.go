@@ -42,17 +42,17 @@ type riskyPort struct {
 var riskyPorts = map[int]riskyPort{
 	21:    {"FTP", sevWarn, "manda usuario y contraseña sin cifrar", ""},
 	23:    {"Telnet", sevCrit, "manda todo sin cifrar, contraseña incluida, y suele tener usuarios de fábrica", ""},
-	111:   {"rpcbind", sevInfo, "da información de los servicios RPC del equipo (NFS)", ""},
+	111:   {"rpcbind", sevInfo, "da información de los servicios RPC del host (NFS)", ""},
 	139:   {"SMB (NetBIOS)", sevWarn, "comparte archivos; las versiones viejas tienen fallas graves conocidas", ""},
 	445:   {"SMB", sevWarn, "comparte archivos; las versiones viejas tienen fallas graves conocidas", ""},
 	161:   {"SNMP", sevInfo, "con la comunidad de fábrica (public) cualquiera lee la configuración", "udp"},
 	1433:  {"SQL Server", sevWarn, "una base de datos abierta a la red", ""},
 	1521:  {"Oracle", sevWarn, "una base de datos abierta a la red", ""},
 	1883:  {"MQTT", sevInfo, "sin TLS; Sentinel no se conecta a probar si pide usuario", ""},
-	1900:  {"UPnP (SSDP)", sevInfo, "anuncia el equipo y, en un router, deja que cualquier equipo abra puertos hacia internet", "udp"},
+	1900:  {"UPnP (SSDP)", sevInfo, "anuncia el device y, en un router, deja que cualquier device abra puertos hacia internet", "udp"},
 	2049:  {"NFS", sevInfo, "comparte carpetas; muchas veces sin usuario, solo por IP", ""},
-	2375:  {"API de Docker sin TLS", sevCrit, "quien llegue al puerto maneja Docker y es root en el equipo", ""},
-	2376:  {"API de Docker", sevWarn, "quien tenga el certificado maneja Docker y es root en el equipo", ""},
+	2375:  {"API de Docker sin TLS", sevCrit, "quien llegue al puerto maneja Docker y es root en el host", ""},
+	2376:  {"API de Docker", sevWarn, "quien tenga el certificado maneja Docker y es root en el host", ""},
 	3306:  {"MySQL/MariaDB", sevWarn, "una base de datos abierta a la red", ""},
 	3389:  {"RDP (escritorio remoto)", sevWarn, "es de lo más atacado; mejor entrar por Tailscale", ""},
 	5432:  {"PostgreSQL", sevWarn, "una base de datos abierta a la red", ""},
@@ -150,18 +150,29 @@ func hostRuns(c hostCtx, f *core.SecurityFacts) []*run {
 	case fw == nil:
 		r.skip("no se pudo mirar")
 	case fw.Tool == "windows":
+		// Un solo hallazgo: el arreglo es el mismo comando para todos los perfiles.
+		var off, allow []string
 		for _, p := range fw.Profiles {
 			if !p.Enabled {
-				r.add(sevWarn, p.Name, "Firewall de Windows apagado en el perfil "+p.Name,
-					"El firewall de Windows está apagado en el perfil "+p.Name+": cualquier programa que escuche en un puerto queda a la vista de la red.",
-					"Prendelo en Seguridad de Windows → Firewall y protección de red, o desde PowerShell como administrador.",
-					"Set-NetFirewallProfile -Profile "+p.Name+" -Enabled True", c.link)
+				off = append(off, p.Name)
 			} else if strings.EqualFold(p.DefaultInbound, "Allow") {
-				r.add(sevWarn, p.Name, "El firewall de Windows deja entrar todo en el perfil "+p.Name,
-					"La acción por defecto para lo que entra en el perfil "+p.Name+" es Allow: no filtra nada.",
-					"Volvé la acción por defecto a Block (PowerShell como administrador).",
-					"Set-NetFirewallProfile -Profile "+p.Name+" -DefaultInboundAction Block", c.link)
+				allow = append(allow, p.Name)
 			}
+		}
+		if len(off)+len(allow) > 0 {
+			var why, cmds []string
+			if len(off) > 0 {
+				why = append(why, "está apagado en "+profileList(off)+": cualquier programa que escuche en un puerto queda a la vista de la red")
+				cmds = append(cmds, "Set-NetFirewallProfile -Profile "+strings.Join(off, ",")+" -Enabled True")
+			}
+			if len(allow) > 0 {
+				why = append(why, "deja entrar todo en "+profileList(allow)+" (la acción por defecto es Allow)")
+				cmds = append(cmds, "Set-NetFirewallProfile -Profile "+strings.Join(allow, ",")+" -DefaultInboundAction Block")
+			}
+			r.add(sevWarn, "profiles", "El firewall de Windows no filtra en "+strings.Join(append(off, allow...), ", "),
+				"El firewall de Windows "+strings.Join(why, "; y ")+".",
+				"Prendelo y dejá Block como acción por defecto, en Seguridad de Windows → Firewall y protección de red o desde PowerShell como administrador.",
+				strings.Join(cmds, "\n"), c.link)
 		}
 		r.Note = "perfiles: " + profilesText(fw.Profiles)
 	case !fw.Active || fw.InputPolicy == "accept" && fw.InputRules == 0:
@@ -206,7 +217,7 @@ func hostRuns(c hostCtx, f *core.SecurityFacts) []*run {
 			r.skip("no es Debian/Ubuntu ni Windows: no se miran las actualizaciones")
 		}
 	} else {
-		updateFindings(r, c, u)
+		updateFindings(r, c, u, f.Kernel)
 	}
 	out = append(out, r)
 
@@ -216,10 +227,13 @@ func hostRuns(c hostCtx, f *core.SecurityFacts) []*run {
 		r.skip("no se pudo leer")
 	} else {
 		r.Note = k.Running
-		if k.Newest != "" && secfacts.CompareVersions(k.Newest, k.Running) > 0 {
-			r.add(sevWarn, "", "Kernel nuevo instalado sin reiniciar",
-				fmt.Sprintf("Corre el kernel %s pero está instalado el %s: los arreglos del kernel nuevo recién valen al reiniciar.", k.Running, k.Newest),
-				"Reiniciá el equipo cuando puedas.", "sudo systemctl reboot", c.link)
+		if kernelBehind(k) {
+			if f.Updates != nil {
+				// El aviso es "Falta reiniciar" (Actualizaciones), con el kernel como motivo.
+				r.Note = fmt.Sprintf("corre el %s y está instalado el %s: falta reiniciar (se avisa en Actualizaciones)", k.Running, k.Newest)
+			} else {
+				r.add(sevWarn, "reboot", "Falta reiniciar", kernelReason(k)+".", "Reiniciá el host cuando puedas.", "sudo systemctl reboot", c.link)
+			}
 		}
 	}
 	out = append(out, r)
@@ -251,18 +265,28 @@ func hostRuns(c hostCtx, f *core.SecurityFacts) []*run {
 	// Archivos sensibles.
 	r = nr("files")
 	files := 0
+	var envs, envPaths []string
 	for _, fp := range f.Files {
 		files++
 		switch {
 		case fp.Kind == "secrets" && (fp.Other || fp.Group):
 			r.add(sevWarn, fp.Path, "secrets.json de Sentinel legible por otros",
-				fmt.Sprintf("%s tiene permisos %s: otros usuarios del equipo pueden leer los tokens y claves que guarda Sentinel.", fp.Path, fp.Mode),
+				fmt.Sprintf("%s tiene permisos %s: otros usuarios del host pueden leer los tokens y claves que guarda Sentinel.", fp.Path, fp.Mode),
 				"Dejalo solo para el dueño.", "sudo chmod 600 "+shellQuote(fp.Path), c.link)
 		case fp.Kind == "env" && fp.Other:
-			r.add(sevWarn, fp.Path, ".env legible por cualquier usuario",
-				fmt.Sprintf("%s tiene permisos %s: cualquier usuario del equipo puede leer las contraseñas y tokens que suele tener.", fp.Path, fp.Mode),
-				"Sacale la lectura a los demás usuarios (Docker lo sigue leyendo como root).", "chmod o-rwx "+shellQuote(fp.Path), c.link)
+			envs = append(envs, fp.Path+" ("+fp.Mode+")")
+			envPaths = append(envPaths, shellQuote(fp.Path))
 		}
+	}
+	if len(envs) > 0 {
+		// Un solo hallazgo para todos los .env: el arreglo es un solo chmod.
+		title := ".env legible por cualquier usuario"
+		if len(envs) > 1 {
+			title = fmt.Sprintf("%d archivos .env legibles por cualquier usuario", len(envs))
+		}
+		r.add(sevWarn, "env", title,
+			"Cualquier usuario del host puede leer las contraseñas y tokens que suelen tener: "+strings.Join(envs, ", ")+".",
+			"Sacale la lectura a los demás usuarios (Docker los sigue leyendo como root).", "sudo chmod o-rwx "+strings.Join(envPaths, " "), c.link)
 	}
 	r.Note = plural(files, "archivo revisado", "archivos revisados")
 	if files == 0 {
@@ -281,7 +305,7 @@ func hostRuns(c hostCtx, f *core.SecurityFacts) []*run {
 			r.Result, r.Note = resErr, nz(errOf("time"), "no se pudo saber")
 		case !t.Synced:
 			r.add(sevWarn, "", "La hora no está sincronizada",
-				"Según "+t.Source+", la hora del equipo no está sincronizada con NTP: los certificados, los códigos de 2FA y los logs dependen de que la hora esté bien.",
+				"Según "+t.Source+", la hora del host no está sincronizada con NTP: los certificados, los códigos de 2FA y los logs dependen de que la hora esté bien.",
 				"Prendé la sincronización (systemd-timesyncd o chrony).", "sudo timedatectl set-ntp true", c.link)
 		default:
 			r.Note = "sincronizada (" + t.Source + ")"
@@ -297,7 +321,7 @@ func hostRuns(c hostCtx, f *core.SecurityFacts) []*run {
 			r.skip(nz(errOf("windows"), "Get-MpComputerStatus no respondió (¿hay otro antivirus?)"))
 		case !d.Enabled:
 			r.add(sevWarn, "", "Microsoft Defender apagado",
-				"El antivirus de Windows está apagado. Si hay otro antivirus instalado es normal; si no, el equipo queda sin protección.",
+				"El antivirus de Windows está apagado. Si hay otro antivirus instalado es normal; si no, la PC queda sin protección.",
 				"Prendelo en Seguridad de Windows → Protección antivirus y contra amenazas, o aceptá el hallazgo si usás otro antivirus.", "", c.link)
 		case !d.RealTime:
 			r.add(sevWarn, "", "Defender sin protección en tiempo real",
@@ -382,7 +406,7 @@ func listenRun(r *run, c hostCtx, f *core.SecurityFacts) *run {
 			}
 			r.add(sev, key, fmt.Sprintf("%s escucha en %s (%s)", rp.Name, where, key),
 				fmt.Sprintf("%s (%s) escucha en %s: %s.", rp.Name, who, where, rp.Why),
-				"Si no lo usás desde otros equipos, hacé que escuche solo en 127.0.0.1 o en la IP de Tailscale, o bloquealo en el firewall.",
+				"Si no lo usás desde otros hosts, hacé que escuche solo en 127.0.0.1 o en la IP de Tailscale, o bloquealo en el firewall.",
 				listenCmd(win, s), c.link)
 			continue
 		}
@@ -401,7 +425,7 @@ func listenRun(r *run, c hostCtx, f *core.SecurityFacts) *run {
 		}
 		r.add(sevInfo, "", plural(len(others), "puerto escucha en la red", "puertos escuchan en la red"),
 			"Escuchan en todas las interfaces o en una IP de la LAN (no solo en localhost o Tailscale): "+strings.Join(list, ", ")+".",
-			"Revisá que cada uno tenga que verse desde la red. Lo que es solo para este equipo o para el tailnet conviene que escuche en 127.0.0.1 o en la IP de Tailscale.",
+			"Revisá que cada uno tenga que verse desde la red. Lo que es solo para este host o para el tailnet conviene que escuche en 127.0.0.1 o en la IP de Tailscale.",
 			listenCmd(win, core.ListenSock{}), c.link)
 	}
 	r.Note = fmt.Sprintf("%d a la vista de la red, %d solo locales o de Tailscale (%s)", exposed, local, f.ListenSrc)
@@ -442,11 +466,11 @@ func sshFindings(r *run, c hostCtx, f *core.SecurityFacts) {
 	s := f.SSH
 	win := f.OS == "windows"
 	dropin := "/etc/ssh/sshd_config.d/00-sentinel.conf"
-	cmd := func(line string) string {
+	cmd := func(lines ...string) string {
 		if win {
-			return "# En C:\\ProgramData\\ssh\\sshd_config (al principio, antes de cualquier Match):\n" + line + "\n# y después, en PowerShell como administrador:\nRestart-Service sshd"
+			return "# En C:\\ProgramData\\ssh\\sshd_config (al principio, antes de cualquier Match):\n" + strings.Join(lines, "\n") + "\n# y después, en PowerShell como administrador:\nRestart-Service sshd"
 		}
-		return fmt.Sprintf("echo '%s' | sudo tee -a %s && sudo sshd -t && sudo systemctl reload ssh", line, dropin)
+		return fmt.Sprintf("printf '%%s\\n' '%s' | sudo tee -a %s && sudo sshd -t && sudo systemctl reload ssh", strings.Join(lines, "' '"), dropin)
 	}
 	fixPre := "Antes, probá que entrás con tu llave (ssh -o PasswordAuthentication=no ...), así no te quedás afuera. "
 	if !win {
@@ -462,15 +486,21 @@ func sshFindings(r *run, c hostCtx, f *core.SecurityFacts) {
 		ports[i] = strconv.Itoa(p)
 	}
 	r.Note = fmt.Sprintf("puerto %s, escucha %s (%s)", strings.Join(ports, ", "), where, s.Source)
+	// PasswordAuthentication y KbdInteractiveAuthentication son lo mismo (entrar con contraseña)
+	// y se arreglan juntos: un solo hallazgo, con el id del primero.
+	var pw, pwLines []string
 	if yes(s.PasswordAuth) {
-		r.add(sevWarn, "PasswordAuthentication", "SSH acepta contraseñas",
-			"PasswordAuthentication está en yes: se puede entrar adivinando una contraseña. Con llaves no hay nada que adivinar.",
-			fixPre+"Apagá el login con contraseña.", cmd("PasswordAuthentication no"), c.link)
+		pw = append(pw, "PasswordAuthentication está en yes: se puede entrar adivinando una contraseña")
+		pwLines = append(pwLines, "PasswordAuthentication no")
 	}
 	if yes(s.KbdInteractive) {
-		r.add(sevWarn, "KbdInteractiveAuthentication", "SSH acepta keyboard-interactive",
-			"KbdInteractiveAuthentication está en yes: con PAM, es otra forma de entrar con contraseña aunque PasswordAuthentication esté en no.",
-			fixPre+"Apagalo.", cmd("KbdInteractiveAuthentication no"), c.link)
+		pw = append(pw, "KbdInteractiveAuthentication está en yes: con PAM es otra forma de entrar con contraseña")
+		pwLines = append(pwLines, "KbdInteractiveAuthentication no")
+	}
+	if len(pw) > 0 {
+		r.add(sevWarn, "PasswordAuthentication", "SSH acepta contraseñas",
+			strings.Join(pw, ". ")+". Con llaves no hay nada que adivinar.",
+			fixPre+"Apagá el login con contraseña.", cmd(pwLines...), c.link)
 	}
 	switch s.PermitRootLogin {
 	case "yes":
@@ -489,23 +519,24 @@ func sshFindings(r *run, c hostCtx, f *core.SecurityFacts) {
 	}
 }
 
-func updateFindings(r *run, c hostCtx, u *core.UpdateFacts) {
+func updateFindings(r *run, c hostCtx, u *core.UpdateFacts, k *core.KernelFacts) {
 	win := u.Source == "windows"
 	var notes []string
 	if u.Known {
-		if u.Security > 0 {
-			pkgs := ""
-			if len(u.SecurityPkgs) > 0 {
-				pkgs = " (" + strings.Join(u.SecurityPkgs, ", ") + ifStr(u.Security > len(u.SecurityPkgs), "…") + ")"
+		// Un solo hallazgo para lo pendiente: el arreglo es el mismo apt upgrade.
+		if u.Pending > 0 {
+			sev, title := sevInfo, plural(u.Pending, "actualización pendiente", "actualizaciones pendientes")
+			detail := "Hay paquetes con versión nueva sin instalar."
+			if u.Security > 0 {
+				sev = sevWarn
+				title = fmt.Sprintf("%s (%d de seguridad)", title, u.Security)
+				pkgs := ""
+				if len(u.SecurityPkgs) > 0 {
+					pkgs = " (" + strings.Join(u.SecurityPkgs, ", ") + ifStr(u.Security > len(u.SecurityPkgs), "…") + ")"
+				}
+				detail = fmt.Sprintf("Hay %d paquetes con versión nueva sin instalar; %d traen arreglos de seguridad%s.", u.Pending, u.Security, pkgs)
 			}
-			r.add(sevWarn, "security", plural(u.Security, "actualización de seguridad pendiente", "actualizaciones de seguridad pendientes"),
-				"Hay paquetes con arreglos de seguridad sin instalar"+pkgs+".",
-				"Instalalos.", "sudo apt update && sudo apt upgrade", c.link)
-		}
-		if other := u.Pending - u.Security; other > 0 {
-			r.add(sevInfo, "pending", plural(other, "actualización pendiente", "actualizaciones pendientes"),
-				"Hay paquetes con versión nueva (que no son de seguridad).",
-				"Actualizá cuando puedas.", "sudo apt update && sudo apt upgrade", c.link)
+			r.add(sev, "packages", title, detail, "Instalalas.", "sudo apt update && sudo apt upgrade", c.link)
 		}
 		notes = append(notes, fmt.Sprintf("%d pendientes, %d de seguridad (%s)", u.Pending, u.Security, u.Source))
 		if u.CacheAge > 7*86400 {
@@ -519,16 +550,25 @@ func updateFindings(r *run, c hostCtx, u *core.UpdateFacts) {
 			"unattended-upgrades no está instalado o está apagado: los arreglos de seguridad se instalan solo cuando alguien se acuerda.",
 			"Instalalo y prendelo.", "sudo apt install unattended-upgrades && sudo dpkg-reconfigure -plow unattended-upgrades", c.link)
 	}
+	// "Falta reiniciar" junta los motivos: actualizaciones que lo piden y un kernel más nuevo.
+	var why []string
 	if u.RebootRequired {
-		detail := "Hay actualizaciones instaladas que recién valen al reiniciar"
+		w := "hay actualizaciones instaladas que recién valen al reiniciar"
 		if len(u.RebootPkgs) > 0 {
-			detail += " (" + strings.Join(u.RebootPkgs, ", ") + ")"
+			w += " (" + strings.Join(u.RebootPkgs, ", ") + ")"
 		}
+		why = append(why, w)
+	}
+	if kernelBehind(k) {
+		why = append(why, kernelReason(k))
+	}
+	if len(why) > 0 {
 		cmd := "sudo systemctl reboot"
 		if win {
 			cmd = "Restart-Computer"
 		}
-		r.add(sevWarn, "reboot", "Falta reiniciar", detail+".", "Reiniciá el equipo cuando puedas.", cmd, c.link)
+		d := strings.Join(why, "; y ")
+		r.add(sevWarn, "reboot", "Falta reiniciar", strings.ToUpper(d[:1])+d[1:]+".", "Reiniciá el host cuando puedas.", cmd, c.link)
 	}
 	r.Note = strings.Join(notes, "; ")
 }
@@ -608,4 +648,20 @@ func shellQuote(s string) string {
 		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 	}
 	return s
+}
+
+func kernelBehind(k *core.KernelFacts) bool {
+	return k != nil && k.Newest != "" && secfacts.CompareVersions(k.Newest, k.Running) > 0
+}
+
+func kernelReason(k *core.KernelFacts) string {
+	return fmt.Sprintf("corre el kernel %s pero está instalado el %s: sus arreglos recién valen al reiniciar", k.Running, k.Newest)
+}
+
+// profileList: "el perfil Public" o "los perfiles Domain y Public".
+func profileList(ps []string) string {
+	if len(ps) == 1 {
+		return "el perfil " + ps[0]
+	}
+	return "los perfiles " + strings.Join(ps[:len(ps)-1], ", ") + " y " + ps[len(ps)-1]
 }

@@ -33,10 +33,10 @@ var checkDefs = map[string]checkDef{
 	"cve_tool":          {"Escáner de CVEs", "trivy o grype en el PATH del server"},
 
 	// Red
-	"net_ports":   {"Puertos riesgosos en la LAN", "último escaneo de puertos de cada equipo (Red, nmap -F)"},
-	"net_new":     {"Equipos nuevos", "inventario de Red (primera vez visto)"},
-	"net_unknown": {"Equipos desconocidos", "inventario de Red (sin nombre, fabricante ni tipo)"},
-	"net_scan":    {"Cobertura del escaneo de puertos", "inventario de Red (qué equipos tienen escaneo de puertos)"},
+	"net_ports":   {"Puertos riesgosos en la LAN", "último port scan de cada device (Red, nmap -F)"},
+	"net_new":     {"Devices nuevos", "inventario de Red (primera vez visto)"},
+	"net_unknown": {"Devices desconocidos", "inventario de Red (sin nombre, fabricante ni tipo)"},
+	"net_scan":    {"Cobertura del port scan", "inventario de Red (qué devices tienen port scan)"},
 	"net_router":  {"Admin del router desde internet", "no se puede saber desde adentro de la LAN"},
 
 	// Tailscale

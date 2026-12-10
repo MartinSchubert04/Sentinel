@@ -135,7 +135,7 @@ func newRun(check, category, host string) *run {
 
 // Score calcula el puntaje y la letra con los hallazgos open (los accepted no cuentan).
 func Score(crit, warn, info int) (int, string) {
-	s := 100 - 25*crit - 8*warn - min(info, 10)
+	s := 100 - 25*crit - min(5*warn, warnCap) - min(info, infoCap)
 	s = max(s, 0)
 	switch {
 	case s >= 90:
@@ -150,9 +150,17 @@ func Score(crit, warn, info int) (int, string) {
 	return s, "F"
 }
 
+// Topes por severidad: muchos warn o info no pueden pesar como un crit. Sin crit, la nota
+// más baja es C (100 − 35 − 5 = 60).
+const (
+	warnCap = 35
+	infoCap = 5
+)
+
 // scoreHow explica el cálculo (va en el resumen para la UI).
-const scoreHow = "Empieza en 100 y resta 25 por cada crit, 8 por cada warn y 1 por cada info (10 como mucho), " +
-	"contando los hallazgos open; los accepted no restan. A desde 90, B desde 75, C desde 60, D desde 40 y F debajo de 40."
+const scoreHow = "Empieza en 100 y resta 25 por cada crit, 5 por cada warn (35 como mucho) y 1 por cada info " +
+	"(5 como mucho), contando los hallazgos open; los accepted no restan. Sin crit, la nota más baja es C. " +
+	"A desde 90, B desde 75, C desde 60, D desde 40 y F debajo de 40."
 
 // Summary es GET /api/security/summary y el topic security.summary.
 type Summary struct {

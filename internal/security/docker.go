@@ -10,7 +10,7 @@ import (
 	"github.com/MartinSchubert04/sentinel/internal/core"
 )
 
-// dangerousCaps: capabilities que dan casi lo mismo que root en el equipo.
+// dangerousCaps: capabilities que dan casi lo mismo que root en el host.
 var dangerousCaps = []string{"ALL", "SYS_ADMIN", "NET_ADMIN", "SYS_PTRACE", "SYS_MODULE", "DAC_READ_SEARCH", "SYS_RAWIO", "BPF", "DAC_OVERRIDE", "SYS_BOOT"}
 
 // sensitiveImages: palabras en el nombre de la imagen de bases de datos y paneles de admin.
@@ -62,7 +62,9 @@ func dockerRuns(c hostCtx, d *core.DockerFacts, f *core.SecurityFacts) []*run {
 	priv, sock, netr, root, imgs, health, ports := nr("docker_privileged"), nr("docker_sock"), nr("docker_net"),
 		nr("docker_root"), nr("docker_images"), nr("docker_health"), nr("docker_ports")
 	running := 0
-	var roots, noRestart, published []string
+	var roots, noRestart, published, hostNet, oldImgs []string
+	oldSev := sevInfo
+	var oldCmds []string
 	maxAge := c.imageMaxAge
 	ufw := f != nil && f.Firewall != nil && f.Firewall.Tool == "ufw"
 	for _, ct := range d.Containers {
@@ -73,7 +75,7 @@ func dockerRuns(c hostCtx, d *core.DockerFacts, f *core.SecurityFacts) []*run {
 		name := ct.Name
 		if ct.Privileged {
 			priv.add(sevWarn, name, "Container privileged: "+name,
-				name+" corre con --privileged: ve todos los dispositivos y puede salir del container. Es casi lo mismo que darle root en el equipo.",
+				name+" corre con --privileged: ve todos los dispositivos y puede salir del container. Es casi lo mismo que darle root en el host.",
 				"Sacale privileged: true y dale solo los dispositivos o capabilities que necesita (devices:, cap_add:).",
 				"docker inspect -f '{{.HostConfig.Privileged}}' "+name, link)
 		}
@@ -83,14 +85,12 @@ func dockerRuns(c hostCtx, d *core.DockerFacts, f *core.SecurityFacts) []*run {
 				ro = " Montarlo :ro no alcanza: la API sigue permitiendo todo."
 			}
 			sock.add(sevWarn, name, "docker.sock montado en "+name,
-				name+" monta /var/run/docker.sock: quien controle el container controla Docker y es root en el equipo."+ro,
+				name+" monta /var/run/docker.sock: quien controle el container controla Docker y es root en el host."+ro,
 				"Si solo necesita leer (listar containers, eventos), poné un socket-proxy delante que deje pasar solo esos pedidos (por ejemplo tecnativa/docker-socket-proxy con CONTAINERS=1) y apuntá el container a él con DOCKER_HOST.",
 				"docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' "+name, link)
 		}
 		if ct.NetworkMode == "host" {
-			netr.add(sevInfo, name+"/host", "Red host: "+name,
-				name+" usa network_mode: host: comparte la red del equipo y todo lo que abre escucha en todas las interfaces, sin pasar por los puertos publicados.",
-				"Si no lo necesita (descubrimiento por mDNS o DHCP, por ejemplo), pasalo a una red de Docker y publicá solo los puertos que hacen falta.", "", link)
+			hostNet = append(hostNet, name)
 		}
 		var caps []string
 		for _, cp := range ct.CapAdd {
@@ -100,7 +100,7 @@ func dockerRuns(c hostCtx, d *core.DockerFacts, f *core.SecurityFacts) []*run {
 		}
 		if len(caps) > 0 {
 			netr.add(sevWarn, name+"/caps", "Capabilities peligrosas en "+name,
-				name+" tiene cap_add: "+strings.Join(caps, ", ")+". Esas capabilities dan casi lo mismo que root en el equipo.",
+				name+" tiene cap_add: "+strings.Join(caps, ", ")+". Esas capabilities dan casi lo mismo que root en el host.",
 				"Sacá las que no necesite de cap_add en el compose.", "docker inspect -f '{{.HostConfig.CapAdd}}' "+name, link)
 		}
 		if on && isRoot(ct.User) {
@@ -113,10 +113,13 @@ func dockerRuns(c hostCtx, d *core.DockerFacts, f *core.SecurityFacts) []*run {
 				if days > 4*maxAge {
 					sev = sevWarn
 				}
-				imgs.add(sev, name, fmt.Sprintf("Imagen :latest de %d días: %s", days, name),
-					fmt.Sprintf("%s usa %s y la imagen local es de hace %d días: con :latest la idea es seguir las versiones nuevas, pero no se está bajando.", name, ct.Image, days),
-					"Bajá la imagen nueva y recreá el container (o fijá una versión y actualizala a mano).",
-					composeCmd(ct, "docker compose pull && docker compose up -d"), link)
+				if sev == sevWarn {
+					oldSev = sevWarn
+				}
+				oldImgs = append(oldImgs, fmt.Sprintf("%s (%s, %d días)", name, ct.Image, days))
+				if cmd := composeCmd(ct, "docker compose pull && docker compose up -d"); !slices.Contains(oldCmds, cmd) {
+					oldCmds = append(oldCmds, cmd)
+				}
 			}
 		}
 		if on && (ct.Restart == "" || ct.Restart == "no") {
@@ -127,6 +130,9 @@ func dockerRuns(c hostCtx, d *core.DockerFacts, f *core.SecurityFacts) []*run {
 				"El healthcheck de "+name+" falla.",
 				"Mirá sus logs para ver por qué.", "docker logs --tail 50 "+name, "#/logs?q="+url.QueryEscape("unit:"+name))
 		}
+		var sens []string // puertos sensibles publicados de este container
+		var sensWhat []string
+		sev := sevWarn
 		for _, p := range ct.Ports {
 			if !allIfaces(p.IP) {
 				continue
@@ -142,28 +148,46 @@ func dockerRuns(c hostCtx, d *core.DockerFacts, f *core.SecurityFacts) []*run {
 			if what == "" {
 				continue
 			}
-			sev := sevWarn
 			if p.Private == 2375 {
 				sev = sevCrit
 			}
+			line := fmt.Sprintf("  - \"127.0.0.1:%d:%d\"", p.Port, p.Private)
+			if !slices.Contains(sens, line) {
+				sens = append(sens, line)
+				sensWhat = append(sensWhat, fmt.Sprintf("%s (%s)", what, key))
+			}
+		}
+		// Un hallazgo por container: el arreglo es editar su ports: en el compose.
+		if len(sens) > 0 {
 			bypass := ""
 			if ufw {
 				bypass = " Ojo: Docker publica los puertos por iptables y se saltea ufw."
 			}
-			ports.add(sev, name+"/"+key, fmt.Sprintf("%s publicado en todas las interfaces (%s)", what, key),
-				fmt.Sprintf("%s (%s) publica el puerto %d en 0.0.0.0: cualquiera de la red llega a %s.%s", name, ct.Image, p.Port, what, bypass),
-				"Si solo lo usan otros containers, sacá el ports: (se hablan por la red de Docker). Si lo usás desde el equipo, publicalo solo en localhost.",
-				fmt.Sprintf("# en el compose de %s:\nports:\n  - \"127.0.0.1:%d:%d\"", name, p.Port, p.Private), link)
+			ports.add(sev, name+"/ports", fmt.Sprintf("%s publica en todas las interfaces: %s", name, strings.Join(sensWhat, ", ")),
+				fmt.Sprintf("%s (%s) publica en 0.0.0.0 %s: cualquiera de la red llega.%s", name, ct.Image, strings.Join(sensWhat, ", "), bypass),
+				"Si solo lo usan otros containers, sacá el ports: (se hablan por la red de Docker). Si lo usás desde el host, publicalo solo en localhost.",
+				fmt.Sprintf("# en el compose de %s:\nports:\n%s", name, strings.Join(sens, "\n")), link)
 		}
+	}
+	if len(hostNet) > 0 {
+		netr.add(sevInfo, "host", plural(len(hostNet), "container con red host", "containers con red host"),
+			"Usan network_mode: host: comparten la red del host y todo lo que abren escucha en todas las interfaces, sin pasar por los puertos publicados: "+listMax(hostNet, 20)+".",
+			"Si no lo necesitan (descubrimiento por mDNS o DHCP, por ejemplo), pasalos a una red de Docker y publicá solo los puertos que hacen falta.", "", link)
+	}
+	if len(oldImgs) > 0 {
+		imgs.add(oldSev, "latest", plural(len(oldImgs), "imagen :latest vieja", "imágenes :latest viejas"),
+			fmt.Sprintf("Usan :latest y la imagen local tiene más de %d días: la idea de :latest es seguir las versiones nuevas, pero no se están bajando. %s.", maxAge, listMax(oldImgs, 20)),
+			"Bajá las imágenes nuevas y recreá los containers (o fijá una versión y actualizala a mano).",
+			strings.Join(oldCmds, "\n"), link)
 	}
 	if len(roots) > 0 {
 		root.add(sevInfo, "", plural(len(roots), "container corre como root", "containers corren como root"),
-			"Corren como root adentro del container: "+listMax(roots, 20)+". Si alguien se mete en uno, le queda más fácil salir al equipo.",
+			"Corren como root adentro del container: "+listMax(roots, 20)+". Si alguien se mete en uno, le queda más fácil salir al host.",
 			"Donde la imagen lo permita, poné user: \"1000:1000\" (o el usuario que documente la imagen) en el compose.", "", link)
 	}
 	if len(noRestart) > 0 {
 		health.add(sevInfo, "restart", plural(len(noRestart), "container sin restart policy", "containers sin restart policy"),
-			"No vuelven solos después de un reinicio del equipo o de Docker: "+listMax(noRestart, 20)+".",
+			"No vuelven solos después de un reinicio del host o de Docker: "+listMax(noRestart, 20)+".",
 			"Poné restart: unless-stopped en el compose.", "docker update --restart unless-stopped "+strings.Join(noRestart, " "), link)
 	}
 	if len(published) > 0 {

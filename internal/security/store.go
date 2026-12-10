@@ -19,6 +19,26 @@ var migrations = []string{
 		note TEXT NOT NULL, ran_at INTEGER NOT NULL, PRIMARY KEY(check_id, host)) WITHOUT ROWID;
 	CREATE TABLE security_facts (host TEXT PRIMARY KEY, ts INTEGER NOT NULL, data TEXT NOT NULL) WITHOUT ROWID;
 	CREATE TABLE security_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;`,
+	// Después de v1.2.0: lo que tiene un solo arreglo pasó a ser un solo hallazgo (los .env, "Falta reiniciar"
+	// con el kernel, SSH con contraseña, los updates, Docker, Red, Tailscale, HA y Sentinel). Los
+	// hallazgos con la forma vieja se borran: no se arreglaron, se juntaron, y el escaneo
+	// siguiente crea los nuevos.
+	`DELETE FROM security_findings WHERE
+		(check_id = 'files' AND resource <> 'env' AND title LIKE '.env%') OR
+		(check_id = 'kernel' AND resource = '') OR
+		(check_id = 'updates' AND resource IN ('security', 'pending')) OR
+		(check_id = 'ssh' AND resource = 'KbdInteractiveAuthentication') OR
+		(check_id = 'firewall' AND resource NOT IN ('', 'profiles')) OR
+		(check_id = 'docker_net' AND resource LIKE '%/host') OR
+		(check_id = 'docker_images' AND resource <> 'latest') OR
+		(check_id = 'docker_ports' AND resource NOT LIKE '%/ports') OR
+		(check_id = 'net_ports' AND title LIKE 'Panel web sin TLS en %') OR
+		(check_id = 'net_new' AND resource <> 'new') OR
+		(check_id = 'net_unknown' AND resource <> 'unknown') OR
+		(check_id = 'ts_shared' AND resource <> 'shared') OR
+		(check_id = 'ha_updates' AND resource <> 'updates') OR
+		(check_id = 'sentinel_listen') OR
+		(check_id = 'sentinel_hosts' AND resource <> 'allowed');`,
 }
 
 type db struct{ *sql.DB }

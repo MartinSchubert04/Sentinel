@@ -21,7 +21,7 @@ export const securitySettingsSection = {
       default: 21600,
       min: 900,
       max: 604800,
-      help: "Tiempo entre escaneos automáticos. Cada escaneo lee la configuración del server (sshd, firewall, updates), le pide el informe a los agentes y mira Docker, Tailscale, Home Assistant y los equipos de la red que ya se conocen; no cambia nada. Tarda unos segundos. Un escaneo con \"Escanear ahora\" no mueve el próximo. Vale desde el próximo escaneo.",
+      help: "Cada cuánto corren todos los chequeos en el server y se les pide el informe de seguridad a los agentes (lo mandan en su próximo envío). También corren al arrancar y con \"Escanear ahora\". Ninguno cambia nada: leen archivos y corren comandos que solo miran (ss, apt list, sshd -T...). Más corto es más al día a cambio de unos segundos de trabajo en cada host. El cambio vale desde el próximo escaneo.",
     },
     {
       key: "security.image_max_age_days",
@@ -31,17 +31,17 @@ export const securitySettingsSection = {
       default: 90,
       min: 7,
       max: 3650,
-      help: "Una imagen de Docker creada hace más que esto aparece como hallazgo Info (\"Imagen vieja\"): probablemente le faltan parches. La fecha sale de la imagen (docker image inspect → Created), no de cuándo se bajó. Subirlo esconde los avisos; vale desde el próximo escaneo.",
+      help: "Un container que usa una imagen :latest (o sin tag) más vieja que esto se marca como info (y como warn si tiene más del cuádruple): con :latest la idea es seguir las versiones nuevas. La fecha es la de la imagen local, de la API de Docker. El cambio vale desde el próximo escaneo.",
     },
     {
       key: "security.new_device_days",
-      label: "Equipo nuevo durante",
+      label: "Device nuevo durante",
       type: "number",
       unit: "días",
       default: 7,
       min: 1,
       max: 90,
-      help: "Un equipo de la red que se vio por primera vez hace menos que esto aparece como hallazgo Info (\"Equipo nuevo en la red\"), para que lo revises. Sale del inventario de Red. Después de este tiempo el hallazgo se resuelve solo. Vale desde el próximo escaneo.",
+      help: "Cuántos días un device que apareció en la red (según Red) figura como \"Device nuevo\". No cuentan los que ya estaban en el primer inventario ni los que tienen un nombre puesto en Red. El cambio vale desde el próximo escaneo.",
     },
     {
       key: "security.key_expiry_days",
@@ -50,8 +50,8 @@ export const securitySettingsSection = {
       unit: "días",
       default: 14,
       min: 1,
-      max: 180,
-      help: "Si la llave de Tailscale de un host vence en menos que esto, aparece un hallazgo Warn (y Crit si faltan menos de 2 días). El vencimiento sale de tailscale status --json de cada host. Un host con el vencimiento desactivado en la consola de Tailscale no avisa. Vale desde el próximo escaneo.",
+      max: 90,
+      help: "Con cuántos días de anticipación se marca que la llave de un nodo del tailnet vence (sale de tailscale status --json en el server). Un nodo con la llave vencida no se conecta hasta que alguien vuelve a iniciar sesión. El cambio vale desde el próximo escaneo.",
     },
     {
       key: "security.history_days",
@@ -59,9 +59,9 @@ export const securitySettingsSection = {
       type: "number",
       unit: "días",
       default: 90,
-      min: 1,
+      min: 7,
       max: 3650,
-      help: "Los hallazgos resolved se guardan esta cantidad de días desde que se resolvieron y después se borran; los abiertos y los accepted no se borran nunca. Bajarlo borra en la próxima limpieza (una vez por hora).",
+      help: "Cuántos días se guardan los hallazgos resueltos (para ver qué se arregló y cuándo). Los open y los accepted no se borran. Bajarlo borra los viejos en la próxima limpieza (una vez por hora).",
     },
   ] as Field[],
 };
@@ -157,7 +157,7 @@ const findings: SecurityFinding[] = [
     resource: "postgres",
     severity: "warn",
     title: "Postgres publicado en 0.0.0.0:5432",
-    detail: "El container postgres publica el 5432 en todas las interfaces: cualquier equipo de la LAN puede intentar conectarse. Docker se saltea ufw al publicar puertos.",
+    detail: "El container postgres publica el 5432 en todas las interfaces: cualquier device de la LAN puede intentar conectarse. Docker se saltea ufw al publicar puertos.",
     fix: "Si solo lo usan otros containers, sacá el ports: (se hablan por la red de Docker). Si lo necesitás desde el server, publicalo en 127.0.0.1.",
     command: '# en el compose de postgres\nports:\n  - "127.0.0.1:5432:5432"',
     link: "#/apps",
@@ -205,8 +205,8 @@ const findings: SecurityFinding[] = [
     resource: "tcp/23",
     severity: "crit",
     title: "Telnet abierto en 192.0.2.40",
-    detail: "El equipo 192.0.2.40 (fabricante: Hikvision) tiene telnet abierto. Telnet manda la clave sin cifrar y muchas cámaras traen una clave de fábrica conocida.",
-    fix: "Apagá telnet en la configuración del equipo. Si no se puede, bloquealo en el router o pasá el equipo a una red aparte sin salida a internet.",
+    detail: "El device 192.0.2.40 (fabricante: Hikvision) tiene telnet abierto. Telnet manda la clave sin cifrar y muchas cámaras traen una clave de fábrica conocida.",
+    fix: "Apagá telnet en la configuración del device. Si no se puede, bloquealo en el router o pasá el device a una red aparte sin salida a internet.",
     link: "#/red",
     first_seen: t0 - 2 * DAY,
   }),
@@ -215,7 +215,7 @@ const findings: SecurityFinding[] = [
     category: "net",
     host: "192.0.2.77",
     severity: "info",
-    title: "Equipo nuevo en la red: 192.0.2.77",
+    title: "Device nuevo en la red: 192.0.2.77",
     detail: "Apareció hace 3 días (fabricante: Espressif, suele ser un enchufe o un sensor Wi-Fi). Si no lo reconocés, revisalo.",
     fix: "Ponele nombre en Red → Devices si es tuyo; si no, bloquealo en el router.",
     link: "#/red/dispositivos",
@@ -325,8 +325,8 @@ const checks: CheckDef[] = [
   { id: "docker_root", category: "docker", host: "server", title: "Containers como root", source: "docker inspect: Config.User", result: "info" },
   { id: "image_age", category: "docker", host: "server", title: "Imágenes viejas", source: "docker image inspect: Created", result: "ok", note: "la más vieja tiene 41 días" },
   { id: "image_cves", category: "docker", host: "server", title: "CVEs en imágenes", source: "trivy image --severity HIGH,CRITICAL", result: "skip", note: "solo corre con Buscar CVEs" },
-  { id: "lan_ports", category: "net", host: "lan", title: "Puertos peligrosos en la LAN", source: "puertos ya vistos por Red; nmap -F con Escanear puertos de la LAN", result: "crit", note: "telnet, smb, rdp, vnc y bases de datos" },
-  { id: "new_device", category: "net", host: "lan", title: "Equipos nuevos", source: "inventario de Red", result: "info" },
+  { id: "lan_ports", category: "net", host: "lan", title: "Puertos peligrosos en la LAN", source: "puertos ya vistos por Red; nmap -F con Port scan de la LAN", result: "crit", note: "telnet, smb, rdp, vnc y bases de datos" },
+  { id: "new_device", category: "net", host: "lan", title: "Devices nuevos", source: "inventario de Red", result: "info" },
   { id: "upnp", category: "net", host: "192.0.2.1", title: "UPnP en el router", source: "SSDP (M-SEARCH a 239.255.255.250)", result: "error", note: "el router no contestó en 3 s" },
   { id: "ts_funnel", category: "tailscale", host: "server", title: "Funnel", source: "tailscale funnel status --json", result: "crit", note: "1 accepted" },
   { id: "ts_key_expiry", category: "tailscale", host: "hub", title: "Vencimiento de la llave", source: "tailscale status --json: KeyExpiry", result: "warn" },
@@ -358,13 +358,13 @@ const st = {
 const every = (s: SettingsDoc) => Number(s.values["security.every"] ?? 21600);
 
 const HOW =
-  "100 − 25 por cada crit − 8 por cada warn − 1 por cada info (hasta 10), contando solo los hallazgos abiertos: los accepted no cuentan. A desde 90, B desde 75, C desde 60, D desde 40 y F debajo de 40.";
+  "Empieza en 100 y resta 25 por cada crit, 5 por cada warn (35 como mucho) y 1 por cada info (5 como mucho), contando los hallazgos open; los accepted no restan. Sin crit, la nota más baja es C. A desde 90, B desde 75, C desde 60, D desde 40 y F debajo de 40.";
 
 function summary(s: SettingsDoc): SecuritySummary {
   const open = findings.filter((f) => f.state === "open");
   const n = (sev: SecSeverity) => open.filter((f) => f.severity === sev).length;
   const counts = { ok: checks.filter((c) => c.result === "ok").length, info: n("info"), warn: n("warn"), crit: n("crit") };
-  const score = Math.max(0, 100 - 25 * counts.crit - 8 * counts.warn - Math.min(counts.info, 10));
+  const score = Math.max(0, 100 - 25 * counts.crit - Math.min(5 * counts.warn, 35) - Math.min(counts.info, 5));
   const grade = score >= 90 ? "A" : score >= 75 ? "B" : score >= 60 ? "C" : score >= 40 ? "D" : "F";
   const ev = every(s);
   return {
@@ -442,7 +442,7 @@ function startLan(pub: Publish, s: SettingsDoc) {
             resource: "tcp/445",
             severity: "info",
             title: "SMB abierto en 192.0.2.57",
-            detail: "El equipo 192.0.2.57 comparte archivos por SMB. Está bien si es un NAS o una PC que comparte carpetas a propósito; si no, apagalo.",
+            detail: "El device 192.0.2.57 comparte archivos por SMB. Está bien si es un NAS o una PC que comparte carpetas a propósito; si no, apagalo.",
             fix: "Revisá que la carpeta compartida pida usuario y que SMBv1 esté apagado.",
             link: "#/red",
             first_seen: Date.now(),
@@ -504,7 +504,7 @@ export function securityHandle(method: string, p: string, q: URLSearchParams, bo
     const b = (body ?? {}) as { lan_ports?: boolean; cves?: boolean };
     if (b.lan_ports) {
       if (!st.lan.available) return { status: 503, body: { error: "no está nmap en el server" } };
-      if (st.lan.running) return { status: 409, body: { error: "ya hay un escaneo de puertos de la LAN corriendo" } };
+      if (st.lan.running) return { status: 409, body: { error: "ya hay un port scan de la LAN corriendo" } };
       startLan(pub, s);
     } else if (b.cves) {
       if (!st.cve.tool) return { status: 503, body: { error: "no está trivy ni grype en el server" } };

@@ -178,7 +178,7 @@ func (m *Module) Settings() []core.Section {
 				Help: "Cada cuánto corren todos los chequeos en el server y se les pide el informe de seguridad a los agentes " +
 					"(lo mandan en su próximo envío). También corren al arrancar y con \"Escanear ahora\". Ninguno cambia nada: " +
 					"leen archivos y corren comandos que solo miran (ss, apt list, sshd -T...). Más corto es más al día a cambio " +
-					"de unos segundos de trabajo en cada equipo. El cambio vale desde el próximo escaneo.",
+					"de unos segundos de trabajo en cada host. El cambio vale desde el próximo escaneo.",
 			},
 			{
 				Key: "security.image_max_age_days", Label: "Antigüedad máxima de una imagen", Type: "number", Unit: "días", Default: 90, Min: f64(7), Max: f64(3650),
@@ -187,8 +187,8 @@ func (m *Module) Settings() []core.Section {
 					"API de Docker. El cambio vale desde el próximo escaneo.",
 			},
 			{
-				Key: "security.new_device_days", Label: "Equipo nuevo durante", Type: "number", Unit: "días", Default: 7, Min: f64(1), Max: f64(90),
-				Help: "Cuántos días un equipo que apareció en la red (según Red) figura como \"Equipo nuevo\". No cuentan los que ya " +
+				Key: "security.new_device_days", Label: "Device nuevo durante", Type: "number", Unit: "días", Default: 7, Min: f64(1), Max: f64(90),
+				Help: "Cuántos días un device que apareció en la red (según Red) figura como \"Device nuevo\". No cuentan los que ya " +
 					"estaban en el primer inventario ni los que tienen un nombre puesto en Red. El cambio vale desde el próximo escaneo.",
 			},
 			{

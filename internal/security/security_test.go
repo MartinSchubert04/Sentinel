@@ -86,8 +86,10 @@ func TestScore(t *testing.T) {
 		crit, warn, info, score int
 		grade                   string
 	}{
-		{0, 0, 0, 100, "A"}, {0, 1, 2, 90, "A"}, {0, 2, 0, 84, "B"}, {1, 0, 0, 75, "B"}, {1, 1, 0, 67, "C"},
-		{0, 0, 40, 90, "A"}, {2, 1, 0, 42, "D"}, {3, 3, 3, 0, "F"},
+		{0, 0, 0, 100, "A"}, {0, 1, 2, 93, "A"}, {0, 2, 0, 90, "A"}, {0, 3, 0, 85, "B"}, {1, 0, 0, 75, "B"},
+		{1, 1, 0, 70, "C"}, {0, 0, 40, 95, "A"}, {2, 1, 0, 45, "D"}, {3, 3, 3, 7, "F"}, {5, 0, 0, 0, "F"},
+		// Sin crit nunca baja de C: el primer escaneo real (8 warn, 17 info) daba 26.
+		{0, 8, 17, 60, "C"}, {0, 50, 50, 60, "C"},
 	} {
 		s, g := Score(c.crit, c.warn, c.info)
 		if s != c.score || g != c.grade {
@@ -250,7 +252,7 @@ func TestTailscale(t *testing.T) {
 	if _, ok := got["ts_keys|amigo-nas"]; ok {
 		t.Error("miró la llave de un nodo compartido")
 	}
-	if f := got["ts_shared|amigo-nas"]; f.Severity != sevInfo {
+	if f := got["ts_shared|shared"]; f.Severity != sevInfo || f.Title != "Nodo compartido: amigo-nas" {
 		t.Errorf("nodo compartido: %+v", f)
 	}
 	if f := got["ts_funnel|server.example.ts.net:443"]; f.Severity != sevCrit || !strings.Contains(f.Command, "--https=443 off") {
@@ -280,8 +282,10 @@ func TestHostAndDocker(t *testing.T) {
 		Firewall: &core.FirewallFacts{Tool: "none", InputPolicy: "accept"},
 		Updates:  &core.UpdateFacts{Source: "apt", Known: true, Pending: 5, Security: 2, Auto: new(bool), RebootRequired: true},
 		Kernel:   &core.KernelFacts{Running: "6.8.0-49-generic", Newest: "6.8.0-51-generic"},
-		Files:    []core.FilePerm{{Path: "/data/secrets.json", Kind: "secrets", Mode: "0640", Group: true}, {Path: "/srv/app/.env", Kind: "env", Mode: "0600"}},
-		Time:     &core.TimeFacts{Source: "timedatectl", Synced: false},
+		Files: []core.FilePerm{{Path: "/data/secrets.json", Kind: "secrets", Mode: "0640", Group: true}, {Path: "/srv/app/.env", Kind: "env", Mode: "0600"},
+			{Path: "/srv/a/.env", Kind: "env", Mode: "0644", Other: true}, {Path: "/srv/b/.env", Kind: "env", Mode: "0604", Other: true},
+			{Path: "/srv/b/prod.env", Kind: "env", Mode: "0644", Other: true}},
+		Time: &core.TimeFacts{Source: "timedatectl", Synced: false},
 		Docker: &core.DockerFacts{Containers: []core.DockerContainer{
 			{Name: "db", Image: "postgres:latest", ImageCreated: now.Add(-200 * 24 * time.Hour).Unix(), State: "running", Privileged: true,
 				DockerSock: true, CapAdd: []string{"SYS_ADMIN"}, Ports: []core.DockerPort{{IP: "0.0.0.0", Port: 5432, Private: 5432, Proto: "tcp"}}},
@@ -312,25 +316,24 @@ func TestHostAndDocker(t *testing.T) {
 		{"listen", "", sevInfo}, // 8080 (java) juntos
 		{"listen", "tcp/6379", "-"},
 		{"firewall", "", sevWarn},
-		{"updates", "security", sevWarn},
-		{"updates", "pending", sevInfo},
+		{"updates", "packages", sevWarn},
 		{"updates", "unattended-upgrades", sevInfo},
 		{"updates", "reboot", sevWarn},
-		{"kernel", "", sevWarn},
+		{"kernel", "", "-"}, // va en "Falta reiniciar"
 		{"files", "/data/secrets.json", sevWarn},
-		{"files", "/srv/app/.env", "-"},
+		{"files", "env", sevWarn},
 		{"disk", "/", sevWarn},
 		{"time", "", sevWarn},
 		{"docker_privileged", "db", sevWarn},
 		{"docker_sock", "db", sevWarn},
 		{"docker_sock", "proxy", "-"},
 		{"docker_net", "db/caps", sevWarn},
-		{"docker_net", "web/host", sevInfo},
+		{"docker_net", "host", sevInfo},
 		{"docker_root", "", sevInfo},
-		{"docker_images", "db", sevInfo},
+		{"docker_images", "latest", sevInfo},
 		{"docker_health", "web/health", sevWarn},
 		{"docker_health", "restart", sevInfo},
-		{"docker_ports", "db/tcp/5432", sevWarn},
+		{"docker_ports", "db/ports", sevWarn},
 	}
 	for _, c := range checks {
 		if s := sev(c.check, c.res); s != c.want {
@@ -339,6 +342,27 @@ func TestHostAndDocker(t *testing.T) {
 	}
 	if l := got["listen"]; len(l) != 2 || !strings.Contains(l[1].Detail, "tcp/8080 (java") || strings.Contains(l[1].Detail, "5432") {
 		t.Errorf("listen: %+v", l)
+	}
+	one := func(check, res string) Finding {
+		for _, x := range got[check] {
+			if x.Resource == res {
+				return x
+			}
+		}
+		return Finding{}
+	}
+	if e := one("files", "env"); len(got["files"]) != 2 || !strings.Contains(e.Title, "3 archivos") || e.Command != "sudo chmod o-rwx /srv/a/.env /srv/b/.env /srv/b/prod.env" ||
+		strings.Contains(e.Detail, "/srv/app/.env") {
+		t.Errorf(".env: %+v", got["files"])
+	}
+	if rb := one("updates", "reboot"); !strings.Contains(rb.Detail, "actualizaciones instaladas") || !strings.Contains(rb.Detail, "6.8.0-51") {
+		t.Errorf("reiniciar: %+v", rb)
+	}
+	if u := got["updates"]; len(u) != 3 { // paquetes, unattended-upgrades y reiniciar
+		t.Errorf("updates: %+v", u)
+	}
+	if p := one("docker_ports", "db/ports"); !strings.Contains(p.Command, "127.0.0.1:5432:5432") {
+		t.Errorf("puertos: %+v", p)
 	}
 	if results["ssh"] != resSkip || results["users"] != resErr {
 		t.Errorf("resultados: %+v", results)
@@ -366,8 +390,9 @@ func TestNet(t *testing.T) {
 			got[f.Check+"|"+f.Resource] = f.Severity
 		}
 	}
-	want := map[string]string{"net_ports|cam/tcp/23": sevCrit, "net_ports|cam/http": sevInfo, "net_ports|r/http": sevInfo,
-		"net_new|x": sevInfo, "net_unknown|x": sevInfo}
+	// x es nuevo y desconocido: figura una vez, como nuevo.
+	want := map[string]string{"net_ports|cam/tcp/23": sevCrit, "net_ports|http": sevInfo, "net_ports|r/http": sevInfo,
+		"net_new|new": sevInfo}
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("%s = %q, quería %q (todo: %v)", k, got[k], v, got)
@@ -398,8 +423,8 @@ func TestSentinelAndHome(t *testing.T) {
 			got[f.Check+"|"+f.Resource] = f.Severity
 		}
 	}
-	want := map[string]string{"sentinel_listen|0.0.0.0:8787": sevInfo, "sentinel_login|": sevWarn, "sentinel_hosts|*": sevWarn,
-		"sentinel_hosts|203.0.113.5": sevWarn, "sentinel_hosts|sentinel.example.com": sevInfo, "sentinel_agents|pc": sevWarn}
+	// Escuchar en la red y no tener login son un solo hallazgo; los nombres raros, otro.
+	want := map[string]string{"sentinel_login|": sevWarn, "sentinel_hosts|allowed": sevWarn, "sentinel_agents|pc": sevWarn}
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("%s = %q, quería %q (todo: %v)", k, got[k], v, got)
@@ -423,8 +448,7 @@ func TestSentinelAndHome(t *testing.T) {
 			got[f.Check+"|"+f.Resource] = f.Severity
 		}
 	}
-	want = map[string]string{"ha_updates|update.home_assistant_core_update": sevWarn, "ha_updates|update.zigbee_firmware": sevInfo,
-		"ha_integrations|camaras/": sevInfo, "ha_users|token": sevWarn}
+	want = map[string]string{"ha_updates|updates": sevWarn, "ha_integrations|camaras/": sevInfo, "ha_users|token": sevWarn}
 	for k, v := range want {
 		if got[k] != v {
 			t.Errorf("%s = %q, quería %q (todo: %v)", k, got[k], v, got)
@@ -532,4 +556,91 @@ func TestStart(t *testing.T) {
 	if s := h.m.Summary(); s.LastScan == nil || s.LastScan.Trigger != "start" || s.NextAt == nil {
 		t.Fatalf("resumen: %+v", s)
 	}
+}
+
+// Los updates de HACS y de integraciones son info y van todos en un hallazgo.
+func TestHomeUpdatesGrouped(t *testing.T) {
+	hf := &core.HomeFacts{Configured: true, Connected: true, Updates: []core.HomeUpdate{
+		{EntityID: "update.hacs_update", Name: "HACS", On: true, Installed: "2.0.0", Latest: "2.0.1"},
+		{EntityID: "update.button_card_update", Name: "button-card", On: true},
+		{EntityID: "update.kiosk_mode_update", Name: "Kiosk Mode", On: true},
+		{EntityID: "update.otro", Name: "Otro", On: true, Skipped: true},
+	}}
+	var fs []Finding
+	for _, r := range homeRuns(hf) {
+		if r.Check == "ha_updates" {
+			fs = r.Findings
+		}
+	}
+	if len(fs) != 1 || fs[0].Severity != sevInfo || fs[0].Title != "3 updates disponibles en Home Assistant" ||
+		!strings.Contains(fs[0].Detail, "HACS 2.0.0 → 2.0.1; button-card; Kiosk Mode") {
+		t.Fatalf("updates de HA: %+v", fs)
+	}
+}
+
+// Los hallazgos con la forma de antes de juntarlos se borran al migrar (no quedan como resolved,
+// porque nadie los arregló) y el escaneo siguiente crea el que los junta.
+func TestMigrateGrouped(t *testing.T) {
+	h := newHarness(t)
+	h.facts.Files = []core.FilePerm{{Path: "/srv/a/.env", Kind: "env", Mode: "0644", Other: true}, {Path: "/srv/b/.env", Kind: "env", Mode: "0644", Other: true}}
+	h.facts.SSH.KbdInteractive = "yes"
+	// Lo que guardaba la v1.2.0: un hallazgo por .env, uno por kernel y uno por keyboard-interactive.
+	old := []struct{ check, res, title string }{
+		{"files", "/srv/a/.env", ".env legible por cualquier usuario"},
+		{"files", "/srv/b/.env", ".env legible por cualquier usuario"},
+		{"kernel", "", "Kernel nuevo instalado sin reiniciar"},
+		{"updates", "security", "2 actualizaciones de seguridad pendientes"},
+		{"ssh", "KbdInteractiveAuthentication", "SSH acepta keyboard-interactive"},
+		{"ha_updates", "update.hacs_update", "Update disponible: HACS"},
+	}
+	for _, o := range old {
+		f := &Finding{ID: findingID(o.check, "server", o.res), Check: o.check, Category: catServer, Host: "server", Resource: o.res,
+			Severity: sevWarn, Title: o.title, FirstSeen: 1, LastSeen: 1, present: true}
+		if err := h.m.db.save([]*Finding{f}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// La migración corre en New: se vuelve a la versión anterior y se reabre.
+	if _, err := h.env.DB.Exec(`UPDATE schema_versions SET version = 1 WHERE module = 'security'`); err != nil {
+		t.Fatal(err)
+	}
+	h.reopen()
+	if n := len(h.m.Findings(Filter{})); n != 0 {
+		t.Fatalf("quedaron %d hallazgos viejos: %+v", n, h.m.Findings(Filter{}))
+	}
+	h.scan()
+	var files, ssh []Finding
+	for _, f := range h.m.Findings(Filter{}) {
+		switch f.Check {
+		case "files":
+			files = append(files, f)
+		case "ssh":
+			ssh = append(ssh, f)
+		}
+	}
+	if len(files) != 1 || files[0].Resource != "env" || files[0].State != stOpen {
+		t.Fatalf(".env: %+v", files)
+	}
+	if len(ssh) != 1 || !strings.Contains(ssh[0].Command, "'PasswordAuthentication no' 'KbdInteractiveAuthentication no'") {
+		t.Fatalf("ssh: %+v", ssh)
+	}
+}
+
+// Firewall de Windows: un hallazgo para todos los perfiles, con un comando por arreglo.
+func TestWindowsFirewallGrouped(t *testing.T) {
+	f := &core.SecurityFacts{OS: "windows", Firewall: &core.FirewallFacts{Tool: "windows", Profiles: []core.FirewallProfile{
+		{Name: "Domain", Enabled: false}, {Name: "Private", Enabled: true, DefaultInbound: "Block"},
+		{Name: "Public", Enabled: false}, {Name: "Guest", Enabled: true, DefaultInbound: "Allow"}}}}
+	for _, r := range hostRuns(hostCtx{host: "pc", category: catAgents, now: time.Now()}, f) {
+		if r.Check != "firewall" {
+			continue
+		}
+		if len(r.Findings) != 1 || r.Findings[0].Resource != "profiles" ||
+			r.Findings[0].Command != "Set-NetFirewallProfile -Profile Domain,Public -Enabled True\nSet-NetFirewallProfile -Profile Guest -DefaultInboundAction Block" ||
+			!strings.Contains(r.Findings[0].Detail, "los perfiles Domain y Public") {
+			t.Fatalf("firewall: %+v", r.Findings)
+		}
+		return
+	}
+	t.Fatal("no corrió el firewall")
 }

@@ -59,7 +59,7 @@ func (m *Module) StartCVE() error {
 
 var (
 	errNoCVETool = &apiErr{503, "no hay trivy ni grype instalados en el server"}
-	errNoNmap    = &apiErr{503, "el escaneo de puertos necesita nmap en el server y el módulo Red"}
+	errNoNmap    = &apiErr{503, "el port scan necesita nmap en el server y el módulo Red"}
 )
 
 // cveCounts es lo que encontró el escáner en una imagen.

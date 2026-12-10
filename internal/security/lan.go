@@ -45,7 +45,7 @@ func (m *Module) lanScan(ctx context.Context) {
 	m.lan = LANScan{Running: true, Total: len(ids), Started: m.now().UnixMilli()}
 	m.mu.Unlock()
 	m.publish(true)
-	m.log("info", "escaneo de puertos de la LAN", "equipos", len(ids))
+	m.log("info", "port scan de la LAN", "devices", len(ids))
 	var firstErr string
 	for i, id := range ids {
 		if ctx.Err() != nil {

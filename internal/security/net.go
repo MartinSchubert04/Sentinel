@@ -61,7 +61,7 @@ func netRuns(devs []netDevice, ready bool, now time.Time, newDays int) []*run {
 		newRun("net_unknown", catNet, host), newRun("net_scan", catNet, host), newRun("net_router", catNet, host)
 	router.skip("Desde adentro de la LAN no se puede saber si el admin del router responde desde internet. Probalo desde afuera (con los datos del celular, a la IP pública) y revisá en el router que la administración remota y UPnP estén apagados.")
 	if !ready {
-		note := "Red todavía no mandó la lista de equipos (o el módulo net no está)"
+		note := "Red todavía no mandó la lista de devices (o el módulo net no está)"
 		return []*run{ports.skip(note), newr.skip(note), unk.skip(note), scan.skip(note), router}
 	}
 	var lan []*netDevice
@@ -77,6 +77,9 @@ func netRuns(devs []netDevice, ready bool, now time.Time, newDays int) []*run {
 		}
 	}
 	scanned, oldest := 0, int64(0)
+	// Lo que se arregla igual en todos (ponerle nombre en Red, prender https) va en un solo
+	// hallazgo con la lista.
+	var plainDevs, plainText, newDevs, newText, unkDevs, unkText []string
 	for _, d := range lan {
 		if d.PortsAt > 0 {
 			scanned++
@@ -103,7 +106,7 @@ func netRuns(devs []netDevice, ready bool, now time.Time, newDays int) []*run {
 			}
 			ports.add(sev, d.ID+"/"+key, fmt.Sprintf("%s abierto en %s", rp.Name, d.label()),
 				fmt.Sprintf("El último escaneo encontró %s (%s) abierto en %s: %s.", rp.Name, key, d.label(), rp.Why),
-				"Si no lo usás, apagalo en el equipo (o en su app). Si lo usás, que pida usuario y contraseña propios (no los de fábrica).",
+				"Si no lo usás, apagalo en el device (o en su app). Si lo usás, que pida usuario y contraseña propios (no los de fábrica).",
 				"nmap -Pn -sV -p "+strconv.Itoa(p.Port)+" "+d.IP, d.link())
 		}
 		// Panel web sin TLS.
@@ -119,9 +122,8 @@ func netRuns(devs []netDevice, ready bool, now time.Time, newDays int) []*run {
 			for i, p := range plain {
 				ps[i] = strconv.Itoa(p)
 			}
-			ports.add(sevInfo, d.ID+"/http", "Panel web sin TLS en "+d.label(),
-				fmt.Sprintf("%s tiene una página web en http (puerto %s) y no en https: el usuario y la contraseña viajan sin cifrar por la LAN.", d.label(), strings.Join(ps, ", ")),
-				"Si el equipo lo permite, prendé https; si no, entrá solo desde la LAN de confianza (o publicalo por tailscale serve desde el server).", "", d.link())
+			plainDevs = append(plainDevs, d.ID)
+			plainText = append(plainText, fmt.Sprintf("%s (puerto %s)", d.label(), strings.Join(ps, ", ")))
 		}
 		if d.Gateway && len(plain) > 0 && !hasTLS {
 			ports.add(sevInfo, d.ID+"/http", "El admin del router es http sin TLS",
@@ -130,27 +132,42 @@ func netRuns(devs []netDevice, ready bool, now time.Time, newDays int) []*run {
 		}
 		named := d.Override != nil && d.Override.Name != ""
 		// Equipos nuevos: aparecieron después del primer inventario y hace pocos días.
-		if !named && newDays > 0 && d.FirstSeen > baseline+86400_000 && now.UnixMilli()-d.FirstSeen < int64(newDays)*86400_000 {
-			newr.add(sevInfo, d.ID, "Equipo nuevo en la red: "+d.label(),
-				fmt.Sprintf("%s apareció por primera vez hace %s (fabricante: %s).", d.label(), ago(now, d.FirstSeen), nz(d.Vendor, "desconocido")),
-				"Si es tuyo, ponele un nombre en Red (así deja de figurar como nuevo). Si no lo reconocés, cambiá la contraseña del wifi.", "", d.link())
+		isNew := !named && newDays > 0 && d.FirstSeen > baseline+86400_000 && now.UnixMilli()-d.FirstSeen < int64(newDays)*86400_000
+		if isNew {
+			newDevs = append(newDevs, d.ID)
+			newText = append(newText, fmt.Sprintf("%s (hace %s, fabricante: %s)", d.label(), ago(now, d.FirstSeen), nz(d.Vendor, "desconocido")))
 		}
-		if !named && d.Kind == "other" && d.Vendor == "" && d.Hostname == "" && d.HA == nil && d.Tailscale == nil && !d.RandomMAC && d.HostID == "" {
-			unk.add(sevInfo, d.ID, "Equipo desconocido: "+d.label(),
-				d.label()+" no tiene nombre, fabricante ni tipo: no se sabe qué es.",
-				"Fijate en el router qué es (por la MAC) y ponele nombre y tipo en Red. Si no es tuyo, cambiá la contraseña del wifi.", "", d.link())
+		// Uno nuevo sin datos ya figura como nuevo: no se repite como desconocido.
+		if !isNew && !named && d.Kind == "other" && d.Vendor == "" && d.Hostname == "" && d.HA == nil && d.Tailscale == nil && !d.RandomMAC && d.HostID == "" {
+			unkDevs = append(unkDevs, d.ID)
+			unkText = append(unkText, d.label())
 		}
 	}
-	newr.Note = plural(len(lan), "equipo en la LAN", "equipos en la LAN")
+	if len(plainDevs) > 0 {
+		ports.add(sevInfo, "http", listTitle(plainText, "Panel web sin TLS en ", "devices con panel web sin TLS"),
+			"Tienen una página web en http y no en https: el usuario y la contraseña viajan sin cifrar por la LAN. "+listMax(plainText, 20)+".",
+			"Si el device lo permite, prendé https; si no, entrá solo desde la LAN de confianza (o publicalo por tailscale serve desde el server).", "", devsLink(plainDevs))
+	}
+	if len(newDevs) > 0 {
+		newr.add(sevInfo, "new", listTitle(newText, "Device nuevo en la red: ", "devices nuevos en la red"),
+			"Aparecieron por primera vez en los últimos "+plural(newDays, "día", "días")+": "+listMax(newText, 20)+".",
+			"Si son tuyos, ponele nombre en Red (así dejan de figurar como nuevos). Si alguno no lo reconocés, cambiá la contraseña del wifi.", "", devsLink(newDevs))
+	}
+	if len(unkDevs) > 0 {
+		unk.add(sevInfo, "unknown", listTitle(unkText, "Device desconocido: ", "devices desconocidos"),
+			"No tienen nombre, fabricante ni tipo: no se sabe qué son. "+listMax(unkText, 20)+".",
+			"Fijate en el router qué son (por la MAC) y ponele nombre y tipo en Red. Si alguno no es tuyo, cambiá la contraseña del wifi.", "", devsLink(unkDevs))
+	}
+	newr.Note = plural(len(lan), "device en la LAN", "devices en la LAN")
 	unk.Note = newr.Note
 	if len(lan) > 0 && scanned == 0 {
 		scan.add(sevInfo, "", "Nunca se escanearon los puertos de la LAN",
-			"Ningún equipo de la LAN tiene escaneo de puertos: no se sabe si alguno tiene Telnet, FTP, SMB o una base de datos abierta.",
-			"Usá \"Escanear puertos de la LAN\" acá arriba (nmap -F de a un equipo, tarda unos minutos).", "", "#/seguridad")
+			"Ningún device de la LAN tiene port scan: no se sabe si alguno tiene Telnet, FTP, SMB o una base de datos abierta.",
+			"Usá \"Port scan de la LAN\" acá arriba (nmap -F de a un device, tarda unos minutos).", "", "#/seguridad")
 	} else if len(lan) > 0 {
-		scan.Note = fmt.Sprintf("%d de %d equipos escaneados; el escaneo más viejo es de hace %s", scanned, len(lan), ago(now, oldest))
+		scan.Note = fmt.Sprintf("%d de %d devices con port scan; el más viejo es de hace %s", scanned, len(lan), ago(now, oldest))
 	}
-	ports.Note = fmt.Sprintf("%d equipos con escaneo de puertos", scanned)
+	ports.Note = fmt.Sprintf("%d devices con port scan", scanned)
 	return []*run{ports, newr, unk, scan, router}
 }
 
@@ -164,4 +181,25 @@ func ago(now time.Time, ms int64) string {
 		return fmt.Sprintf("%d h", s/3600)
 	}
 	return fmt.Sprintf("%d días", s/86400)
+}
+
+// listTitle: con uno, prefijo + su nombre (sin lo que va entre paréntesis); con varios,
+// "N <plural>".
+func listTitle(items []string, one, many string) string {
+	if len(items) == 1 {
+		l := items[0]
+		if k := strings.Index(l, " ("); k > 0 {
+			l = l[:k]
+		}
+		return one + l
+	}
+	return fmt.Sprintf("%d %s", len(items), many)
+}
+
+// devsLink: el device si es uno, la lista de Red si son varios.
+func devsLink(ids []string) string {
+	if len(ids) == 1 {
+		return "#/red/dispositivos/" + url.PathEscape(ids[0])
+	}
+	return "#/red/dispositivos"
 }

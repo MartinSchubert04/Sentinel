@@ -41,7 +41,7 @@
     if (!s) return "";
     if (!s.lan_scan.available) return s.lan_scan.error || "No está nmap en el server: instalalo para escanear los puertos de la LAN.";
     const last = s.lan_scan.ended ? ` Último: ${ago(s.lan_scan.ended, tick.now)}.` : "";
-    return `Corre nmap -F contra cada equipo de la red, de a uno. Tarda unos minutos.${last}`;
+    return `Corre nmap -F contra cada device de la red, de a uno. Tarda unos minutos.${last}`;
   });
   const cveTitle = $derived.by(() => {
     if (!s) return "";
@@ -80,7 +80,7 @@
         <!-- El tooltip va en un span: un botón deshabilitado no recibe el mouse. -->
         <span class="tipwrap" title={lanTitle}><button class="btn" disabled={!s.lan_scan.available || s.lan_scan.running || asked.lan} onclick={() => run("lan")}>
           <Radar size={14} />
-          {#if s.lan_scan.running}Puertos de la LAN <span class="num">{s.lan_scan.done}/{s.lan_scan.total}</span>{:else}Escanear puertos de la LAN{/if}
+          {#if s.lan_scan.running}Port scan <span class="num">{s.lan_scan.done}/{s.lan_scan.total}</span>{:else}Port scan de la LAN{/if}
         </button></span>
         <span class="tipwrap" title={cveTitle}><button class="btn" disabled={!s.cve.tool || s.cve.running || asked.cve} onclick={() => run("cve")}>
           <Bug size={14} />
@@ -104,7 +104,7 @@
           <span style="width: {s.lan_scan.total ? (100 * s.lan_scan.done) / s.lan_scan.total : 0}%"></span>
         </div>
       {/if}
-      {#if s.lan_scan.error && s.lan_scan.available}<p class="err">El escaneo de puertos de la LAN falló: {s.lan_scan.error}</p>{/if}
+      {#if s.lan_scan.error && s.lan_scan.available}<p class="err">El port scan de la LAN falló: {s.lan_scan.error}</p>{/if}
       {#if !s.lan_scan.available}<p class="meta">{s.lan_scan.error || "No está nmap en el server: no se pueden escanear los puertos de la LAN."}</p>{/if}
       {#if !s.cve.tool}<p class="meta">Para buscar CVEs en las imágenes, instalá trivy o grype en el server.</p>{/if}
       {#if s.cve.error}<p class="err">La búsqueda de CVEs falló: {s.cve.error}</p>{/if}

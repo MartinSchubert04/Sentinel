@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -39,27 +40,41 @@ func homeRuns(h *core.HomeFacts) []*run {
 	}
 	link := "#/hogar"
 	ver.Note = nz(h.Version, "versión desconocida")
-	n := 0
+	// Un solo hallazgo con la lista: se actualizan todos desde el mismo lugar. Es warn si entre
+	// ellos está Core, el sistema operativo o el Supervisor; si son de HACS o de integraciones, info.
+	var names, coreNames []string
 	for _, u := range h.Updates {
 		if !u.On || u.Skipped {
 			continue
 		}
-		n++
-		isCore := strings.Contains(u.EntityID, "home_assistant_core") || strings.Contains(u.EntityID, "home_assistant_operating_system") ||
-			strings.Contains(u.EntityID, "home_assistant_supervisor")
-		sev := sevInfo
-		if isCore {
-			sev = sevWarn
-		}
-		vers := ""
+		name := nz(u.Name, u.EntityID)
 		if u.Installed != "" && u.Latest != "" {
-			vers = " " + u.Installed + " → " + u.Latest
+			name += " " + u.Installed + " → " + u.Latest
 		}
-		upd.add(sev, u.EntityID, "Update disponible: "+nz(u.Name, u.EntityID)+vers,
-			fmt.Sprintf("%s (%s) tiene una versión nueva%s. Las versiones nuevas traen arreglos de seguridad.", nz(u.Name, u.EntityID), u.EntityID, vers),
+		if strings.Contains(u.EntityID, "home_assistant_core") || strings.Contains(u.EntityID, "home_assistant_operating_system") ||
+			strings.Contains(u.EntityID, "home_assistant_supervisor") {
+			coreNames = append(coreNames, name)
+		} else {
+			names = append(names, name)
+		}
+	}
+	if n := len(coreNames) + len(names); n > 0 {
+		sev, title := sevInfo, plural(n, "update disponible en Home Assistant", "updates disponibles en Home Assistant")
+		if len(coreNames) > 0 {
+			sev = sevWarn
+			title = "Update disponible: " + strings.Join(coreNames, ", ")
+			if len(names) > 0 {
+				title += fmt.Sprintf(" y %d más", len(names))
+			}
+		} else if n == 1 {
+			title = "Update disponible: " + names[0]
+		}
+		upd.add(sev, "updates", title,
+			"Tienen versión nueva: "+strings.Join(append(coreNames, names...), "; ")+". Las versiones nuevas traen arreglos de seguridad"+
+				ifStr(len(coreNames) > 0, ", y los de Core y el sistema son los que más importan")+".",
 			"Actualizá desde Home Assistant (Configuración → Actualizaciones), con un backup antes.", "", link)
 	}
-	upd.Note = fmt.Sprintf("%d entidades update.*, %d con versión nueva", len(h.Updates), n)
+	upd.Note = fmt.Sprintf("%d entidades update.*, %d con versión nueva", len(h.Updates), len(coreNames)+len(names))
 	for _, f := range h.Failed {
 		name := nz(f.Name, f.Domain)
 		if f.Title != "" && f.Title != name {
@@ -119,40 +134,44 @@ func sentinelRuns(in sentinelIn) []*run {
 		lst.skip("no se sabe dónde escucha")
 		login.skip("no se sabe dónde escucha")
 	} else {
-		for _, a := range exposed {
-			h, _, _ := net.SplitHostPort(a)
-			what := "una IP de la LAN"
-			if addrKind(h) == "all" {
-				what = "todas las interfaces"
-			}
-			lst.add(sevInfo, a, "Sentinel escucha en "+a,
-				"Sentinel escucha en "+a+" ("+what+"), además de localhost, docker0 y Tailscale: se puede entrar desde la red.",
-				"Sacá esa dirección de SENTINEL_LISTEN en /etc/default/sentinel (con localhost, la IP de docker0 para HA y tailscale serve alcanza) y reiniciá el servicio.",
-				"sudoedit /etc/default/sentinel && sudo systemctl restart sentinel", settings)
-		}
+		// Escuchar en la red y no tener login se arreglan igual (SENTINEL_LISTEN): un solo
+		// hallazgo, en sentinel_login; sentinel_listen queda como nota.
 		lst.Note = "escucha en " + strings.Join(in.listen, ", ")
 		if len(exposed) > 0 {
+			lst.Note += "; se ve desde la red (ver Login)"
 			login.add(sevWarn, "", "Sentinel no tiene login y se ve desde la red",
-				"Sentinel no pide usuario ni contraseña y escucha en "+strings.Join(exposed, ", ")+": cualquiera de la LAN ve todo (hosts, logs, Hogar) y puede cambiar los settings.",
-				"Dejalo escuchar solo en localhost, docker0 y Tailscale (tailscale serve lo publica al tailnet con https).",
+				"Sentinel no pide usuario ni contraseña y escucha en "+strings.Join(exposed, ", ")+", además de localhost, docker0 y Tailscale: cualquiera de la LAN ve todo (hosts, logs, Hogar) y puede cambiar los settings.",
+				"Sacá esas direcciones de SENTINEL_LISTEN en /etc/default/sentinel (con localhost, la IP de docker0 para HA y tailscale serve alcanza) y reiniciá el servicio.",
 				"sudoedit /etc/default/sentinel && sudo systemctl restart sentinel", settings)
 		} else {
-			login.Note = "sin login, pero solo se llega desde este equipo, los containers y el tailnet"
+			login.Note = "sin login, pero solo se llega desde este host, los containers y el tailnet"
 		}
 	}
-	// Nombres permitidos raros.
+	// Nombres permitidos raros: un solo hallazgo, se arreglan en el mismo setting.
+	var odd, oddNames []string
+	oddSev := sevInfo
 	for _, h := range in.allowed {
 		name := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(h)), ".")
-		if name == "" {
+		if name == "" || slices.Contains(oddNames, name) {
 			continue
 		}
 		why, sev := allowedOdd(name)
 		if why == "" {
 			continue
 		}
-		hosts.add(sev, name, "Nombre permitido raro: "+name,
-			"core.allowed_hosts tiene "+name+": "+why,
-			"Sacalo de Settings → General → Nombres permitidos si no es a propósito.", "", settings)
+		if sev == sevWarn {
+			oddSev = sevWarn
+		}
+		oddNames = append(oddNames, name)
+		odd = append(odd, name+": "+why)
+	}
+	if len(odd) > 0 {
+		title := "Nombre permitido raro: " + oddNames[0]
+		if len(odd) > 1 {
+			title = fmt.Sprintf("%d nombres permitidos raros: %s", len(odd), strings.Join(oddNames, ", "))
+		}
+		hosts.add(oddSev, "allowed", title, "core.allowed_hosts tiene "+strings.Join(odd, " ")+"",
+			"Sacalos de Settings → General → Nombres permitidos si no son a propósito.", "", settings)
 	}
 	hosts.Note = plural(len(in.allowed), "nombre permitido", "nombres permitidos") + " además de localhost y los de Tailscale"
 	// Versión de los agentes.
@@ -171,7 +190,7 @@ func sentinelRuns(in sentinelIn) []*run {
 		}
 		agents.add(sev, s.ID, fmt.Sprintf("Agente de %s desactualizado (%s; el server es %s)", nz(s.Name, s.ID), s.Version, in.version),
 			fmt.Sprintf("El agente de %s es la %s y el server la %s: le pueden faltar arreglos y datos nuevos (como el informe de seguridad).", nz(s.Name, s.ID), s.Version, in.version),
-			"Actualizalo en ese equipo (Linux con sudo; en Windows, PowerShell como administrador).",
+			"Actualizalo en ese host (Linux con sudo; en Windows, PowerShell como administrador).",
 			agentUpdateCmd(s.OS), "#/hosts/"+url.PathEscape(s.ID))
 	}
 	agents.Note = fmt.Sprintf("%d agentes atrasados respecto de la %s", behind, in.version)
@@ -190,7 +209,7 @@ func allowedOdd(name string) (string, string) {
 		case ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || cgnat.Contains(ip):
 			return "", ""
 		}
-		return "es una IP pública: si apunta a este equipo, Sentinel está expuesto a internet.", sevWarn
+		return "es una IP pública: si apunta a este host, Sentinel está expuesto a internet.", sevWarn
 	}
 	for _, suf := range []string{".ts.net", ".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain", ".localhost"} {
 		if strings.HasSuffix(name, suf) {
@@ -200,7 +219,7 @@ func allowedOdd(name string) (string, string) {
 	if !strings.Contains(name, ".") {
 		return "", "" // nombre corto de la LAN
 	}
-	return "es un dominio público: asegurate de que sea tuyo y de que no publique Sentinel en internet (si alguien lo controla, puede apuntarlo a este equipo).", sevInfo
+	return "es un dominio público: asegurate de que sea tuyo y de que no publique Sentinel en internet (si alguien lo controla, puede apuntarlo a este host).", sevInfo
 }
 
 func majorMinor(v string) string {
@@ -247,7 +266,7 @@ func agentReportRuns(hosts map[string]*hostSnap, agents map[string]*agentState, 
 		case a != nil && a.asks >= 3 && now.Sub(a.firstAsk) >= 5*time.Minute:
 			r.add(sevInfo, "", "El agente de "+nz(s.Name, s.ID)+" no informa seguridad: actualizalo",
 				fmt.Sprintf("Se le pidió el informe de seguridad %d veces y no lo mandó: es un agente viejo (%s) que no lo sabe hacer. Sin eso no se revisan su SSH, firewall, actualizaciones ni puertos.", a.asks, nz(s.Version, "versión desconocida")),
-				"Actualizá el agente en ese equipo (Linux con sudo; en Windows, PowerShell como administrador).", agentUpdateCmd(s.OS), link)
+				"Actualizá el agente en ese host (Linux con sudo; en Windows, PowerShell como administrador).", agentUpdateCmd(s.OS), link)
 		case !s.Online:
 			r.skip("el host está offline")
 		default:

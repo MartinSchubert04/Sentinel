@@ -341,8 +341,20 @@ se reabre con la primera vez de antes (y sigue accepted si lo estaba). `Check`: 
 source, category, host, result: ok\|info\|warn\|crit\|skip\|error, note, ran_at, open}`. Un
 chequeo que no se pudo hacer (skip o error) no toca los hallazgos que había.
 
-**Score**: `100 − 25·crit − 8·warn − min(info, 10)` contando los open (los accepted no
-cuentan); A desde 90, B desde 75, C desde 60, D desde 40, F debajo.
+**Score**: `100 − 25·crit − min(5·warn, 35) − min(info, 5)` contando los open (los accepted no
+cuentan); A desde 90, B desde 75, C desde 60, D desde 40, F debajo. Con los topes, sin crit la
+nota más baja es C: muchos warn o info no pesan como un crit.
+
+**Un arreglo, un hallazgo.** Lo que se arregla con el mismo comando o en el mismo lugar va en
+un solo hallazgo con la lista en el detalle: los `.env` (un `chmod` con todas las rutas),
+"Falta reiniciar" (actualizaciones que lo piden y un kernel más nuevo), SSH con contraseña
+(`PasswordAuthentication` y `KbdInteractiveAuthentication`), los paquetes pendientes (warn si
+alguno es de seguridad), los perfiles del firewall de Windows, los puertos sensibles de cada
+container, los containers con red host, las imágenes `:latest` viejas, los devices nuevos,
+desconocidos o con panel web sin TLS, los nodos compartidos, los updates de Home Assistant,
+los nombres permitidos raros y "Sentinel no tiene login y se ve desde la red" (que incluye
+dónde escucha). La migración 2 borra los hallazgos con la forma de antes (no se arreglaron:
+se juntaron).
 
 **Tablas**: `security_findings` (borra los resueltos de más de `security.history_days` y, si
 falta lugar, los resueltos más viejos), `security_checks`, `security_facts` (el último informe
@@ -358,36 +370,36 @@ mandan en el push; el agente de Linux corre con `DynamicUser`, así que lo que n
 | Check | Categoría | Qué marca | Fuente |
 |---|---|---|---|
 | `listen` | Server/Agentes | puertos en todas las interfaces o en la LAN: crit telnet y la API de Docker sin TLS, warn FTP/VNC/RDP/SMB y bases de datos, info MQTT y UPnP; el resto junto como info. Localhost, Tailscale y docker0 no cuentan | `ss -Htulpn` (sin ss, `/proc/net/tcp*`); Windows: `Get-NetTCPConnection` |
-| `ssh` | Server/Agentes | `PasswordAuthentication yes` y `KbdInteractive` (warn), `PermitRootLogin yes` (warn; crit si además acepta contraseñas), `PermitEmptyPasswords` (crit) | `sshd -T` o `sshd_config` + `sshd_config.d` (Include, gana el primero) |
-| `firewall` | Server/Agentes | sin firewall o con entrada abierta (warn) | `ufw.conf`, `nft list ruleset`, `iptables -S INPUT`; Windows: `Get-NetFirewallProfile` |
+| `ssh` | Server/Agentes | `PasswordAuthentication yes` o `KbdInteractive` (un warn), `PermitRootLogin yes` (warn; crit si además acepta contraseñas), `PermitEmptyPasswords` (crit) | `sshd -T` o `sshd_config` + `sshd_config.d` (Include, gana el primero) |
+| `firewall` | Server/Agentes | sin firewall o con entrada abierta (warn; en Windows, uno para todos los perfiles) | `ufw.conf`, `nft list ruleset`, `iptables -S INPUT`; Windows: `Get-NetFirewallProfile` |
 | `intrusion` | Server | SSH expuesto sin fail2ban ni CrowdSec (info) | `/proc/*/comm`, socket de fail2ban |
-| `updates` | Server/Agentes | de seguridad pendientes (warn), otras (info), sin unattended-upgrades (info), reinicio pendiente (warn) | `apt list --upgradable` (sin `apt update`), update-notifier, `apt.conf.d`, `/var/run/reboot-required`; Windows: claves RebootRequired |
-| `kernel` | Server/Agentes | hay un kernel más nuevo instalado que el que corre | `/proc/sys/kernel/osrelease` y `/boot/vmlinuz-*` |
+| `updates` | Server/Agentes | paquetes pendientes (info; warn si alguno es de seguridad), sin unattended-upgrades (info), "Falta reiniciar" (warn) con los motivos: actualizaciones que lo piden y un kernel más nuevo | `apt list --upgradable` (sin `apt update`), update-notifier, `apt.conf.d`, `/var/run/reboot-required`; Windows: claves RebootRequired |
+| `kernel` | Server/Agentes | hay un kernel más nuevo instalado que el que corre: va como motivo de "Falta reiniciar" (solo si no hay chequeo de updates, como hallazgo propio) | `/proc/sys/kernel/osrelease` y `/boot/vmlinuz-*` |
 | `users` | Server/Agentes | otro usuario con UID 0 (crit), usuario con shell y contraseña vacía (crit). Nunca se lee ni se guarda un hash: solo si el campo está vacío | `/etc/passwd`, `/etc/shadow` |
-| `files` | Server/Agentes | `secrets.json` de Sentinel legible por el grupo u otros, `.env` de un proyecto de compose legible por otros (warn). Solo permisos y ruta, nunca el contenido | `stat` |
+| `files` | Server/Agentes | `secrets.json` de Sentinel legible por el grupo u otros, los `.env` de los proyectos de compose legibles por otros (un warn con todas las rutas). Solo permisos y ruta, nunca el contenido | `stat` |
 | `disk` | Server/Agentes | disco raíz ≥ 90 % (warn) o ≥ 97 % (crit) | `hosts.live` |
 | `time` | Server/Agentes | hora sin sincronizar (warn) | timesyncd, `timedatectl`, `chronyc` |
 | `defender` | Agentes (Windows) | Defender apagado, sin tiempo real o firmas de más de 7 días | `Get-MpComputerStatus` |
 | `docker_privileged` | Docker | `privileged` (warn) | API de Docker (solo GET, por el socket) |
 | `docker_sock` | Docker | docker.sock montado sin socket-proxy (warn; `:ro` no alcanza) | Mounts |
-| `docker_net` | Docker | `network_mode: host` (info), `cap_add` peligrosas (warn) | HostConfig |
+| `docker_net` | Docker | containers con `network_mode: host` (un info), `cap_add` peligrosas (warn) | HostConfig |
 | `docker_root` | Docker | containers que corren como root (info, uno solo para todos) | Config.User |
-| `docker_images` | Docker | `:latest` de más de `security.image_max_age_days` (info) | `/images/json` |
+| `docker_images` | Docker | `:latest` de más de `security.image_max_age_days` (un info con la lista; warn si alguna pasa el cuádruple) | `/images/json` |
 | `docker_health` | Docker | unhealthy (warn), sin restart policy (info) | State.Health, RestartPolicy |
-| `docker_ports` | Docker | bases de datos y paneles de admin publicados en 0.0.0.0 (warn) | puertos publicados |
+| `docker_ports` | Docker | bases de datos y paneles de admin publicados en 0.0.0.0 (un warn por container) | puertos publicados |
 | `docker_cves` / `cve_tool` | Docker | CVEs críticas (crit) o altas (warn) por imagen, a pedido; sin trivy ni grype, un info con cómo instalarlo (Sentinel no lo instala) | `trivy image` o `grype` |
-| `net_ports` | Red | puertos riesgosos del último escaneo de cada equipo: la misma tabla que `listen` (SMB en una PC o un NAS, info), HTTP sin TLS (info) | topic `net.devices` |
-| `net_new` / `net_unknown` | Red | equipos vistos por primera vez en `security.new_device_days`, equipos sin nombre ni fabricante ni tipo (info) | `net.devices` |
-| `net_scan` | Red | cuántos equipos tienen escaneo de puertos; "Escanear puertos de toda la LAN" corre `nmap -F` de a un equipo, con 2 s entre equipos (`core.Hooks.NetScanPorts`) | `net.devices`, Red |
+| `net_ports` | Red | puertos riesgosos del último escaneo de cada equipo: la misma tabla que `listen` (SMB en una PC o un NAS, info), HTTP sin TLS (un info con todos los devices; el router aparte) | topic `net.devices` |
+| `net_new` / `net_unknown` | Red | devices vistos por primera vez en `security.new_device_days` y devices sin nombre ni fabricante ni tipo (un info cada uno, con la lista; uno nuevo no se repite como desconocido) | `net.devices` |
+| `net_scan` | Red | cuántos devices tienen port scan; "Port scan de la LAN" corre `nmap -F` de a un device, con 2 s entre equipos (`core.Hooks.NetScanPorts`) | `net.devices`, Red |
 | `net_router` | Red | siempre skip: desde adentro de la LAN no se puede saber si la admin del router se ve desde internet | — |
 | `ts_keys` | Tailscale | llaves vencidas o que vencen en `security.key_expiry_days` (warn; la del server en menos de 3 días, crit) | `tailscale status --json` |
-| `ts_shared` | Tailscale | nodos compartidos desde otro tailnet (info) | `ShareeNode` |
+| `ts_shared` | Tailscale | nodos compartidos desde otro tailnet (un info con la lista) | `ShareeNode` |
 | `ts_funnel` / `ts_serve` | Tailscale | Funnel prendido (crit); lo que publica serve (nota) | `tailscale serve status --json` |
-| `ha_version` / `ha_updates` | Home Assistant | update de Core (warn), otros updates (info) | módulo Hogar (`core.Hooks.HomeSecurity`) |
+| `ha_version` / `ha_updates` | Home Assistant | un hallazgo con todos los updates: warn si está Core, el sistema o el Supervisor; si son de HACS o integraciones, info | módulo Hogar (`core.Hooks.HomeSecurity`) |
 | `ha_integrations` | Home Assistant | integraciones con error (info) | config entries |
 | `ha_users` | Home Assistant | el token de Sentinel es de un admin (warn) | `auth/current_user` |
-| `sentinel_listen` / `sentinel_login` | Sentinel | escucha fuera de localhost, docker0 y Tailscale (info) y, como no tiene login, warn | `--listen` (`core.Hooks.Listen`) |
-| `sentinel_hosts` | Sentinel | `*` o IPs públicas en `core.allowed_hosts` (warn) | setting |
+| `sentinel_listen` / `sentinel_login` | Sentinel | si escucha fuera de localhost, docker0 y Tailscale, un warn (no tiene login); dónde escucha va en la nota | `--listen` (`core.Hooks.Listen`) |
+| `sentinel_hosts` | Sentinel | `*` o IPs públicas en `core.allowed_hosts` (un warn con la lista) | setting |
 | `sentinel_agents` | Sentinel | agentes con versión vieja (info; otra major o minor, warn) | `hosts.live` |
 | `agent_report` | Agentes | el agente no manda el informe de seguridad: "actualizalo" (info) | push del agente |
 
