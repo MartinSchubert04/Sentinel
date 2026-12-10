@@ -40,6 +40,9 @@ func TestReaderLinux(t *testing.T) {
 func TestMetricsAllocs(t *testing.T) {
 	r := New(Options{})
 	defer r.Close()
+	if r.gpu != nil {
+		t.Skip("con NVML: purego asigna en cada llamada (solo en equipos con GPU NVIDIA)")
+	}
 	var m core.HostMetrics
 	r.ctrAt = time.Now().Add(time.Hour) // el conteo de contenedores es cada 30 s: fuera de la cuenta
 	allocs := testing.AllocsPerRun(50, func() { r.Metrics(&m) })

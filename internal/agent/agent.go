@@ -159,11 +159,12 @@ type loop struct {
 	logs     bool // el server pidió logs
 	tail     *logTail
 	pending  []core.LogLine // logs mandados y todavía no confirmados
+	freeOS   bool
 }
 
 func newLoop(id string, interval time.Duration, opts sysinfo.Options) *loop {
 	host, _ := os.Hostname()
-	l := &loop{r: sysinfo.New(opts), interval: clampInterval(interval), tail: newLogTail(id)}
+	l := &loop{r: sysinfo.New(opts), interval: clampInterval(interval), tail: newLogTail(id), freeOS: os.Getenv("SENTINEL_FREEOSMEM") != ""}
 	l.p = core.AgentPayload{ID: id, Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Version: core.Version}
 	return l
 }
@@ -251,7 +252,11 @@ func (l *loop) run(ctx context.Context, push func(*core.AgentPayload) (core.Agen
 		}
 		start := time.Now()
 		last = start
-		resp, err := push(l.build())
+		p := l.build()
+		resp, err := push(p)
+		if l.freeOS && p.Detail != nil {
+			debug.FreeOSMemory() // EXPERIMENTO (SENTINEL_FREEOSMEM): ver docs/agent-performance.md
+		}
 		if err != nil {
 			fails++
 			// Sin server nadie mira: no se mide el detalle y, tras varios fallos, se cortan

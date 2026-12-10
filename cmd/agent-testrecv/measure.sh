@@ -3,14 +3,16 @@
 #
 #   sh measure.sh SEGUNDOS nombre=pid [nombre=pid ...]
 #
-# CPU: utime+stime de /proc/<pid>/stat al principio y al final (% de un núcleo).
-# Memoria: VmRSS de /proc/<pid>/status cada 10 s (promedio y máximo) y Pss de
-# /proc/<pid>/smaps_rollup al final (lo que le toca al proceso de las páginas compartidas).
+# CPU: tiempo en CPU de todos los hilos (/proc/<pid>/task/*/schedstat, en nanosegundos: con
+# utime+stime, en ticks de 10 ms, un agente que casi no hace nada da 0 o 1 tick en 5 minutos)
+# al principio y al final, como % de un núcleo.
+# Memoria: VmRSS de /proc/<pid>/status cada 10 s (promedio y máximo); al final, RssAnon (la
+# parte propia: heap, pilas) y Pss de /proc/<pid>/smaps_rollup (lo que le toca al proceso de
+# las páginas compartidas; ojo: varias copias del mismo binario se reparten sus páginas).
 set -eu
 dur=$1
 shift
-tck=$(getconf CLK_TCK)
-ticks() { awk '{print $14+$15}' "/proc/$1/stat"; }
+ticks() { cat /proc/"$1"/task/*/schedstat | awk '{s+=$1} END {printf "%.0f", s/1000}'; } # µs
 rss() { awk '/^VmRSS:/{print $2}' "/proc/$1/status"; }
 
 for a in "$@"; do
@@ -31,13 +33,14 @@ while [ $(($(date +%s) - s0)) -lt "$dur" ]; do
 	sleep 10
 done
 el=$(($(date +%s) - s0))
-printf '%-22s %8s %10s %10s %10s %8s\n' proceso cpu_% rss_prom_kB rss_max_kB pss_kB seg
+printf '%-22s %8s %10s %10s %10s %10s %8s\n' proceso cpu_% rss_prom_kB rss_max_kB anon_kB pss_kB seg
 for a in "$@"; do
 	n=${a%%=*}
 	p=${a#*=}
 	eval "t0=\$t0_$n sum=\$sum_$n max=\$max_$n"
 	t1=$(ticks "$p")
 	pss=$(awk '/^Pss:/{print $2}' "/proc/$p/smaps_rollup")
-	cpu=$(awk -v d=$((t1 - t0)) -v s="$el" -v h="$tck" 'BEGIN{printf "%.3f", 100*d/h/s}')
-	printf '%-22s %8s %10s %10s %10s %8s\n' "$n" "$cpu" $((sum / k)) "$max" "$pss" "$el"
+	anon=$(awk '/^RssAnon:/{print $2}' "/proc/$p/status")
+	cpu=$(awk -v d=$((t1 - t0)) -v s="$el" 'BEGIN{printf "%.4f", 100*d/1e6/s}')
+	printf '%-22s %8s %10s %10s %10s %10s %8s\n' "$n" "$cpu" $((sum / k)) "$max" "$anon" "$pss" "$el"
 done
