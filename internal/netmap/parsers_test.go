@@ -378,6 +378,20 @@ func TestAdGuard(t *testing.T) {
 	if st.Queries != 1500 || st.Blocked != 120 || st.Period != "24 horas" {
 		t.Errorf("stats = %+v", st)
 	}
+	// La serie por hora: 24 puntos, el último es la hora en curso.
+	now := time.Date(2026, 12, 10, 15, 42, 0, 0, time.UTC)
+	st2, err := a.statsAt(ctx, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hours, q, b, ok := st2.Last24()
+	if !ok || len(hours) != 24 || q != 300 || b != 5 || hours[23].T != now.Truncate(time.Hour).UnixMilli() ||
+		hours[0].T != now.Truncate(time.Hour).Add(-23*time.Hour).UnixMilli() || hours[23].Queries != 24 || hours[23].Blocked != 3 {
+		t.Errorf("serie por hora: ok=%v %d puntos, %d consultas, %d bloqueadas, %+v", ok, len(hours), q, b, hours)
+	}
+	if _, _, _, ok := (adStats{}).Last24(); ok {
+		t.Error("sin serie por hora no hay Last24")
+	}
 	if st.TopDomains[0] != (DomainCount{"api.example.net", 500}) || st.TopBlocked[0].Domain != "ads.example.org" || st.TopClients[0] != (ClientCount{IP: "192.0.2.10", N: 900}) {
 		t.Errorf("tops = %+v %+v %+v", st.TopDomains, st.TopBlocked, st.TopClients)
 	}

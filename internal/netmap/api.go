@@ -58,30 +58,17 @@ func (m *Module) handleDevice(w http.ResponseWriter, r *http.Request) {
 			out.DNSHours = h
 		}
 	}
-	// DNS: las últimas consultas de este equipo, pedidas a AdGuard ahora.
-	if a := m.adguard(); a != nil && d.Net == "lan" && d.IP != "" {
-		c, cancel := context.WithTimeout(ctx, 8*time.Second)
-		items, _, err := a.querylog(c, "", d.IP, 500)
-		cancel()
-		if err != nil {
-			out.DNSError = "No se pudo leer el registro de AdGuard: " + err.Error()
-		} else {
-			top, blocked := map[string]int{}, map[string]int{}
-			for i, q := range items {
-				if q.Client != d.IP {
-					continue
-				}
-				if q.Blocked {
-					blocked[q.Domain]++
-				} else {
-					top[q.Domain]++
-				}
-				if i < 100 {
-					q.Query.DeviceID = id
-					out.Queries = append(out.Queries, q.Query)
-				}
-			}
-			out.TopDomains, out.TopBlocked = topN(top, 15), topN(blocked, 15)
+	// DNS: lo ya leído del registro de AdGuard (no se le pide nada a AdGuard en cada click).
+	if m.adguard() != nil && d.Net == "lan" {
+		if since := m.dnsSince(now); since > now.Add(-24*time.Hour).UnixMilli() {
+			out.DNSFrom = since
+		}
+		out.Queries, out.TopDomains, out.TopBlocked = m.deviceQueries(d, 100)
+		m.mu.RLock()
+		info := m.agInfo
+		m.mu.RUnlock()
+		if info.State == "error" || info.State == "auth_invalid" {
+			out.DNSError = "Sin conexión con AdGuard Home: " + info.Error
 		}
 	}
 	// Conexiones vivas que tocan al equipo (solo si se pueden leer).
@@ -93,6 +80,32 @@ func (m *Module) handleDevice(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// deviceQueries son las últimas consultas ya leídas de las IPs del equipo (hasta n) y sus
+// dominios más pedidos y bloqueados entre todas las guardadas.
+func (m *Module) deviceQueries(d Device, n int) (recent []Query, top, blocked []DomainCount) {
+	ips := map[string]bool{}
+	for _, ip := range append([]string{d.IP}, d.IPs...) {
+		if ip != "" {
+			ips[ip] = true
+		}
+	}
+	all := m.recent(func(c string) bool { return ips[c] }, 0)
+	t, b := map[string]int{}, map[string]int{}
+	recent = []Query{}
+	for _, q := range all {
+		if q.Blocked {
+			b[q.Domain]++
+		} else {
+			t[q.Domain]++
+		}
+		if len(recent) < n {
+			q.DeviceID = d.ID
+			recent = append(recent, q)
+		}
+	}
+	return recent, topN(t, 15), topN(b, 15)
 }
 
 func topN(m map[string]int, n int) []DomainCount {
@@ -160,8 +173,14 @@ func (m *Module) handleScanDevice(w http.ResponseWriter, r *http.Request) {
 }
 
 // GET /api/net/dns?device=<id>
+//
+// Toda la red: los totales y la serie por hora de las últimas 24 h salen de /control/stats
+// de AdGuard (cacheado un minuto), igual que los top. Si AdGuard no da la serie por hora
+// (estadísticas de más de 7 días), salen de lo que Sentinel leyó del registro, con from si
+// cubre menos de 24 h. Un equipo: lo leído del registro (net_dns_hour y el buffer en memoria).
 func (m *Module) handleDNS(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
+	now := m.now()
 	dev := r.URL.Query().Get("device")
 	m.mu.RLock()
 	info := m.agInfo
@@ -173,33 +192,22 @@ func (m *Module) handleDNS(w http.ResponseWriter, r *http.Request) {
 	}
 	out := DNSReport{AdGuard: info, TopDomains: []DomainCount{}, TopBlocked: []DomainCount{}, TopClients: []ClientCount{},
 		Hours: []DNSHour{}, Recent: []Query{}}
-	if m.env.DB != nil {
-		if h, err := m.db.dnsHours(ctx, dev, m.now().Add(-24*time.Hour)); err == nil {
-			out.Hours = h
-		}
-	}
-	a := m.adguard()
-	if a == nil {
-		writeJSON(w, http.StatusOK, out)
-		return
-	}
-	c, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	search := ""
+	var d Device
 	if dev != "" {
-		d, ok := m.device(dev)
-		if !ok {
+		var ok bool
+		if d, ok = m.device(dev); !ok {
 			writeErr(w, http.StatusNotFound, errNotFound.Error())
 			return
 		}
-		search = d.IP
 	}
-	if dev == "" {
-		st, err := a.stats(c)
+	if a := m.adguard(); a != nil && dev == "" {
+		c, cancel := context.WithTimeout(ctx, 10*time.Second)
+		st, err := m.adStats(c, a)
+		cancel()
 		if err != nil {
 			out.Error = "No se pudieron leer las estadísticas de AdGuard: " + err.Error()
 		} else {
-			out.Period, out.Queries, out.Blocked = st.Period, st.Queries, st.Blocked
+			out.Period = st.Period
 			out.TopDomains, out.TopBlocked = nonNil(st.TopDomains), nonNil(st.TopBlocked)
 			for _, cl := range st.TopClients {
 				cl.DeviceID = m.deviceForIP(cl.IP)
@@ -210,42 +218,34 @@ func (m *Module) handleDNS(w http.ResponseWriter, r *http.Request) {
 				}
 				out.TopClients = append(out.TopClients, cl)
 			}
+			if hours, q, b, ok := st.Last24(); ok {
+				out.Hours, out.Queries, out.Blocked, out.HoursFrom = hours, q, b, "adguard"
+			}
 		}
 	}
-	items, _, err := a.querylog(c, "", search, 200)
-	if err != nil {
-		if out.Error == "" {
-			out.Error = "No se pudo leer el registro de AdGuard: " + err.Error()
+	if out.HoursFrom == "" && m.env.DB != nil {
+		if h, err := m.db.dnsHours(ctx, dev, now.Add(-24*time.Hour)); err == nil {
+			out.Hours = h
 		}
+		out.Queries, out.Blocked = 0, 0
+		for _, h := range out.Hours {
+			out.Queries += h.Queries
+			out.Blocked += h.Blocked
+		}
+		out.HoursFrom = "sentinel"
+		if since := m.dnsSince(now); since > now.Add(-24*time.Hour).UnixMilli() {
+			out.From = since
+		}
+	}
+	if dev != "" {
+		out.Recent, out.TopDomains, out.TopBlocked = m.deviceQueries(d, 100)
+		out.Period = "últimas consultas"
 	} else {
-		top, blocked := map[string]int{}, map[string]int{}
-		for _, q := range items {
-			if search != "" && q.Client != search {
-				continue
+		out.Recent = m.recent(nil, 100)
+		for i, q := range out.Recent {
+			if id := m.deviceForIP(q.Client); !strings.HasPrefix(id, "ip:") {
+				out.Recent[i].DeviceID = id
 			}
-			id := m.deviceForIP(q.Client)
-			if !strings.HasPrefix(id, "ip:") {
-				q.Query.DeviceID = id
-			}
-			out.Recent = append(out.Recent, q.Query)
-			if q.Blocked {
-				blocked[q.Domain]++
-			} else {
-				top[q.Domain]++
-			}
-		}
-		if dev != "" {
-			out.TopDomains, out.TopBlocked = topN(top, 15), topN(blocked, 15)
-			for _, q := range out.Recent {
-				out.Queries++
-				if q.Blocked {
-					out.Blocked++
-				}
-			}
-			out.Period = "últimas consultas"
-		}
-		if len(out.Recent) > 100 {
-			out.Recent = out.Recent[:100]
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -320,7 +320,8 @@ func (m *Module) Map(ctx context.Context) NetMap {
 				if len(c.IPs) > 0 {
 					ip = c.IPs[0]
 				}
-				out.Nodes = append(out.Nodes, MapNode{ID: cid, Kind: "container", Name: c.Name, Online: true, IP: ip, Group: "server"})
+				out.Nodes = append(out.Nodes, MapNode{ID: cid, Kind: "container", Name: c.Name, Online: true, IP: ip, Group: "server",
+					Project: c.Project, Service: c.Service})
 				out.Edges = append(out.Edges, MapEdge{From: selfID, To: cid, Kind: "container"})
 			}
 		}

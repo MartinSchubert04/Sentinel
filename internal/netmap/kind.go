@@ -21,7 +21,7 @@ type kindInput struct {
 // kindLabels son los nombres de los tipos en castellano.
 var kindLabels = map[string]string{
 	KindRouter: "Router", KindServer: "Server", KindRaspberry: "Raspberry Pi", KindPC: "PC",
-	KindLaptop: "Notebook", KindPhone: "Celular o tablet", KindTV: "Tele", KindConsole: "Consola",
+	KindLaptop: "Notebook", KindPhone: "Celular o tablet", KindTV: "Tele o media", KindConsole: "Consola",
 	KindIoT: "IoT / enchufe", KindCamera: "Cámara", KindPrinter: "Impresora", KindOther: "Otro",
 }
 
@@ -59,7 +59,11 @@ var vendorRules = []vendorRule{
 	{[]string{"azurewave", "liteon", "lite-on", "hon hai", "foxconn", "intel wireless", "chicony", "quanta"}, KindLaptop, 15},
 	{[]string{"apple"}, KindPhone, 15},
 	{[]string{"synology", "qnap", "supermicro"}, KindServer, 45},
-	{[]string{"tp-link", "tplink", "ubiquiti", "mikrotik", "routerboard", "netgear", "cisco", "linksys", "huawei", "zte", "sagemcom", "arris", "technicolor", "askey", "mitrastar"}, KindRouter, 15},
+	{[]string{"tp-link", "tplink", "ubiquiti", "mikrotik", "routerboard", "netgear", "cisco", "linksys"}, KindRouter, 15},
+	// Los que fabrican lo que instala el proveedor de internet: módems y routers, pero también
+	// decodificadores. Solos dicen poco: cualquier otra pista (el nombre) gana.
+	{[]string{"huawei", "zte", "sagemcom", "arris", "commscope", "technicolor", "askey", "mitrastar", "kaonmedia", "kaon media"}, KindRouter, 8},
+	{[]string{"arris", "commscope", "technicolor", "sagemcom", "kaonmedia", "kaon media"}, KindTV, 6},
 }
 
 // nameRule: palabras en el nombre. prefix: alcanza con que la palabra empiece ahí
@@ -72,7 +76,11 @@ type nameRule struct {
 
 var nameRules = []nameRule{
 	{KindPhone, []string{"iphone", "ipad", "android", "galaxy", "redmi", "celular", "phone", "tablet", "oneplus", "poco"}, []string{"pixel", "moto", "tab"}},
-	{KindTV, []string{"chromecast", "roku", "firetv", "fire-tv", "bravia", "webos", "tizen", "google-tv", "googletv", "androidtv", "android-tv", "smarttv", "smart-tv", "lgwebos"}, []string{"tv", "tele", "lgtv"}},
+	// Teles y lo que se enchufa a la tele: decodificadores del cable o la fibra, set-top boxes y
+	// streamers. "deco" solo es también el mesh Deco de TP-Link: ver classify.
+	{KindTV, []string{"chromecast", "roku", "firetv", "fire-tv", "firestick", "bravia", "webos", "tizen", "google-tv", "googletv", "androidtv", "android-tv",
+		"smarttv", "smart-tv", "lgwebos", "decodificador", "settopbox", "set-top", "settop", "appletv", "apple-tv", "mibox", "iptv", "mediabox", "nvidia-shield"},
+		[]string{"tv", "tele", "lgtv", "stb", "deco"}},
 	{KindConsole, []string{"playstation", "xbox", "nintendo"}, []string{"ps3", "ps4", "ps5", "switch"}},
 	{KindLaptop, []string{"laptop", "notebook", "macbook", "thinkpad", "ideapad", "zenbook", "vivobook"}, []string{"nb"}},
 	{KindPC, []string{"desktop", "workstation"}, []string{"pc"}},
@@ -81,7 +89,9 @@ var nameRules = []nameRule{
 	{KindIoT, []string{"esp", "tasmota", "shelly", "sonoff", "tuya", "plug", "enchufe", "bulb", "lampara", "lámpara", "wled", "tapo", "kasa", "echo", "alexa", "homepod", "zigbee", "smartthings", "aspiradora", "roborock"}, []string{"nest", "hue", "led"}},
 	{KindRaspberry, []string{"raspberry", "raspberrypi"}, []string{"rpi", "pi", "pi3", "pi4", "pi5"}},
 	{KindServer, []string{"server", "proxmox", "truenas", "unraid", "homeserver"}, []string{"nas", "srv"}},
-	{KindRouter, []string{"router", "gateway", "archer", "deco", "mesh", "openwrt", "fritz"}, []string{"ap", "repetidor", "extender"}},
+	// Sin marcas de proveedores de internet: "movistar" o "personal" en el nombre no dicen qué
+	// equipo es (puede ser el módem, el deco o el celular).
+	{KindRouter, []string{"router", "gateway", "archer", "mesh", "openwrt", "fritz", "repetidor", "repeater", "extender", "modem", "módem"}, []string{"ap"}},
 }
 
 var nameREs = func() map[string]*regexp.Regexp {
@@ -178,6 +188,13 @@ func classify(in kindInput) (kind, why string) {
 				seen[r.kind] = true
 				sb.add(r.kind, 60, fmt.Sprintf("El nombre dice %q", word))
 			}
+		}
+		// "Deco" a secas de TP-Link es su mesh Wi-Fi, no un decodificador.
+		if seen[KindTV] && strings.Contains(vendor, "tp-link") && sb.why[KindTV] == `El nombre dice "deco"` {
+			sb.score[KindTV] -= 60
+			delete(sb.best, KindTV)
+			seen[KindRouter] = true
+			sb.add(KindRouter, 60, "Deco de TP-Link: es su mesh Wi-Fi")
 		}
 		if !seen[KindPrinter] && reHPPrinter.MatchString(low) {
 			seen[KindPrinter] = true

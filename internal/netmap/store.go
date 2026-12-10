@@ -51,6 +51,7 @@ func (d db) loadDevices(ctx context.Context) (map[string]*Device, error) {
 			continue
 		}
 		dv.ID, dv.FirstSeen, dv.LastSeen, dv.Online = id, first, last, false
+		dv.signal = last
 		dv.Override, dv.DNS = nil, nil
 		out[id] = dv
 	}
@@ -234,6 +235,13 @@ func (d db) dnsByDevice(ctx context.Context, since time.Time) (map[string]DNSCou
 		out[id] = c
 	}
 	return out, rows.Err()
+}
+
+// firstDNS es la primera hora con consultas guardadas (ms; 0 si no hay).
+func (d db) firstDNS(ctx context.Context) int64 {
+	var ts sql.NullInt64
+	_ = d.QueryRowContext(ctx, `SELECT MIN(ts) FROM net_dns_hour`).Scan(&ts)
+	return ts.Int64 * 1000
 }
 
 func (d db) meta(ctx context.Context, key string) string {

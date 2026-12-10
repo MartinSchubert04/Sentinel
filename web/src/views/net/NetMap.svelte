@@ -1,15 +1,16 @@
 <script lang="ts">
-  // Mapa de la red con un layout fijo (sin simulación): internet arriba, el router debajo, y
-  // los equipos de la LAN en recuadros por tipo colgados de un tronco; el server con sus
-  // contenedores en su propio recuadro. Tailscale es otra nube, a la derecha (abajo si no
-  // entra), con los equipos que están solo en el tailnet; una línea punteada la une con los
-  // equipos de la LAN que también están en el tailnet. Los nodos son botones HTML sobre un
-  // SVG con las líneas: el foco, el click y el texto se comportan como en el resto de la UI.
-  import { CircleCheck, CircleMinus, Wifi, Cable, Cloud } from "@lucide/svelte";
+  // Mapa de la red, todo con CSS (sin medir anchos con JS): internet arriba, el router debajo
+  // y la LAN en un recuadro con una tarjeta por tipo que se acomodan solas (flex-wrap). El
+  // server va primero, a lo ancho, con sus containers agrupados por proyecto de compose.
+  // Tailscale es otra nube al lado de internet (la línea punteada: va por internet) y los
+  // equipos que están solo en el tailnet van en su propio recuadro punteado, abajo. Las líneas
+  // unen solo cosas reales (internet → router → LAN) y nunca cruzan tarjetas. Si algo no
+  // entra, el panel se desplaza de costado en vez de cortarse.
+  import { CircleCheck, CircleMinus, Wifi, Cable, Cloud, Container, Boxes, ChevronDown, ChevronRight } from "@lucide/svelte";
   import Banner from "../../components/Banner.svelte";
   import { get } from "../../lib/api";
   import { resource } from "../../lib/resource.svelte";
-  import { KINDS, kindIcon, kindLabel } from "../../lib/net";
+  import { KINDS, kindIcon, kindLabel, serviceName } from "../../lib/net";
   import type { NetDevice, NetMap, NetMapEdge, NetMapNode } from "../../lib/types";
 
   let { devices, onopen }: { devices: Map<string, NetDevice>; onopen: (id: string) => void } = $props();
@@ -23,26 +24,14 @@
     sig = s;
   });
 
-  let width = $state(1000);
+  const byName = (a: NetMapNode, b: NetMapNode) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name, "es", { numeric: true });
 
-  // Medidas del layout (px).
-  const CW = 104; // ancho de una celda
-  const CH = 86; // alto de una celda
-  const PAD = 10; // relleno de un recuadro
-  const HEAD = 24; // título del recuadro
-  const GAP = 18; // entre recuadros
-  const TOP = 8;
-
-  interface Box {
-    id: string;
-    title: string;
-    sub: string;
-    x: number;
-    y: number;
-    w: number;
-    h: number;
-    nodes: { n: NetMapNode; x: number; y: number; small?: boolean }[];
-    kind: "lan" | "server" | "tailnet";
+  /** Un chip de containers: uno suelto, o un proyecto de compose con los suyos. */
+  interface Chip {
+    key: string;
+    label: string;
+    items: NetMapNode[];
+    project: boolean;
   }
 
   const layout = $derived.by(() => {
@@ -53,219 +42,177 @@
     const cloud = m.nodes.find((n) => n.kind === "tailnet");
     const uplink = m.edges.find((e) => e.kind === "uplink");
     const router = (uplink && byId.get(uplink.to)) || m.nodes.find((n) => n.kind === "router" && n.group === "lan");
-    const server = m.nodes.find((n) => n.group === "server" && n.kind === "server");
+    const server = m.nodes.find((n) => n.group === "server" && n.kind !== "container");
     const containers = m.nodes.filter((n) => n.kind === "container");
     const lan = m.nodes.filter((n) => n.group === "lan" && n !== router);
-    const tsOnly = m.nodes.filter((n) => n.group === "tailnet" && n !== cloud);
+    const tsOnly = m.nodes.filter((n) => n.group === "tailnet" && n !== cloud).sort(byName);
     const link = new Map<string, NetMapEdge>();
     for (const e of m.edges) if (router && e.from === router.id) link.set(e.to, e);
     const inTailnet = new Set(m.edges.filter((e) => e.kind === "tailnet").map((e) => (e.from === cloud?.id ? e.to : e.from)));
 
-    const avail = Math.max(240, width - 30); // sin el relleno del panel
-    const wide = avail >= 950 && tsOnly.length > 0;
-    const sideW = wide ? CW * 2 + PAD * 2 : 0;
-    const mainW = Math.max(CW + PAD * 2, avail - (wide ? sideW + GAP * 2 : 0));
-    const maxCols = Math.max(1, Math.floor((mainW - PAD * 2) / CW));
-
-    // Recuadros: el server primero, después cada tipo en el orden de siempre.
-    const specs: { id: string; title: string; nodes: NetMapNode[]; kind: Box["kind"]; small?: NetMapNode[] }[] = [];
-    if (server) specs.push({ id: "server", title: server.name, nodes: [server], small: containers, kind: "server" });
     const kinds = [...KINDS, ...new Set(lan.map((n) => n.kind as string).filter((k) => !(KINDS as string[]).includes(k)))];
-    for (const k of kinds) {
-      const ns = lan.filter((n) => n.kind === k).sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name, "es", { numeric: true }));
-      if (ns.length) specs.push({ id: `k:${k}`, title: k === "router" ? "Routers y repetidores" : kindLabel(k), nodes: ns, kind: "lan" });
-    }
-    if (!wide && tsOnly.length) specs.push({ id: "tailnet", title: "Solo en el tailnet", nodes: tsOnly, kind: "tailnet" });
+    const groups = kinds
+      .map((k) => ({ kind: k, title: k === "router" ? "Routers y repetidores" : kindLabel(k), nodes: lan.filter((n) => n.kind === k).sort(byName) }))
+      .filter((g) => g.nodes.length);
 
-    // Fila de arriba: internet, router (y la nube a la derecha si hay columna).
-    const cx = mainW / 2;
-    const topY = TOP;
-    const routerY = topY + CH + 18;
-    const firstRow = routerY + CH + 40;
-
-    const boxes: Box[] = [];
-    let x = 0;
-    let y = firstRow;
-    let rowH = 0;
-    const rows: { y: number; boxes: Box[] }[] = [{ y, boxes: [] }];
-    for (const s of specs) {
-      const smallCols = s.small?.length ? Math.min(maxCols, Math.max(1, Math.ceil(s.small.length / 2))) : 0;
-      const cols = Math.min(maxCols, Math.max(s.nodes.length, smallCols), s.kind === "server" ? Math.max(2, smallCols) : 6);
-      const rowsBig = Math.ceil(s.nodes.length / cols);
-      const rowsSmall = s.small?.length ? Math.ceil(s.small.length / Math.max(1, Math.floor((cols * CW) / 96))) : 0;
-      // Que el título entre: un recuadro de un solo equipo es más angosto que "Raspberry Pi 1 de 1".
-      const titleW = (s.kind === "server" ? s.title.length + 16 : s.title.length + 8) * 7.4 + PAD * 2 + 8;
-      const w = Math.min(Math.max(cols * CW + PAD * 2, titleW), mainW);
-      const h = HEAD + rowsBig * CH + rowsSmall * 40 + PAD + (rowsSmall ? 6 : 0);
-      if (x > 0 && x + w > mainW) {
-        x = 0;
-        y += rowH + GAP + 22;
-        rowH = 0;
-        rows.push({ y, boxes: [] });
-      }
-      const b: Box = { id: s.id, title: s.title, sub: "", x, y, w, h, nodes: [], kind: s.kind };
-      s.nodes.forEach((n, i) => b.nodes.push({ n, x: x + PAD + (i % cols) * CW, y: y + HEAD + Math.floor(i / cols) * CH }));
-      if (s.small?.length) {
-        const per = Math.max(1, Math.floor((cols * CW) / 96));
-        const sy = y + HEAD + rowsBig * CH + 6;
-        s.small.forEach((n, i) => b.nodes.push({ n, x: x + PAD + (i % per) * 96, y: sy + Math.floor(i / per) * 40, small: true }));
-      }
-      const on = s.nodes.filter((n) => n.online).length;
-      b.sub = s.kind === "server" ? `${s.small?.length ?? 0} containers` : `${on} de ${s.nodes.length}`;
-      boxes.push(b);
-      rows[rows.length - 1].boxes.push(b);
-      x += w + GAP;
-      rowH = Math.max(rowH, h);
+    // Containers: los de un mismo proyecto de compose van en un chip con la cuenta.
+    const byProject = new Map<string, NetMapNode[]>();
+    const chips: Chip[] = [];
+    for (const c of containers) {
+      if (c.project) byProject.set(c.project, [...(byProject.get(c.project) ?? []), c]);
+      else chips.push({ key: c.id, label: c.name, items: [c], project: false });
     }
-    const mainH = y + rowH + 12;
-
-    // Columna de Tailscale.
-    let side: Box | null = null;
-    const cloudPos = wide ? { x: mainW + GAP * 2 + sideW / 2 - CW / 2, y: topY } : { x: mainW - CW, y: topY };
-    if (wide) {
-      const sx = mainW + GAP * 2;
-      side = { id: "tailnet", title: "Solo en el tailnet", sub: "", x: sx, y: routerY, w: sideW, h: 0, nodes: [], kind: "tailnet" };
-      tsOnly
-        .sort((a, b) => Number(b.online) - Number(a.online) || a.name.localeCompare(b.name, "es"))
-        .forEach((n, i) => side!.nodes.push({ n, x: sx + PAD + (i % 2) * CW, y: routerY + HEAD + Math.floor(i / 2) * CH }));
-      side.h = HEAD + Math.ceil(tsOnly.length / 2) * CH + PAD;
-      side.sub = `${tsOnly.filter((n) => n.online).length} de ${tsOnly.length}`;
+    for (const [p, items] of byProject) {
+      items.sort((a, b) => serviceName(a).localeCompare(serviceName(b), "es", { numeric: true }));
+      if (items.length > 1) chips.push({ key: `p:${p}`, label: p, items, project: true });
+      // Un proyecto de un solo container: el nombre del proyecto (el completo, en el title).
+      else chips.push({ key: items[0].id, label: p, items, project: false });
     }
-    const totalW = wide ? mainW + GAP * 2 + sideW : mainW;
-    const totalH = Math.max(mainH, side ? side.y + side.h + 12 : 0);
+    chips.sort((a, b) => a.label.localeCompare(b.label, "es", { numeric: true }));
 
-    // Posición del centro del ícono de cada nodo (para las líneas).
-    const pos = new Map<string, { x: number; y: number }>();
-    for (const b of [...boxes, ...(side ? [side] : [])]) for (const p of b.nodes) pos.set(p.n.id, { x: p.x + (p.small ? 18 : CW / 2), y: p.y + (p.small ? 18 : 22) });
-    if (internet) pos.set(internet.id, { x: cx, y: topY + 22 });
-    if (router) pos.set(router.id, { x: cx, y: routerY + 22 });
-    if (cloud) pos.set(cloud.id, { x: cloudPos.x + CW / 2, y: cloudPos.y + 22 });
-
-    // Tronco: router → bus de cada fila → cada recuadro.
-    const lines: string[] = [];
-    const spineX = 4;
-    if (router && rows[0].boxes.length) {
-      const busY = (r: { y: number }) => r.y - 14;
-      lines.push(`M${cx},${routerY + 44} V${busY(rows[0])}`);
-      for (const r of rows) {
-        if (!r.boxes.length) continue;
-        const xs = r.boxes.map((b) => b.x + b.w / 2);
-        const lo = Math.min(spineX, ...xs);
-        const hi = Math.max(cx, ...xs);
-        lines.push(`M${lo},${busY(r)} H${hi}`);
-        for (const b of r.boxes) lines.push(`M${b.x + b.w / 2},${busY(r)} V${b.y}`);
-      }
-      if (rows.length > 1) lines.push(`M${spineX},${busY(rows[0])} V${busY(rows[rows.length - 1])}`);
-    }
-    // Uplink internet → router.
-    const up = internet && router ? `M${cx},${topY + 44} V${routerY}` : "";
-    // Tailscale: nube → columna (o recuadro) y líneas punteadas a los de la LAN que también están.
-    const dashed: string[] = [];
-    if (cloud) {
-      const c = pos.get(cloud.id)!;
-      const tBox = side ?? boxes.find((b) => b.id === "tailnet");
-      if (tBox) dashed.push(`M${c.x},${c.y + 22} L${tBox.x + tBox.w / 2},${tBox.y}`);
-      // Los de la LAN que también están en el tailnet llevan la nubecita: con una línea a cada
-      // uno el mapa se llena de rayas.
-      if (internet) dashed.push(`M${cx + 30},${topY + 22} H${c.x - 30}`);
-    }
-    return { boxes, side, internet, router, cloud, cloudPos, cx, topY, routerY, totalW, totalH, lines, up, dashed, link, inTailnet, server };
+    const lanAll = [...(server ? [server] : []), ...lan];
+    return { internet, cloud, router, server, containers, chips, groups, tsOnly, link, inTailnet, lanOn: lanAll.filter((n) => n.online).length, lanAll: lanAll.length };
   });
 
-  const ok = (n: NetMapNode) => n.online;
+  let open = $state<Record<string, boolean>>({});
+
   function title(n: NetMapNode): string {
     const d = n.device_id ? devices.get(n.device_id) : undefined;
-    const parts = [n.name, n.online ? "Online" : "Offline"];
+    const parts = [d?.name ?? n.name, n.online ? "Online" : "Offline"];
     if (n.ip) parts.push(n.ip);
     if (d?.vendor) parts.push(d.vendor);
     if (n.kind !== "container" && n.kind !== "internet" && n.kind !== "tailnet") parts.push(kindLabel(d?.kind ?? n.kind));
+    const e = layout?.link.get(n.id);
+    if (e?.label) parts.push(`${e.label} según el router`);
+    if (layout?.inTailnet.has(n.id) && n.group !== "tailnet") parts.push("También en el tailnet");
     return parts.join("\n");
   }
+  function ctrTitle(n: NetMapNode): string {
+    return [n.name, n.project ? `Proyecto de compose: ${n.project}` : "Container suelto (sin compose)", n.service ? `Servicio: ${n.service}` : "", n.ip ?? ""].filter(Boolean).join("\n");
+  }
+  function projTitle(c: Chip): string {
+    return `Proyecto de compose ${c.label}: ${c.items.length} containers\n${c.items.map((n) => n.name).join("\n")}\n\n${open[c.key] ? "Click para juntarlos" : "Click para ver cada uno"}`;
+  }
 </script>
+
+{#snippet node(n: NetMapNode, top = false)}
+  {@const Icon = kindIcon(n.kind)}
+  {@const d = n.device_id ? devices.get(n.device_id) : undefined}
+  {@const e = layout?.link.get(n.id)}
+  <button class="node" class:off={!n.online} class:top title={title(n)} onclick={() => n.device_id && onopen(n.device_id)} disabled={!n.device_id}>
+    <span class="ico" class:router={n.kind === "router" && top}>
+      <Icon size={18} />
+      <span class="st" class:on={n.online} aria-hidden="true">{#if n.online}<CircleCheck size={11} />{:else}<CircleMinus size={11} />{/if}</span>
+      {#if e?.kind === "wifi" || e?.kind === "wired"}<span class="lk" aria-hidden="true">{#if e.kind === "wifi"}<Wifi size={10} />{:else}<Cable size={10} />{/if}</span>{/if}
+      {#if layout?.inTailnet.has(n.id) && n.group !== "tailnet"}<span class="tsb" aria-hidden="true"><Cloud size={10} /></span>{/if}
+    </span>
+    <span class="nm">{d?.name ?? n.name}</span>
+    <span class="ip">{n.ip ?? ""}</span>
+    <span class="sr-only">{n.online ? "Online" : "Offline"}</span>
+  </button>
+{/snippet}
+
+{#snippet ctr(n: NetMapNode, label: string)}
+  <span class="cnt" title={ctrTitle(n)}>
+    <Container size={13} aria-hidden="true" />
+    <span class="ellipsis">{label}</span>
+  </span>
+{/snippet}
 
 {#if map.error && !map.data}
   <Banner text="No se pudo armar el mapa: {map.error}" retry={map.reload} />
 {:else}
-  <section class="panel mapwrap" bind:clientWidth={width}>
+  <section class="panel mapwrap">
     {#if !layout}
-      <span class="skeleton" style="height: 420px; margin: 12px"></span>
+      <span class="skeleton" style="height: 420px"></span>
     {:else}
       {@const L = layout}
-      <div class="canvas" style="width: {L.totalW}px; height: {L.totalH}px">
-        <svg width={L.totalW} height={L.totalH} aria-hidden="true">
-          {#if L.up}<path d={L.up} class="ln strong" />{/if}
-          {#each L.lines as d, i (i)}<path {d} class="ln" />{/each}
-          {#each L.dashed as d, i (i)}<path {d} class="ln dash" />{/each}
-          {#each L.boxes as b (b.id)}
-            <rect x={b.x + 0.5} y={b.y + 0.5} width={b.w - 1} height={b.h - 1} rx="9" class="box" class:srv={b.kind === "server"} />
-          {/each}
-          {#if L.side}<rect x={L.side.x + 0.5} y={L.side.y + 0.5} width={L.side.w - 1} height={L.side.h - 1} rx="9" class="box ts" />{/if}
-        </svg>
-
-        {#each [...L.boxes, ...(L.side ? [L.side] : [])] as b (b.id)}
-          <div class="btitle" style="left: {b.x + 10}px; top: {b.y + 5}px; max-width: {b.w - 20}px">
-            <span class="ellipsis">{b.title}</span><span class="meta num">{b.sub}</span>
-          </div>
-          {#each b.nodes as p (p.n.id)}
-            {@const n = p.n}
-            {@const Icon = kindIcon(n.kind)}
-            {@const d = n.device_id ? devices.get(n.device_id) : undefined}
-            {@const e = L.link.get(n.id)}
-            {#if p.small}
-              <div class="cnt" class:off={!ok(n)} style="left: {p.x}px; top: {p.y}px" title={title(n)}>
-                <Icon size={13} />
-                <span class="ellipsis">{n.name}</span>
+      <div class="map">
+        <div class="toprow">
+          <span></span>
+          {#if L.internet}
+            {@const I = kindIcon("internet")}
+            <div class="node top static" title="Internet">
+              <span class="ico"><I size={18} /></span>
+              <span class="nm">Internet</span>
+            </div>
+          {/if}
+          <div class="side">
+            {#if L.cloud}
+              {@const C = kindIcon("tailnet")}
+              <span class="dash" aria-hidden="true"></span>
+              <div class="node top static cloud" title="Tailscale: la red privada entre equipos, aparte de la LAN. Va por internet.">
+                <span class="ico"><C size={18} /></span>
+                <span class="nm">Tailscale</span>
               </div>
-            {:else}
-              <button class="node" class:off={!ok(n)} style="left: {p.x}px; top: {p.y}px" title={title(n)} onclick={() => n.device_id && onopen(n.device_id)} disabled={!n.device_id}>
-                <span class="ico">
-                  <Icon size={18} />
-                  <span class="st" class:on={ok(n)} aria-hidden="true">{#if ok(n)}<CircleCheck size={11} />{:else}<CircleMinus size={11} />{/if}</span>
-                  {#if e?.kind === "wifi" || e?.kind === "wired"}<span class="lk" aria-hidden="true">{#if e.kind === "wifi"}<Wifi size={10} />{:else}<Cable size={10} />{/if}</span>{/if}
-                  {#if L.inTailnet.has(n.id) && n.group !== "tailnet"}<span class="tsb" aria-hidden="true"><Cloud size={10} /></span>{/if}
-                </span>
-                <span class="nm">{d?.name ?? n.name}</span>
-                <span class="ip" title={e?.label ? `${e.label} según el router` : undefined}>{n.ip ?? ""}</span>
-                <span class="sr-only">{ok(n) ? "Online" : "Offline"}</span>
-              </button>
             {/if}
-          {/each}
-        {/each}
-
-        {#if L.internet}
-          {@const I = kindIcon("internet")}
-          <div class="node top" style="left: {L.cx - CW / 2}px; top: {L.topY}px" title="Internet">
-            <span class="ico"><I size={18} /></span>
-            <span class="nm">Internet</span>
           </div>
-        {/if}
+        </div>
+
         {#if L.router}
-          {@const R = L.router}
-          {@const RI = kindIcon("router")}
-          <button class="node top" class:off={!R.online} style="left: {L.cx - CW / 2}px; top: {L.routerY}px" title={title(R)} onclick={() => R.device_id && onopen(R.device_id)} disabled={!R.device_id}>
-            <span class="ico router">
-              <RI size={18} />
-              <span class="st" class:on={R.online} aria-hidden="true">{#if R.online}<CircleCheck size={11} />{:else}<CircleMinus size={11} />{/if}</span>
-            </span>
-            <span class="nm">{R.name}</span>
-            <span class="ip">{R.ip ?? ""}</span>
-          </button>
+          <span class="vline" aria-hidden="true"></span>
+          {@render node(L.router, true)}
         {/if}
-        {#if L.cloud}
-          {@const C = kindIcon("tailnet")}
-          <div class="node top" style="left: {L.cloudPos.x}px; top: {L.cloudPos.y}px" title="Tailscale: la red privada entre equipos, aparte de la LAN">
-            <span class="ico"><C size={18} /></span>
-            <span class="nm">Tailscale</span>
+        <span class="vline" aria-hidden="true"></span>
+
+        <div class="lan">
+          <div class="lanhead"><span class="ttl">LAN</span><span class="meta num">{L.lanOn} de {L.lanAll} online</span></div>
+          <div class="cards">
+            {#if L.server}
+              <div class="card srv">
+                <div class="head"><span class="ttl ellipsis">{L.server.name}</span><span class="meta num">{L.containers.length} {L.containers.length === 1 ? "container" : "containers"}</span></div>
+                <div class="srvbody">
+                  <div class="nodes">{@render node(L.server)}</div>
+                  {#if L.chips.length}
+                    <div class="chips" aria-label="Containers del server">
+                      {#each L.chips as c (c.key)}
+                        {#if !c.project}
+                          {@render ctr(c.items[0], c.label)}
+                        {:else if open[c.key]}
+                          <div class="proj">
+                            <button class="cnt pj" aria-expanded="true" title={projTitle(c)} onclick={() => (open[c.key] = false)}>
+                              <ChevronDown size={12} aria-hidden="true" /><Boxes size={13} aria-hidden="true" />
+                              <span class="ellipsis">{c.label}</span><span class="n num">·{c.items.length}</span>
+                            </button>
+                            {#each c.items as n (n.id)}{@render ctr(n, serviceName(n))}{/each}
+                          </div>
+                        {:else}
+                          <button class="cnt pj" aria-expanded="false" title={projTitle(c)} onclick={() => (open[c.key] = true)}>
+                            <ChevronRight size={12} aria-hidden="true" /><Boxes size={13} aria-hidden="true" />
+                            <span class="ellipsis">{c.label}</span><span class="n num">·{c.items.length}</span>
+                          </button>
+                        {/if}
+                      {/each}
+                    </div>
+                  {/if}
+                </div>
+              </div>
+            {/if}
+            {#each L.groups as g (g.kind)}
+              <div class="card" style="--n: {g.nodes.length}">
+                <div class="head"><span class="ttl ellipsis">{g.title}</span><span class="meta num">{g.nodes.filter((n) => n.online).length} de {g.nodes.length}</span></div>
+                <div class="nodes">{#each g.nodes as n (n.id)}{@render node(n)}{/each}</div>
+              </div>
+            {/each}
+          </div>
+        </div>
+
+        {#if L.tsOnly.length}
+          <div class="lan ts">
+            <div class="lanhead"><Cloud size={12} aria-hidden="true" /><span class="ttl">Solo en el tailnet</span><span class="meta num">{L.tsOnly.filter((n) => n.online).length} de {L.tsOnly.length} online</span></div>
+            <div class="nodes">{#each L.tsOnly as n (n.id)}{@render node(n)}{/each}</div>
           </div>
         {/if}
       </div>
       <div class="legend meta">
-        <span><CircleCheck size={12} /> conectado</span>
-        <span><CircleMinus size={12} /> desconectado</span>
+        <span><CircleCheck size={12} /> Online</span>
+        <span><CircleMinus size={12} /> Offline</span>
         <span><Wifi size={12} /> Wi-Fi según el router</span>
         <span><Cable size={12} /> cable según el router</span>
         <span><Cloud size={12} /> también en el tailnet</span>
-        <span>Las líneas muestran cómo se conecta cada recuadro, no el tráfico.</span>
+        <span><Container size={12} /> container</span>
+        <span><Boxes size={12} /> proyecto de compose (·N containers, click para verlos)</span>
+        <span>Las líneas muestran por dónde se conecta cada cosa, no el tráfico; la punteada, que Tailscale va por internet.</span>
       </div>
     {/if}
   </section>
@@ -273,63 +220,151 @@
 
 <style>
   .mapwrap {
+    --cell: 120px;
+    container-type: inline-size;
     overflow-x: auto;
     padding: 14px;
+    min-width: 0;
   }
-  .canvas {
-    position: relative;
+  /* Angosto (celular): celdas más chicas y menos relleno, para que entren dos por renglón. */
+  @container (max-width: 520px) {
+    .map {
+      --cell: 100px;
+    }
+    .lan {
+      padding: 6px;
+    }
+    .card {
+      padding: 6px;
+    }
   }
-  svg {
-    position: absolute;
-    inset: 0;
-    overflow: visible;
-  }
-  .ln {
-    fill: none;
-    stroke: var(--line-strong);
-    stroke-width: 1.5;
-  }
-  .ln.strong {
-    stroke: var(--text-3);
-  }
-  .ln.dash {
-    stroke: var(--text-3);
-    stroke-dasharray: 4 4;
-    opacity: 0.6;
-  }
-  .box {
-    fill: var(--surface-1);
-    stroke: var(--line);
-  }
-  .box.srv {
-    fill: color-mix(in srgb, var(--surface-3) 45%, var(--surface-1));
-    stroke: var(--line-strong);
-  }
-  .box.ts {
-    stroke-dasharray: 5 4;
-    stroke: var(--line-strong);
-  }
-  .btitle {
-    position: absolute;
+  .map {
     display: flex;
-    gap: 8px;
+    flex-direction: column;
+    align-items: center;
+    min-width: calc(var(--cell) + 44px);
+  }
+  /* Arriba: internet al centro y Tailscale a la derecha, unidos por una línea punteada. */
+  .toprow {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: start;
+    width: 100%;
+  }
+  .side {
+    display: flex;
+    align-items: flex-start;
+    min-width: 0;
+  }
+  .dash {
+    flex: 0 1 48px;
+    min-width: 10px;
+    margin-top: 22px;
+    border-top: 1px dashed var(--text-3);
+  }
+  .node.cloud {
+    flex: 0 1 var(--cell);
+    min-width: 0;
+  }
+  .vline {
+    width: 1px;
+    height: 16px;
+    flex: none;
+    background: var(--text-3);
+  }
+  .lan {
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    padding: 8px 10px 10px;
+  }
+  .lan.ts {
+    margin-top: 12px;
+    border-style: dashed;
+    border-color: var(--line-strong);
+  }
+  .lanhead,
+  .head {
+    display: flex;
     align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    margin-bottom: 6px;
+    color: var(--text-2);
+  }
+  .lanhead :global(svg) {
+    align-self: center;
+    flex: none;
+  }
+  .ttl {
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
-    color: var(--text-2);
-    white-space: nowrap;
+    min-width: 0;
   }
-  .btitle .meta {
-    text-transform: none;
-    letter-spacing: 0;
-    font-weight: 400;
+  .head .meta,
+  .lanhead .meta {
+    flex: none;
+    font-size: 11.5px;
+  }
+  .cards {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .card {
+    /* Tan ancha como sus equipos, sin pasar del recuadro; se estira para llenar la fila. */
+    flex: 1 1 max(calc(var(--n, 1) * var(--cell) + 22px), 220px);
+    min-width: min(100%, calc(var(--cell) + 22px));
+    max-width: 100%;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
+    background: var(--surface-1);
+    padding: 7px 10px 8px;
+  }
+  .card.srv {
+    flex-basis: 100%;
+    background: color-mix(in srgb, var(--surface-3) 45%, var(--surface-1));
+    border-color: var(--line-strong);
+  }
+  .nodes {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .srvbody {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 6px 12px;
+  }
+  .srvbody > .nodes {
+    flex: none;
+  }
+  .chips {
+    flex: 1 1 260px;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 6px;
+  }
+  .proj {
+    flex-basis: 100%;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding: 4px;
+    border: 1px dashed var(--line-strong);
+    border-radius: var(--radius-sm);
   }
   .node {
-    position: absolute;
-    width: 104px;
+    position: relative;
+    width: var(--cell);
     height: 80px;
+    flex: none;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -344,7 +379,7 @@
     text-align: center;
   }
   .node:disabled,
-  div.node {
+  .node.static {
     cursor: default;
   }
   button.node:not(:disabled):hover {
@@ -358,7 +393,7 @@
     height: 40px;
     margin-top: 2px;
     flex: none;
-    border-radius: 11px;
+    border-radius: var(--radius-sm);
     background: var(--surface-3);
     border: 1px solid var(--line-strong);
     color: var(--text);
@@ -370,21 +405,7 @@
     color: var(--text-3);
     border-style: dashed;
   }
-  .st {
-    position: absolute;
-    right: -5px;
-    bottom: -5px;
-    display: grid;
-    place-items: center;
-    width: 15px;
-    height: 15px;
-    border-radius: 50%;
-    background: var(--surface-1);
-    color: var(--off);
-  }
-  .st.on {
-    color: var(--ok);
-  }
+  .st,
   .lk,
   .tsb {
     position: absolute;
@@ -394,6 +415,17 @@
     height: 15px;
     border-radius: 50%;
     background: var(--surface-1);
+  }
+  .st {
+    right: -5px;
+    bottom: -5px;
+    color: var(--off);
+  }
+  .st.on {
+    color: var(--ok);
+  }
+  .lk,
+  .tsb {
     color: var(--text-2);
   }
   .lk {
@@ -404,52 +436,66 @@
     right: -5px;
     top: -5px;
   }
+  /* Un solo renglón: los nombres con guión ("DESKTOP-XXXX") no se parten. El completo, en el title. */
   .nm {
     max-width: 100%;
+    margin-top: 3px;
     font-size: 12px;
     font-weight: 550;
-    line-height: 1.25;
+    line-height: 1.3;
+    white-space: nowrap;
     overflow: hidden;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    -webkit-box-orient: vertical;
-    word-break: break-word;
-    margin-top: 3px;
+    text-overflow: ellipsis;
   }
   .off .nm {
     color: var(--text-2);
     font-weight: 450;
   }
   .ip {
+    max-width: 100%;
     font-family: var(--mono);
     font-size: 10.5px;
     color: var(--text-3);
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .cnt {
-    position: absolute;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 6px;
-    width: 92px;
-    height: 32px;
+    gap: 5px;
+    height: 24px;
+    max-width: min(100%, 220px);
+    min-width: 0;
     padding: 0 8px;
     border: 1px solid var(--line);
-    border-radius: 7px;
+    border-radius: var(--radius-sm);
     background: var(--surface-1);
+    font: inherit;
     font-size: 11.5px;
     color: var(--text-2);
   }
-  .cnt.off {
-    border-style: dashed;
+  .cnt :global(svg) {
+    flex: none;
+    color: var(--text-3);
+  }
+  button.cnt {
+    cursor: pointer;
+  }
+  button.cnt:hover {
+    background: var(--hover);
+    border-color: var(--line-strong);
+    color: var(--text);
+  }
+  .cnt .n {
+    flex: none;
     color: var(--text-3);
   }
   .legend {
     display: flex;
     flex-wrap: wrap;
     gap: 6px 16px;
-    margin-top: 10px;
+    margin-top: 12px;
     padding-top: 10px;
     border-top: 1px solid var(--line);
     font-size: 12px;

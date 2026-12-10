@@ -18,11 +18,12 @@ import (
 type obs struct {
 	src      string // neigh | nmap | ha | adguard | tailscale | sentinel | self
 	mac, ip  string
-	ips      []string // otras IPs (Tailscale)
-	name     string   // nombre "de persona" (el de HA, AdGuard, Sentinel)
-	hostname string   // nombre del equipo en la red
-	vendor   string   // el fabricante que dijo nmap
-	seen     time.Time
+	ips      []string  // otras IPs (Tailscale)
+	name     string    // nombre "de persona" (el de HA, AdGuard, Sentinel)
+	hostname string    // nombre del equipo en la red
+	vendor   string    // el fabricante que dijo nmap
+	seen     time.Time // señal de presencia (cuenta para Online)
+	hint     time.Time // se lo vio entonces, pero no dice que esté ahora (last_changed de HA)
 	gateway  bool
 	self     bool
 	ts       *TSPeer
@@ -41,8 +42,10 @@ type accum struct {
 	hostname string
 	ip       string
 	ips      []string
+	macs     []string
 	vendor   string
 	seen     time.Time
+	hint     time.Time
 	sources  map[string]bool
 	ts       *TSPeer
 	ha       *HAInfo
@@ -57,6 +60,12 @@ func (a *accum) add(o obs) {
 	a.sources[o.src] = true
 	if o.seen.After(a.seen) {
 		a.seen = o.seen
+	}
+	if o.hint.After(a.hint) {
+		a.hint = o.hint
+	}
+	if o.mac != "" && !contains(a.macs, o.mac) {
+		a.macs = append(a.macs, o.mac)
 	}
 	if n := cleanName(o.name); n != "" {
 		src := o.src
@@ -100,6 +109,67 @@ func (a *accum) add(o obs) {
 	}
 	a.self = a.self || o.self
 	a.gateway = a.gateway || o.gateway
+}
+
+// absorb suma a a lo que se vio de otra interfaz del mismo equipo (b). Lo propio de a (IP
+// principal, nombres, fabricante) no cambia: b aporta MACs, IPs, fuentes y cuándo se lo vio.
+func (a *accum) absorb(b *accum) {
+	for s := range b.sources {
+		a.sources[s] = true
+	}
+	if b.seen.After(a.seen) {
+		a.seen = b.seen
+	}
+	if b.hint.After(a.hint) {
+		a.hint = b.hint
+	}
+	for src, n := range b.names {
+		if _, ok := a.names[src]; !ok {
+			a.names[src] = n
+		}
+	}
+	if a.hostname == "" {
+		a.hostname = b.hostname
+	}
+	if a.ip == "" {
+		a.ip = b.ip
+	}
+	for _, ip := range append([]string{b.ip}, b.ips...) {
+		if ip != "" && ip != a.ip && !contains(a.ips, ip) {
+			a.ips = append(a.ips, ip)
+		}
+	}
+	for _, mac := range b.macs {
+		if !contains(a.macs, mac) {
+			a.macs = append(a.macs, mac)
+		}
+	}
+	if a.ha == nil {
+		a.ha = b.ha
+	}
+	if a.ts == nil {
+		a.ts = b.ts
+	}
+}
+
+// nameKeys son los nombres de un equipo listos para comparar (normHost), sin vacíos.
+func nameKeys(names ...string) map[string]bool {
+	out := map[string]bool{}
+	for _, n := range names {
+		if k := normHost(cleanName(n)); k != "" {
+			out[k] = true
+		}
+	}
+	return out
+}
+
+func overlap(a, b map[string]bool) bool {
+	for k := range a {
+		if b[k] {
+			return true
+		}
+	}
+	return false
 }
 
 func contains(list []string, s string) bool {
@@ -176,13 +246,26 @@ func merge(devs map[string]*Device, list []obs, vendorOf func(string) string, no
 
 	ipIdx := map[string]string{}
 	selfID := ""
+	// MACs que ya se sabe que son otra interfaz de un equipo (Device.MACs).
+	alias := map[string]string{}
+	for id, d := range devs {
+		for _, mac := range d.MACs {
+			if mac != d.MAC {
+				alias[mac] = id
+			}
+		}
+	}
 	// 1. Con MAC.
 	for _, o := range list {
 		if o.mac == "" {
 			continue
 		}
 		id := macID(o.mac)
-		create(id, o.mac, "lan")
+		if p, ok := alias[o.mac]; ok {
+			id = p
+		} else {
+			create(id, o.mac, "lan")
+		}
 		get(id).add(o)
 		if o.ip != "" {
 			ipIdx[o.ip] = id
@@ -193,11 +276,19 @@ func merge(devs map[string]*Device, list []obs, vendorOf func(string) string, no
 	}
 	// IPs guardadas de equipos de la LAN, para lo que no se vio por MAC en esta vuelta
 	// (solo si la IP no la tomó otro equipo).
+	// Todas sus IPs: también las del tailnet de un equipo de la LAN (si consulta el DNS por
+	// Tailscale, AdGuard lo ve con esa IP).
 	stored := map[string]string{}
 	for id, d := range devs {
-		if d.Net == "lan" && d.IP != "" {
-			if old, ok := stored[d.IP]; !ok || devs[old].LastSeen < d.LastSeen {
-				stored[d.IP] = id
+		if d.Net != "lan" {
+			continue
+		}
+		for _, ip := range append([]string{d.IP}, d.IPs...) {
+			if ip == "" {
+				continue
+			}
+			if old, ok := stored[ip]; !ok || devs[old].LastSeen < d.LastSeen {
+				stored[ip] = id
 			}
 		}
 	}
@@ -229,8 +320,11 @@ func merge(devs map[string]*Device, list []obs, vendorOf func(string) string, no
 			id = selfID
 		}
 		for _, ip := range append([]string{o.ip}, o.ips...) {
-			if id != "" || ip == "" {
+			if id != "" {
 				break
+			}
+			if ip == "" {
+				continue
 			}
 			if x, ok := ipIdx[ip]; ok {
 				id = x
@@ -269,6 +363,21 @@ func merge(devs map[string]*Device, list []obs, vendorOf func(string) string, no
 			}
 		}
 	}
+	// 2b. Otra interfaz del mismo equipo (la Wi-Fi del server, por ejemplo): se une al equipo
+	// principal en vez de quedar como uno aparte.
+	for sec, prim := range secondaries(devs, acc) {
+		acc[prim].absorb(acc[sec])
+		delete(acc, sec)
+		if _, ok := devs[sec]; !ok {
+			continue
+		}
+		if i := indexOf(res.added, sec); i >= 0 {
+			res.added = append(res.added[:i], res.added[i+1:]...)
+			delete(devs, sec)
+		} else {
+			res.removed = append(res.removed, sec)
+		}
+	}
 	for _, id := range res.removed {
 		delete(devs, id)
 		delete(acc, id)
@@ -302,6 +411,13 @@ func merge(devs map[string]*Device, list []obs, vendorOf func(string) string, no
 		if d.IP == "" && len(ips) > 0 {
 			d.IP = ips[0]
 		}
+		macs := []string{}
+		for _, x := range append(append([]string{d.MAC}, d.MACs...), a.macs...) {
+			if x != "" && !contains(macs, x) {
+				macs = append(macs, x)
+			}
+		}
+		d.MACs = macs
 		if d.MAC != "" {
 			d.RandomMAC = randomMAC(d.MAC)
 			if v := vendorOf(d.MAC); v != "" {
@@ -316,8 +432,13 @@ func merge(devs map[string]*Device, list []obs, vendorOf func(string) string, no
 		d.Tailscale, d.HA = a.ts, a.ha
 		d.HostID, d.hostOS, d.hostArch = a.hostID, a.hostOS, a.hostArch
 		d.Self, d.Gateway = a.self, a.gateway
-		if ms := a.seen.UnixMilli(); !a.seen.IsZero() && ms > d.LastSeen {
-			d.LastSeen = ms
+		if !a.seen.IsZero() {
+			ms := a.seen.UnixMilli()
+			d.LastSeen = max(d.LastSeen, ms)
+			d.signal = max(d.signal, ms)
+		}
+		if ms := a.hint.UnixMilli(); !a.hint.IsZero() && ms <= now.UnixMilli() {
+			d.LastSeen = max(d.LastSeen, ms)
 		}
 		d.AutoName, d.NameFrom = "", ""
 		for _, src := range namePriority {
@@ -344,6 +465,85 @@ func merge(devs map[string]*Device, list []obs, vendorOf func(string) string, no
 	}
 	sort.Strings(res.added)
 	return res
+}
+
+func indexOf(list []string, s string) int {
+	for i, x := range list {
+		if x == s {
+			return i
+		}
+	}
+	return -1
+}
+
+// secondaries busca equipos con MAC que en realidad son otra interfaz de un equipo visto en
+// esta vuelta: el mismo nombre (sin importar mayúsculas ni dominio) que un host de Sentinel
+// (o el server), o que otro equipo con la misma IP. Devuelve secundario → principal.
+func secondaries(devs map[string]*Device, acc map[string]*accum) map[string]string {
+	type info struct {
+		id    string
+		names map[string]bool
+		ips   map[string]bool
+		rank  int // 3 el server, 2 un host de Sentinel, 1 lo ve el server (ARP), 0 el resto
+		first int64
+	}
+	var list []info
+	for id, a := range acc {
+		d := devs[id]
+		if d == nil {
+			continue
+		}
+		in := info{id: id, ips: map[string]bool{}, first: d.FirstSeen}
+		all := []string{a.hostname, a.hostID, d.Hostname, d.HostID}
+		for _, n := range a.names {
+			all = append(all, n)
+		}
+		in.names = nameKeys(all...)
+		for _, ip := range append([]string{a.ip, d.IP}, a.ips...) {
+			if ip != "" {
+				in.ips[ip] = true
+			}
+		}
+		switch {
+		case a.self:
+			in.rank = 3
+		case a.hostID != "":
+			in.rank = 2
+		case a.sources["neigh"]:
+			in.rank = 1
+		}
+		list = append(list, in)
+	}
+	sort.Slice(list, func(i, j int) bool { // primero los que mandan
+		a, b := list[i], list[j]
+		if a.rank != b.rank {
+			return a.rank > b.rank
+		}
+		if a.first != b.first {
+			return a.first < b.first
+		}
+		return a.id < b.id
+	})
+	out := map[string]string{}
+	for j, s := range list {
+		a := acc[s.id]
+		if s.rank >= 2 || a.gateway || !strings.HasPrefix(s.id, "m") || len(s.names) == 0 {
+			continue
+		}
+		for _, p := range list[:j] {
+			if _, sec := out[p.id]; sec {
+				continue
+			}
+			if !overlap(s.names, p.names) {
+				continue
+			}
+			if p.rank >= 2 || overlap(s.ips, p.ips) {
+				out[s.id] = p.id
+				break
+			}
+		}
+	}
+	return out
 }
 
 // finish completa lo que depende de los settings y del usuario: tipo, nombre visible, en línea.
@@ -386,10 +586,13 @@ func finish(d *Device, ov *Override, offlineAfter time.Duration, now time.Time) 
 	case d.Net == "tailscale":
 		d.Online = d.Tailscale != nil && d.Tailscale.Online
 	default:
-		d.Online = d.LastSeen > 0 && now.Sub(time.UnixMilli(d.LastSeen)) < offlineAfter
+		d.Online = d.signal > 0 && now.Sub(time.UnixMilli(d.signal)) < offlineAfter
 	}
 	if d.IPs == nil {
 		d.IPs = []string{}
+	}
+	if d.MACs == nil {
+		d.MACs = []string{}
 	}
 	if d.Ports == nil {
 		d.Ports = []Port{}

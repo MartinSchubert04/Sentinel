@@ -16,7 +16,7 @@
   import { href } from "../../lib/router.svelte";
   import { toast } from "../../lib/toast.svelte";
   import { ago, bytesText, rateText, dayYear, hourMin, num, day } from "../../lib/format";
-  import { kindIcon, kindLabel, sourceLabel, NAME_FROM, endpointName, attrText, hourly } from "../../lib/net";
+  import { kindIcon, kindLabel, sourceLabel, NAME_FROM, endpointName, attrText, hourly, seenText, NEVER_SEEN } from "../../lib/net";
   import type { NetDevice, NetDeviceDetail, NetEndpoint } from "../../lib/types";
 
   let {
@@ -100,7 +100,7 @@
       <span class="big"><Icon size={22} /></span>
       <div class="titles">
         <div class="row1">
-          <StateBadge tone={d.online ? "ok" : "off"} label={d.online ? "Online" : `Offline ${ago(d.last_seen, tick.now)}`} />
+          <StateBadge tone={d.online ? "ok" : "off"} label={d.online ? "Online" : d.last_seen ? `Offline ${ago(d.last_seen, tick.now)}` : "Offline"} />
           <span class="meta">{kindLabel(d.kind)}{d.override?.kind ? " (puesto a mano)" : ""}</span>
           {#if d.gateway}<span class="chip">puerta de enlace</span>{/if}
           {#if d.self}<span class="chip">este server</span>{/if}
@@ -121,11 +121,12 @@
       <dl class="kv">
         <dt>IP</dt><dd class="mono">{d.ips.length ? d.ips.join(" · ") : "—"}</dd>
         <dt>MAC</dt><dd class="mono">{d.mac ?? "—"}{#if d.random_mac}<span class="chip" title="Bit de administración local: los celulares usan MAC privadas y la cambian cada tanto.">privada</span>{/if}</dd>
+        {#if (d.macs?.length ?? 0) > 1}<dt>Otras interfaces</dt><dd class="mono" title="El mismo equipo visto con otra placa de red (por ejemplo la Wi-Fi): mismo nombre que un host de Sentinel o que el equipo de la misma IP.">{d.macs.slice(1).join(" · ")}</dd>{/if}
         <dt>Fabricante</dt><dd>{d.vendor || (d.random_mac ? "No se sabe (MAC privada)" : "—")}</dd>
         <dt>Nombre en la red</dt><dd class="mono">{d.hostname ?? "—"}</dd>
         <dt>Nombre</dt><dd>{d.name}<span class="meta"> · {d.override?.name ? "puesto a mano" : `sale de ${NAME_FROM[d.name_from] ?? d.name_from}`}</span></dd>
         <dt>Visto por primera vez</dt><dd>{dayYear(d.first_seen)} {hourMin(d.first_seen)}</dd>
-        <dt>Última señal</dt><dd>{d.last_seen ? ago(d.last_seen, tick.now) : "—"}</dd>
+        <dt>Última vez</dt><dd title={d.last_seen ? undefined : NEVER_SEEN}>{d.last_seen ? seenText(d.last_seen, tick.now) : "— (ninguna fuente lo vio desde que Sentinel mira la red)"}</dd>
         <dt>Fuentes</dt><dd>{d.sources.map(sourceLabel).join(", ") || "—"}</dd>
         {#if d.host_id}<dt>Sentinel</dt><dd><a href={href("hosts", d.host_id)}>Ver en Hosts <ExternalLink size={11} /></a></dd>{/if}
       </dl>
@@ -182,10 +183,10 @@
 
     {#if d.net === "lan"}
       <section>
-        <h3 class="section-label">DNS en 24 h</h3>
+        <h3 class="section-label">DNS en 24 h{#if x?.dns_from} <span class="since">· desde las {hourMin(x.dns_from)}</span>{/if}</h3>
         {#if x?.dns_error}<Banner tone="warn" text={x.dns_error} />{/if}
         {#if x && (x.dns_hours.length || x.queries.length)}
-          <p class="meta small num">{num(dnsTotal.q)} consultas, {num(dnsTotal.b)} bloqueadas.</p>
+          <p class="meta small num">{num(dnsTotal.q)} consultas, {num(dnsTotal.b)} bloqueadas{x.dns_from ? ` desde las ${hourMin(x.dns_from)} (cuando Sentinel empezó a leer el registro de AdGuard)` : ""}. Los dominios y las últimas consultas salen de las que Sentinel ya leyó.</p>
           {#if x.dns_hours.length}
             <TimeChart label="Consultas DNS por hora de este equipo" kind="bars" x={dns.x} ys={[dns.y]} series={[{ label: "Consultas", color: "--s1" }]} height={130} fmtY={(v) => num(v)} fmtTip={(v) => `${num(v)} consultas`} fmtX={(ms) => hourMin(ms)} />
           {/if}
@@ -295,6 +296,12 @@
     align-items: center;
     gap: 6px;
     margin: 0;
+  }
+  .since {
+    text-transform: none;
+    letter-spacing: 0;
+    font-weight: 400;
+    color: var(--text-3);
   }
   h4 {
     margin: 4px 0;

@@ -47,7 +47,7 @@
     <span class="title">Fuentes</span>
     <span class="chips">
       {#each status.sources as s (s.id)}
-        <span class="chip" class:warn={!s.ok} title={s.detail ?? ""}>{s.label}{#if s.ok && s.id !== "conntrack"}<span class="n num">{num(s.count)}</span>{/if}</span>
+        <span class="chip" class:warn={!s.ok} title={s.detail || s.label}><span class="lbl">{s.label}</span>{#if s.ok && s.id !== "conntrack"}<span class="n num">{num(s.count)}</span>{/if}</span>
       {/each}
     </span>
     {#if bad.length}<span class="meta">{bad.length} sin datos</span>{/if}
@@ -119,7 +119,18 @@
     flex: 1;
     min-width: 0;
   }
+  /* En pantallas angostas un chip no pasa del ancho del panel: el nombre se corta con "…". */
+  .chips .chip {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .lbl {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   .n {
+    flex: none;
     color: var(--text-3);
     margin-left: 4px;
   }

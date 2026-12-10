@@ -1,6 +1,8 @@
 <script lang="ts">
-  // DNS: lo que registra AdGuard Home. Toda la red (estadísticas de AdGuard y consultas por
-  // hora de la base de Sentinel) o un equipo (sus últimas consultas).
+  // DNS: lo que registra AdGuard Home. Toda la red: totales, consultas por hora de las últimas
+  // 24 h y los top salen de las estadísticas de AdGuard (los mismos números que el tile de
+  // arriba). Un equipo: lo que Sentinel leyó del registro de AdGuard (por hora y sus últimas
+  // consultas). Si algo cubre menos de 24 h, lo dice ("desde las 11:27").
   import Banner from "../../components/Banner.svelte";
   import StatTile from "../../components/StatTile.svelte";
   import Select from "../../components/Select.svelte";
@@ -30,6 +32,8 @@
   const series = $derived(hourly(r?.hours ?? []));
   const pct = (b: number, q: number) => (q ? `${num((b / q) * 100, 1)} % bloqueadas` : "");
   const ag = $derived(r?.adguard ?? adguard);
+  const span = $derived(r?.from ? `desde las ${hourMin(r.from)}` : "últimas 24 h");
+  const srcText = $derived(r?.hours_from === "adguard" ? "estadísticas de AdGuard" : "registro leído por Sentinel");
 </script>
 
 <div class="bar">
@@ -49,17 +53,17 @@
 {/if}
 
 <div class="tiles">
-  <StatTile label="Consultas" help={device ? "Consultas de este equipo entre las últimas que guardó AdGuard." : "Consultas que contó AdGuard Home en el período de sus estadísticas."} value={r ? { v: num(r.queries), u: "" } : null} loading={rep.loading} sub={r?.period} />
+  <StatTile label="Consultas" help={device ? "Consultas de este equipo en las últimas 24 horas, sumadas por Sentinel al leer el registro de AdGuard (si empezó a leerlo hace menos, dice desde cuándo)." : "Consultas de toda la red en las últimas 24 horas según las estadísticas de AdGuard Home (las mismas del tile de Red)."} value={r ? { v: num(r.queries), u: "" } : null} loading={rep.loading} sub={r ? span : undefined} />
   <StatTile label="Bloqueadas" help="Consultas que AdGuard no respondió con lo pedido por una lista de bloqueo, navegación segura, control parental o servicio bloqueado." value={r ? { v: num(r.blocked), u: "" } : null} loading={rep.loading} sub={r ? pct(r.blocked, r.queries) : undefined} />
 </div>
 
 <section class="panel gap">
-  <div class="panel-head"><h2>Consultas por hora</h2><span class="sub">últimas 24 h{device ? ` · ${devices.get(device)?.name ?? ""}` : " · toda la red"}</span></div>
+  <div class="panel-head"><h2>Consultas por hora</h2><span class="sub">{span}{device ? ` · ${devices.get(device)?.name ?? ""}` : " · toda la red"}{r ? ` · ${srcText}` : ""}</span></div>
   <div class="panel-body">
     {#if r && r.hours.length}
       <TimeChart label="Consultas DNS por hora" kind="bars" x={series.x} ys={[series.y]} series={[{ label: "Consultas", color: "--s1" }]} height={170} fmtY={(v) => num(v)} fmtTip={(v) => `${num(v)} consultas`} fmtX={(ms) => hourMin(ms)} />
     {:else if r}
-      <p class="meta">Todavía no hay consultas guardadas: Sentinel lee el registro de AdGuard una vez por minuto.</p>
+      <p class="meta">Todavía no hay consultas guardadas: Sentinel lee el registro de AdGuard cada minuto (Settings → Red → Leer el registro de DNS cada).</p>
     {:else}
       <span class="skeleton" style="height: 170px"></span>
     {/if}
@@ -68,16 +72,16 @@
 
 <div class="cols gap">
   <section class="panel">
-    <div class="panel-head"><h2>Dominios más pedidos</h2></div>
+    <div class="panel-head"><h2>Dominios más pedidos</h2>{#if r?.period}<span class="sub">{r.period}</span>{/if}</div>
     <div class="panel-body"><BarList label="Dominios más pedidos" items={(r?.top_domains ?? []).map((d) => ({ label: d.domain, n: d.n }))} empty="Sin consultas." /></div>
   </section>
   <section class="panel">
-    <div class="panel-head"><h2>Más bloqueados</h2></div>
+    <div class="panel-head"><h2>Más bloqueados</h2>{#if r?.period}<span class="sub">{r.period}</span>{/if}</div>
     <div class="panel-body"><BarList label="Dominios más bloqueados" items={(r?.top_blocked ?? []).map((d) => ({ label: d.domain, n: d.n }))} empty="Nada bloqueado." /></div>
   </section>
   {#if !device}
     <section class="panel">
-      <div class="panel-head"><h2>Equipos que más consultan</h2></div>
+      <div class="panel-head"><h2>Equipos que más consultan</h2>{#if r?.period}<span class="sub">{r.period}</span>{/if}</div>
       <div class="panel-body">
         <BarList
           label="Equipos que más consultan"

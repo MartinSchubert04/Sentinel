@@ -63,6 +63,14 @@ var settingsSection = core.Section{
 				"lo avisa y sigue sin DNS.",
 		},
 		{
+			Key: "net.dns_every", Label: "Leer el registro de DNS cada", Type: "duration", Unit: "s", Default: 60.0,
+			Min: f64(15), Max: f64(3600),
+			Help: "Cada cuánto Sentinel le pide a AdGuard Home las consultas nuevas de su registro (solo desde la última " +
+				"leída, así que casi siempre es una página chica). De ahí salen las consultas por equipo, sus últimas " +
+				"consultas y si estuvo online por DNS. Más alto, menos pedidos a AdGuard y los datos de cada equipo llegan " +
+				"más tarde. Los totales de toda la red salen de las estadísticas de AdGuard. Vale desde la próxima lectura.",
+		},
+		{
 			Key: "net.history_days", Label: "Días de historia", Type: "number", Unit: "días", Default: 30.0,
 			Min: f64(1), Max: f64(365),
 			Help: "Cuántos días se guarda cuándo estuvo conectado cada equipo (de a 10 minutos) y cuántas consultas DNS hizo " +
@@ -99,6 +107,7 @@ type config struct {
 	scan         bool
 	scanEvery    time.Duration
 	offlineAfter time.Duration
+	dnsEvery     time.Duration
 	adguardURL   string
 	adguardUser  string
 	historyDays  int
@@ -114,6 +123,7 @@ func (m *Module) loadConfig() config {
 		scan:         store.Bool(s, "net.scan", true),
 		scanEvery:    store.Duration(s, "net.scan_every", 15*time.Minute),
 		offlineAfter: store.Duration(s, "net.offline_after", 10*time.Minute),
+		dnsEvery:     store.Duration(s, "net.dns_every", time.Minute),
 		adguardURL:   strings.TrimRight(strings.TrimSpace(store.String(s, "net.adguard_url", "")), "/"),
 		adguardUser:  strings.TrimSpace(store.String(s, "net.adguard_user", "")),
 		historyDays:  store.Int(s, "net.history_days", 30),
@@ -126,6 +136,9 @@ func (m *Module) loadConfig() config {
 	}
 	if c.offlineAfter < time.Minute {
 		c.offlineAfter = time.Minute
+	}
+	if c.dnsEvery < 15*time.Second {
+		c.dnsEvery = 15 * time.Second
 	}
 	if c.historyDays < 1 {
 		c.historyDays = 30

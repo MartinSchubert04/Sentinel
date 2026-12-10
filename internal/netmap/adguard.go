@@ -174,10 +174,33 @@ type adStats struct {
 	TopBlocked       []DomainCount
 	TopClients       []ClientCount
 	Period           string // lo que cubren las estadísticas, en castellano ("" si no se sabe)
+	// Hours son las series por hora (la última es la hora en curso), si AdGuard las da por
+	// hora (estadísticas de hasta 7 días); vacío si las da por día.
+	Hours []DNSHour
+}
+
+// Last24 suma las últimas 24 horas de la serie por hora. ok = false si no hay serie por hora.
+func (s adStats) Last24() (hours []DNSHour, queries, blocked int, ok bool) {
+	if len(s.Hours) == 0 {
+		return nil, 0, 0, false
+	}
+	hours = s.Hours
+	if len(hours) > 24 {
+		hours = hours[len(hours)-24:]
+	}
+	for _, h := range hours {
+		queries += h.Queries
+		blocked += h.Blocked
+	}
+	return hours, queries, blocked, true
 }
 
 // stats pide las estadísticas de AdGuard (los top son listas de objetos de una sola clave).
 func (a *adguard) stats(ctx context.Context) (adStats, error) {
+	return a.statsAt(ctx, time.Now())
+}
+
+func (a *adguard) statsAt(ctx context.Context, now time.Time) (adStats, error) {
 	var raw struct {
 		NumQueries int               `json:"num_dns_queries"`
 		NumBlocked int               `json:"num_blocked_filtering"`
@@ -186,6 +209,7 @@ func (a *adguard) stats(ctx context.Context) (adStats, error) {
 		TopClients []map[string]any  `json:"top_clients"`
 		TimeUnits  string            `json:"time_units"`
 		DNSQueries []json.RawMessage `json:"dns_queries"`
+		BlockedSer []json.RawMessage `json:"blocked_filtering"`
 		Interval   *float64          `json:"interval"`
 	}
 	if err := a.get(ctx, "/control/stats", nil, &raw); err != nil {
@@ -202,6 +226,19 @@ func (a *adguard) stats(ctx context.Context) (adStats, error) {
 		}
 	}
 	sort.SliceStable(s.TopClients, func(i, j int) bool { return s.TopClients[i].N > s.TopClients[j].N })
+	if raw.TimeUnits == "hours" && len(raw.DNSQueries) > 0 {
+		// Un punto por hora; el último es la hora en curso.
+		end := now.Truncate(time.Hour)
+		n := len(raw.DNSQueries)
+		s.Hours = make([]DNSHour, n)
+		for i, v := range raw.DNSQueries {
+			h := DNSHour{T: end.Add(-time.Duration(n-1-i) * time.Hour).UnixMilli(), Queries: rawInt(v)}
+			if i < len(raw.BlockedSer) {
+				h.Blocked = rawInt(raw.BlockedSer[i])
+			}
+			s.Hours[i] = h
+		}
+	}
 	// Período: dns_queries tiene un punto por unidad (horas o días).
 	n := len(raw.DNSQueries)
 	switch {
@@ -224,6 +261,14 @@ func (a *adguard) stats(ctx context.Context) (adStats, error) {
 		}
 	}
 	return s, nil
+}
+
+func rawInt(b json.RawMessage) int {
+	var f float64
+	if json.Unmarshal(b, &f) != nil {
+		return 0
+	}
+	return int(f)
 }
 
 func periodText(d time.Duration) string {

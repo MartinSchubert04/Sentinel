@@ -28,7 +28,8 @@ type container struct {
 	Name    string
 	IPs     []string
 	HostNet bool
-	Project string
+	Project string // com.docker.compose.project
+	Service string // com.docker.compose.service
 }
 
 const dockerSocket = "/var/run/docker.sock"
@@ -82,7 +83,7 @@ func parseContainers(b []byte) ([]container, error) {
 	out := make([]container, 0, len(list))
 	for _, c := range list {
 		ct := container{ID: c.ID, Name: c.ID, HostNet: c.HostConfig.NetworkMode == "host",
-			Project: c.Labels["com.docker.compose.project"]}
+			Project: c.Labels["com.docker.compose.project"], Service: c.Labels["com.docker.compose.service"]}
 		if len(c.Names) > 0 {
 			ct.Name = strings.TrimPrefix(c.Names[0], "/")
 		}

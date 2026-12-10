@@ -23,8 +23,8 @@
   import { tick } from "../lib/now.svelte";
   import { route, href, go } from "../lib/router.svelte";
   import { toast } from "../lib/toast.svelte";
-  import { num } from "../lib/format";
-  import type { NetConnSnapshot, NetDevice, NetStatus } from "../lib/types";
+  import { hourMin, num } from "../lib/format";
+  import type { NetConnSnapshot, NetDNSReport, NetDevice, NetStatus } from "../lib/types";
 
   type Tab = "mapa" | "dispositivos" | "conexiones" | "dns";
   const TABS: { value: Tab; label: string }[] = [
@@ -61,8 +61,11 @@
   const st = $derived(status.data);
   const online = $derived(devs.filter((d) => d.online).length);
   const fresh = $derived(devs.filter((d) => tick.now - d.first_seen < 86_400_000));
-  const dnsTot = $derived(devs.reduce((a, d) => ({ q: a.q + (d.dns?.queries ?? 0), b: a.b + (d.dns?.blocked ?? 0) }), { q: 0, b: 0 }));
-  const hasDNS = $derived(devs.some((d) => d.dns));
+  // DNS de toda la red: lo mismo que la pestaña DNS (estadísticas de AdGuard, cacheadas un
+  // minuto en el server), no la suma de lo que Sentinel leyó por equipo.
+  const dns = resource(() => get<NetDNSReport>("/api/net/dns"), { every: 60_000 });
+  const dnsRep = $derived(dns.data);
+  const hasDNS = $derived(!!dnsRep && dnsRep.adguard.configured && (dnsRep.queries > 0 || dnsRep.hours.length > 0));
   const haOK = $derived(!!st?.sources.find((s) => s.id === "ha")?.ok);
 
   let editing = $state<NetDevice | null>(null);
@@ -132,10 +135,10 @@
   />
   <StatTile
     label="Consultas DNS en 24 h"
-    help="Suma de las consultas que AdGuard Home registró de cada equipo en las últimas 24 horas, y cuántas bloqueó."
-    value={hasDNS ? { v: num(dnsTot.q), u: "" } : null}
-    loading={list.loading}
-    sub={hasDNS ? `${num(dnsTot.b)} bloqueadas (${num(dnsTot.q ? (dnsTot.b / dnsTot.q) * 100 : 0, 1)} %)` : st && !st.adguard.configured ? "Sin AdGuard" : undefined}
+    help="Consultas de toda la red en las últimas 24 horas según las estadísticas de AdGuard Home, y cuántas bloqueó. Son los mismos números que la pestaña DNS. Si cubren menos de 24 horas, dice desde cuándo."
+    value={hasDNS && dnsRep ? { v: num(dnsRep.queries), u: "" } : null}
+    loading={dns.loading}
+    sub={hasDNS && dnsRep ? `${num(dnsRep.blocked)} bloqueadas (${num(dnsRep.queries ? (dnsRep.blocked / dnsRep.queries) * 100 : 0, 1)} %)${dnsRep.from ? ` · desde las ${hourMin(dnsRep.from)}` : ""}` : st && !st.adguard.configured ? "Sin AdGuard" : undefined}
   />
 </div>
 

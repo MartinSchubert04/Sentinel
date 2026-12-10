@@ -43,6 +43,18 @@ func TestClassify(t *testing.T) {
 		{"tp-link con nombre de enchufe es iot", kindInput{Vendor: "TP-Link", Names: []string{"Kasa-Plug"}}, KindIoT, ""},
 		{"raspberry por nombre", kindInput{Names: []string{"raspberrypi.example.lan"}}, KindRaspberry, "raspberry"},
 		{"windows por puertos", kindInput{Ports: []Port{{Port: 135}, {Port: 445}}}, KindPC, "135"},
+		// Decodificadores, set-top boxes y streamers son tele o media, no router.
+		{"decodificador commscope", kindInput{Vendor: "CommScope", Names: []string{"movistar-decodificador"}}, KindTV, "decodificador"},
+		{"deco arris", kindInput{Vendor: "ARRIS Group", Names: []string{"deco-living"}}, KindTV, "deco"},
+		{"stb", kindInput{Names: []string{"STB-dormitorio"}}, KindTV, "stb"},
+		{"apple tv", kindInput{Vendor: "Apple", Names: []string{"Apple-TV"}}, KindTV, ""},
+		{"fire tv", kindInput{Vendor: "Amazon Technologies", Names: []string{"Fire TV Stick"}}, KindTV, ""},
+		{"roku", kindInput{Names: []string{"Roku-Ultra"}}, KindTV, "roku"},
+		{"deco mesh de tp-link es router", kindInput{Vendor: "TP-Link Systems", Names: []string{"Deco-M5"}}, KindRouter, "mesh"},
+		{"marca de isp sola no es router", kindInput{Names: []string{"movistar-xyz"}}, KindOther, "Sin pistas"},
+		{"marca de isp con celular", kindInput{Names: []string{"personal-galaxy"}, Vendor: "Huawei"}, KindPhone, "galaxy"},
+		{"fabricante de isp solo, router débil", kindInput{Vendor: "Sagemcom Broadband"}, KindRouter, "Sagemcom"},
+		{"repetidor por nombre", kindInput{Names: []string{"repetidor-patio"}}, KindRouter, "repetidor"},
 	}
 	for _, c := range cases {
 		k, why := classify(c.in)
@@ -60,6 +72,9 @@ func TestKindLabels(t *testing.T) {
 	}
 	if validKind("tostadora") || kindLabel("tostadora") != "Otro" {
 		t.Error("tipo inválido")
+	}
+	if kindLabel(KindTV) != "Tele o media" {
+		t.Error(kindLabel(KindTV))
 	}
 	if kindLabel(KindPhone) != "Celular o tablet" {
 		t.Error(kindLabel(KindPhone))

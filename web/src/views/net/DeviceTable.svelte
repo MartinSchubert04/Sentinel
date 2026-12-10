@@ -7,8 +7,8 @@
   import StateBadge from "../../components/StateBadge.svelte";
   import Empty from "../../components/Empty.svelte";
   import { tick } from "../../lib/now.svelte";
-  import { ago, num } from "../../lib/format";
-  import { KINDS, kindIcon, kindLabel, sourceLabel, fold, ipKey } from "../../lib/net";
+  import { num } from "../../lib/format";
+  import { KINDS, kindIcon, kindLabel, sourceLabel, fold, ipKey, seenText, NEVER_SEEN } from "../../lib/net";
   import type { NetDevice, NetKind } from "../../lib/types";
 
   let { devices, loading, onopen, onedit }: { devices: NetDevice[]; loading: boolean; onopen: (id: string) => void; onedit: (d: NetDevice) => void } = $props();
@@ -37,7 +37,7 @@
       if (onl === "on" && !d.online) return false;
       if (onl === "off" && d.online) return false;
       if (source && !d.sources?.includes(source as never)) return false;
-      if (n && !fold(`${d.name} ${d.auto_name} ${d.ip ?? ""} ${(d.ips ?? []).join(" ")} ${d.mac ?? ""} ${d.vendor ?? ""} ${d.hostname ?? ""}`).includes(n)) return false;
+      if (n && !fold(`${d.name} ${d.auto_name} ${d.ip ?? ""} ${(d.ips ?? []).join(" ")} ${(d.macs ?? [d.mac ?? ""]).join(" ")} ${d.vendor ?? ""} ${d.hostname ?? ""}`).includes(n)) return false;
       return true;
     });
   });
@@ -129,8 +129,8 @@
                 <td class="kind" title={d.override?.kind ? `Puesto a mano. Automático: ${kindLabel(d.auto_kind)}` : d.kind_why}>{kindLabel(d.kind)}</td>
                 <td class="ellipsis vendor">{d.vendor ?? ""}</td>
                 <td class="mono">{d.ip ?? ""}{#if (d.ips?.length ?? 0) > 1}<span class="meta" title={d.ips.join("\n")}> +{d.ips.length - 1}</span>{/if}</td>
-                <td class="mono mac">{d.mac ?? ""}{#if d.random_mac}<span class="chip" title="MAC privada (aleatoria): los celulares la cambian cada tanto, así que el fabricante no se sabe y puede aparecer como equipo nuevo.">privada</span>{/if}</td>
-                <td class="meta num">{d.online ? "ahora" : ago(d.last_seen, tick.now)}</td>
+                <td class="mono mac">{d.mac ?? ""}{#if (d.macs?.length ?? 0) > 1}<span class="meta" title={`Otras interfaces del mismo equipo:\n${d.macs.slice(1).join("\n")}`}> +{d.macs.length - 1}</span>{/if}{#if d.random_mac}<span class="chip" title="MAC privada (aleatoria): los celulares la cambian cada tanto, así que el fabricante no se sabe y puede aparecer como equipo nuevo.">privada</span>{/if}</td>
+                <td class="meta num" title={d.last_seen ? undefined : NEVER_SEEN}>{d.online ? "ahora" : seenText(d.last_seen, tick.now)}</td>
                 <td class="srcs meta" title={(d.sources ?? []).map(sourceLabel).join("\n")}>{(d.sources ?? []).length}</td>
                 <td class="edit">
                   <button class="icon-btn" title="Editar nombre y tipo" onclick={(e) => { e.stopPropagation(); onedit(d); }}><Pencil size={13} /></button>
@@ -166,6 +166,8 @@
   .pad {
     padding: 10px 14px;
   }
+  /* El botón de ordenar tiene que verse como el resto de los encabezados (mayúsculas,
+     espaciado): el navegador le pone text-transform: none a los botones. */
   .sort {
     display: inline-flex;
     align-items: center;
@@ -175,6 +177,8 @@
     border: 0;
     font: inherit;
     color: inherit;
+    text-transform: inherit;
+    letter-spacing: inherit;
     cursor: pointer;
   }
   .sort:hover {

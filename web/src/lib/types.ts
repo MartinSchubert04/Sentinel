@@ -984,6 +984,8 @@ export interface NetDevice {
   auto_kind: NetKind;
   kind_why: string;
   mac?: string;
+  /** Todas sus MACs: la principal primero y las de otras interfaces (la Wi-Fi del server). */
+  macs: string[];
   random_mac?: boolean;
   ip?: string;
   ips: string[];
@@ -992,6 +994,7 @@ export interface NetDevice {
   net: "lan" | "tailscale";
   online: boolean;
   first_seen: number;
+  /** 0 = ninguna fuente lo vio desde que Sentinel mira la red. */
   last_seen: number;
   sources: NetSource[];
   gateway?: boolean;
@@ -1153,15 +1156,23 @@ export interface NetDeviceDetail {
   top_domains: NetDomainCount[];
   top_blocked: NetDomainCount[];
   dns_error?: string;
+  /** Desde cuándo cubren dns_hours, si es menos de 24 h. */
+  dns_from?: number;
   conns: NetConn[];
 }
 
 /** GET /api/net/dns?device= */
 export interface NetDNSReport {
   adguard: NetAdGuardInfo;
+  /** Lo que cubren los top ("24 horas", "7 días", "últimas consultas"). */
   period?: string;
+  /** En las últimas 24 h (o desde from). */
   queries: number;
   blocked: number;
+  /** Comienzo de lo que cubren queries, blocked y hours, si es menos de 24 h. */
+  from?: number;
+  /** adguard: sus estadísticas; sentinel: lo leído del registro. */
+  hours_from?: "adguard" | "sentinel";
   top_domains: NetDomainCount[];
   top_blocked: NetDomainCount[];
   top_clients: NetClientCount[];
@@ -1178,6 +1189,9 @@ export interface NetMapNode {
   online: boolean;
   ip?: string;
   group: "internet" | "lan" | "server" | "tailnet";
+  /** Containers: proyecto y servicio de compose. */
+  project?: string;
+  service?: string;
 }
 
 export interface NetMapEdge {

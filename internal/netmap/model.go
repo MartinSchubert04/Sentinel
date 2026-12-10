@@ -32,6 +32,7 @@ type Device struct {
 	AutoKind  string    `json:"auto_kind"`
 	KindWhy   string    `json:"kind_why"` // por qué se eligió el tipo automático, en castellano
 	MAC       string    `json:"mac,omitempty"`
+	MACs      []string  `json:"macs"`                 // todas sus MACs: la principal primero y las de otras interfaces
 	RandomMAC bool      `json:"random_mac,omitempty"` // MAC privada (bit de administración local)
 	IP        string    `json:"ip,omitempty"`
 	IPs       []string  `json:"ips"`
@@ -40,8 +41,8 @@ type Device struct {
 	Net       string    `json:"net"` // lan | tailscale
 	Online    bool      `json:"online"`
 	FirstSeen int64     `json:"first_seen"`
-	LastSeen  int64     `json:"last_seen"`
-	Sources   []string  `json:"sources"` // neigh | nmap | ha | adguard | tailscale | sentinel | self
+	LastSeen  int64     `json:"last_seen"` // 0 = ninguna fuente lo vio desde que Sentinel mira la red
+	Sources   []string  `json:"sources"`   // neigh | nmap | ha | adguard | tailscale | sentinel | self
 	Gateway   bool      `json:"gateway,omitempty"`
 	Self      bool      `json:"self,omitempty"` // el server donde corre Sentinel
 	HostID    string    `json:"host_id,omitempty"`
@@ -53,6 +54,9 @@ type Device struct {
 	DNS       *DNSCount `json:"dns,omitempty"` // últimas 24 h, si hay AdGuard
 
 	hostOS, hostArch string // del agente de Sentinel, para el tipo
+	// signal es la última señal de presencia (para Online). LastSeen también toma pistas que no
+	// dicen que esté ahora, como el last_changed de un device_tracker en not_home.
+	signal int64
 }
 
 // Override es lo que corrigió el usuario. Vacío = automático.
@@ -171,7 +175,8 @@ type DeviceDetail struct {
 	TopDomains []DomainCount  `json:"top_domains"`
 	TopBlocked []DomainCount  `json:"top_blocked"`
 	DNSError   string         `json:"dns_error,omitempty"`
-	Conns      []Conn         `json:"conns"` // conexiones vivas que pasan por el server
+	DNSFrom    int64          `json:"dns_from,omitempty"` // desde cuándo cubren dns_hours (si es menos de 24 h)
+	Conns      []Conn         `json:"conns"`              // conexiones vivas que pasan por el server
 }
 
 // PresenceHour: t es el comienzo de la hora; online es la fracción (0..1) de la hora en que
@@ -219,14 +224,16 @@ type ClientCount struct {
 // DNSReport es GET /api/net/dns?device=.
 type DNSReport struct {
 	AdGuard    AdGuardInfo   `json:"adguard"`
-	Period     string        `json:"period,omitempty"` // lo que cubren las estadísticas de AdGuard ("24 horas", "7 días")
-	Queries    int           `json:"queries"`
+	Period     string        `json:"period,omitempty"` // lo que cubren los top ("24 horas", "7 días", "últimas consultas")
+	Queries    int           `json:"queries"`          // en las últimas 24 h (o desde from)
 	Blocked    int           `json:"blocked"`
+	From       int64         `json:"from,omitempty"`       // comienzo de lo que cubren queries, blocked y hours
+	HoursFrom  string        `json:"hours_from,omitempty"` // adguard (sus estadísticas) | sentinel (lo leído del registro)
 	TopDomains []DomainCount `json:"top_domains"`
 	TopBlocked []DomainCount `json:"top_blocked"`
 	TopClients []ClientCount `json:"top_clients"`
-	Hours      []DNSHour     `json:"hours"`  // últimas 24 h, de la base de Sentinel
-	Recent     []Query       `json:"recent"` // las últimas consultas
+	Hours      []DNSHour     `json:"hours"`  // últimas 24 h, por hora
+	Recent     []Query       `json:"recent"` // las últimas consultas (lo ya leído del registro)
 	Error      string        `json:"error,omitempty"`
 }
 
@@ -294,6 +301,9 @@ type MapNode struct {
 	Online   bool   `json:"online"`
 	IP       string `json:"ip,omitempty"`
 	Group    string `json:"group"` // internet | lan | server | tailnet
+	// Contenedores: el proyecto de compose y el servicio (labels com.docker.compose.*).
+	Project string `json:"project,omitempty"`
+	Service string `json:"service,omitempty"`
 }
 
 // MapEdge une dos nodos.

@@ -14,10 +14,17 @@
 // de reglas por puerta de enlace, fabricante, nombre, puertos (escaneo a pedido, nunca
 // automático), Tailscale y lo que corrigió el usuario (net_overrides).
 //
-// Un equipo está en línea si alguna fuente lo vio en net.offline_after. La presencia se guarda
-// de a 10 minutos (net_presence) y las consultas DNS por hora y equipo (net_dns_hour, del
-// registro de AdGuard leído cada minuto); las dos se podan a net.history_days y por
-// core.Budget. Los equipos nuevos y los que se desconectan van a Logs (net.log_presence).
+// Un equipo está en línea si alguna fuente lo vio en net.offline_after (también una consulta
+// DNS). "Última vez" toma además pistas que no dicen que esté ahora (el last_changed de un
+// device_tracker en not_home, el last_seen de Tailscale o del agente). Otra interfaz del mismo
+// equipo (mismo nombre que un host de Sentinel, o que otro equipo con la misma IP) se une a él
+// (Device.MACs). La presencia se guarda de a 10 minutos (net_presence) y las consultas DNS por
+// hora y equipo (net_dns_hour); las dos se podan a net.history_days y por core.Budget. Los
+// equipos nuevos y los que se desconectan van a Logs (net.log_presence).
+//
+// AdGuard: el registro de consultas se lee cada net.dns_every, solo lo nuevo (corta en la
+// última leída), y las últimas ringMax quedan en memoria para lo de cada equipo; /control/stats
+// (totales y serie por hora de toda la red) se cachea un minuto y los clientes, diez.
 //
 // Conexiones: /proc/net/nf_conntrack se lee solo mientras alguien mira (topic net.conns cada
 // 3 s, o GET /api/net/connections). Cada lado se nombra como equipo de la red, contenedor (por
@@ -52,8 +59,10 @@ import (
 const (
 	refreshEvery  = 30 * time.Second
 	connsEvery    = 3 * time.Second
-	adguardEvery  = time.Minute
 	clientsEvery  = 10 * time.Minute
+	statsTTL      = time.Minute // /control/stats se pide como mucho una vez por minuto
+	ringMax       = 5000        // consultas leídas que se guardan en memoria (para "por equipo")
+	pageSize      = 500
 	ouiMaxAge     = 90 * 24 * time.Hour
 	ouiRetry      = 24 * time.Hour
 	maxScanHosts  = 1024
@@ -116,6 +125,8 @@ type Module struct {
 	nmapAt     time.Time
 	agNames    map[string]string // IP o MAC → nombre del cliente en AdGuard
 	agLast     map[string]time.Time
+	agDevLast  map[string]time.Time // equipo → su última consulta DNS
+	agSince    int64                // desde cuándo hay consultas leídas sin cortes (ms)
 	agClients  int
 	agClientAt time.Time
 	agInfo     AdGuardInfo
@@ -126,6 +137,17 @@ type Module struct {
 	src        map[string]SourceInfo
 	scan       ScanInfo
 	lastStatus string
+
+	// Lo ya leído del registro de AdGuard (las últimas ringMax), para lo de cada equipo y las
+	// últimas consultas sin volver a pedirle el registro a AdGuard.
+	ringMu     sync.Mutex
+	ring       []Query
+	ringFilled bool
+
+	statsMu  sync.Mutex
+	statsAt  time.Time
+	statsVal adStats
+	statsErr error
 }
 
 // trackerEv es un device_tracker de home.trackers.
@@ -165,7 +187,8 @@ func New(env core.Env) core.Module {
 		devs: map[string]*Device{}, overrides: map[string]Override{}, byIP: map[string]string{},
 		saved: map[string]string{}, savedSeen: map[string]int64{}, wasOnline: map[string]bool{},
 		firstRun: true, dnsDay: map[string]DNSCount{}, hosts: map[string]hostEv{},
-		agNames: map[string]string{}, agLast: map[string]time.Time{}, src: map[string]SourceInfo{},
+		agNames: map[string]string{}, agLast: map[string]time.Time{}, agDevLast: map[string]time.Time{},
+		src: map[string]SourceInfo{},
 	}
 	m.cfg = m.loadConfig()
 	m.agInfo = AdGuardInfo{State: "unconfigured", URL: m.cfg.adguardURL}
@@ -181,6 +204,7 @@ func New(env core.Env) core.Module {
 				}
 			}
 			m.emptyDB = len(m.devs) == 0
+			m.agSince, _ = strconv.ParseInt(m.db.meta(ctx, sinceKey), 10, 64)
 			if ov, err := m.db.loadOverrides(ctx); err == nil {
 				m.overrides = ov
 			}
@@ -216,7 +240,7 @@ func (m *Module) onSetting(key string) {
 	m.cfg = c
 	m.cfgMu.Unlock()
 	switch {
-	case strings.HasPrefix(key, "net.adguard"):
+	case strings.HasPrefix(key, "net.adguard") || key == "net.dns_every":
 		poke(m.agKick)
 	case key == "net.scan" || key == "net.scan_every" || key == "net.subnet":
 		poke(m.scanKick)
@@ -360,6 +384,9 @@ func (m *Module) observationsLocked(now time.Time, neigh []neighEntry, self *TSP
 		o := obs{src: "ha", mac: mac, ip: t.IP, name: t.Name, hostname: t.HostName, ha: info}
 		if t.State == "home" {
 			o.seen = now
+		} else if t.Changed > 0 {
+			// not_home desde last_changed: hasta ahí estuvo (no dice que esté ahora).
+			o.hint = time.UnixMilli(t.Changed)
 		}
 		list = append(list, o)
 	}
@@ -384,6 +411,8 @@ func (m *Module) observationsLocked(now time.Time, neigh []neighEntry, self *TSP
 		o := obs{src: "tailscale", ts: &p, ips: p.IPs, hostname: p.HostName}
 		if p.Online {
 			o.seen = now
+		} else if p.LastSeen > 0 {
+			o.hint = time.UnixMilli(p.LastSeen)
 		}
 		list = append(list, o)
 	}
@@ -392,8 +421,12 @@ func (m *Module) observationsLocked(now time.Time, neigh []neighEntry, self *TSP
 			continue
 		}
 		o := obs{src: "sentinel", ip: h.Addr, name: h.Name, hostname: h.Hostname, hostID: h.ID, hostOS: h.OS, hostArch: h.Arch}
-		if h.Online && h.LastSeen > 0 {
-			o.seen = time.Unix(h.LastSeen, 0)
+		if h.LastSeen > 0 {
+			if h.Online {
+				o.seen = time.Unix(h.LastSeen, 0)
+			} else {
+				o.hint = time.Unix(h.LastSeen, 0)
+			}
 		}
 		list = append(list, o)
 	}
@@ -446,6 +479,14 @@ func (m *Module) refresh(ctx context.Context) {
 	m.dnsDay = dnsDay
 	list := m.observationsLocked(now, neigh, tsSelf, tsPeers, selfMAC, ipnet, gw, iface, cfg.offlineAfter)
 	res := merge(m.devs, list, m.oui.lookup, now)
+	// La última consulta DNS de cada equipo (contada por equipo al leer el registro) es una
+	// señal aunque la IP no se haya podido unir en esta vuelta.
+	for id, t := range m.agDevLast {
+		if d := m.devs[id]; d != nil {
+			ms := t.UnixMilli()
+			d.LastSeen, d.signal = max(d.LastSeen, ms), max(d.signal, ms)
+		}
+	}
 	byIP := map[string]string{}
 	online := 0
 	for id, d := range m.devs {
@@ -604,6 +645,7 @@ func (m *Module) listLocked() []Device {
 func copyDevice(d *Device) Device {
 	c := *d
 	c.IPs = append([]string{}, d.IPs...)
+	c.MACs = append([]string{}, d.MACs...)
 	c.Sources = append([]string{}, d.Sources...)
 	c.Ports = append([]Port{}, d.Ports...)
 	return c
@@ -981,10 +1023,71 @@ func (m *Module) adguardLoop(ctx context.Context) {
 			m.mu.Lock()
 			m.agClientAt = time.Time{}
 			m.mu.Unlock()
+			m.statsMu.Lock()
+			m.statsAt = time.Time{}
+			m.statsMu.Unlock()
 		}
 		m.pollAdGuard(ctx)
-		t.Reset(adguardEvery)
+		t.Reset(m.config().dnsEvery)
 	}
+}
+
+// adStats devuelve /control/stats, pedido como mucho una vez por statsTTL.
+func (m *Module) adStats(ctx context.Context, a *adguard) (adStats, error) {
+	m.statsMu.Lock()
+	defer m.statsMu.Unlock()
+	if !m.statsAt.IsZero() && time.Since(m.statsAt) < statsTTL {
+		return m.statsVal, m.statsErr
+	}
+	m.statsVal, m.statsErr = a.stats(ctx)
+	if ctx.Err() == nil {
+		m.statsAt = time.Now()
+	}
+	return m.statsVal, m.statsErr
+}
+
+// recent devuelve las consultas ya leídas, de la más nueva a la más vieja, de los clientes
+// que pase keep (nil = todas), hasta n (0 = todas).
+func (m *Module) recent(keep func(client string) bool, n int) []Query {
+	m.ringMu.Lock()
+	defer m.ringMu.Unlock()
+	out := []Query{}
+	for i := len(m.ring) - 1; i >= 0; i-- {
+		q := m.ring[i]
+		if keep != nil && !keep(q.Client) {
+			continue
+		}
+		out = append(out, q)
+		if n > 0 && len(out) >= n {
+			break
+		}
+	}
+	return out
+}
+
+// addRing guarda consultas leídas (en cualquier orden) y se queda con las últimas ringMax.
+func (m *Module) addRing(qs []Query) {
+	if len(qs) == 0 {
+		return
+	}
+	sort.SliceStable(qs, func(i, j int) bool { return qs[i].T < qs[j].T })
+	m.ringMu.Lock()
+	defer m.ringMu.Unlock()
+	m.ring = append(m.ring, qs...)
+	sort.SliceStable(m.ring, func(i, j int) bool { return m.ring[i].T < m.ring[j].T })
+	if len(m.ring) > ringMax {
+		m.ring = append([]Query(nil), m.ring[len(m.ring)-ringMax:]...)
+	}
+	m.ringFilled = true
+}
+
+// dnsSince es desde cuándo cubren las 24 h de consultas leídas (ms): hace 24 h, o desde que
+// Sentinel empezó a leer el registro si fue después.
+func (m *Module) dnsSince(now time.Time) int64 {
+	m.mu.RLock()
+	since := m.agSince
+	m.mu.RUnlock()
+	return max(now.Add(-24*time.Hour).UnixMilli(), since)
 }
 
 func (m *Module) setAdGuard(info AdGuardInfo) {
@@ -1058,25 +1161,45 @@ func (m *Module) pollAdGuard(ctx context.Context) {
 	m.setAdGuard(info)
 }
 
-const cursorKey = "adguard_cursor"
+const (
+	cursorKey = "adguard_cursor"
+	sinceKey  = "adguard_since"
+)
 
 // ingestQueries lee el registro de consultas desde la última vez y suma por hora y equipo.
 func (m *Module) ingestQueries(ctx context.Context, a *adguard) error {
 	now := m.now()
-	var cursor int64
+	var cursor, since int64
 	if m.env.DB != nil {
 		cursor, _ = strconv.ParseInt(m.db.meta(ctx, cursorKey), 10, 64)
+		since, _ = strconv.ParseInt(m.db.meta(ctx, sinceKey), 10, 64)
 	}
 	if cursor == 0 || now.UnixMilli()-cursor > 24*time.Hour.Milliseconds() {
+		// Primera vez o un corte largo: se lee la última hora y desde ahí hay datos.
 		cursor = now.Add(-time.Hour).UnixMilli()
+		since = cursor
+	} else if since == 0 {
+		since = cursor
+		if m.env.DB != nil {
+			if t := m.db.firstDNS(ctx); t > 0 {
+				since = t
+			}
+		}
 	}
+	m.ringMu.Lock()
+	backfill := !m.ringFilled // la primera lectura del proceso llena el buffer con lo ya contado
+	m.ringMu.Unlock()
 	counts := map[dnsKey]DNSCount{}
 	last := map[string]time.Time{}
+	devLast := map[string]time.Time{}
 	names := map[string]string{}
+	var fresh []Query
 	newest := cursor
 	older := ""
+	// El registro viene de la consulta más nueva a la más vieja: se corta apenas aparece una
+	// ya leída (cursor). Con una consulta cada pocos segundos, alcanza con una página.
 	for page := 0; page < 20; page++ {
-		items, oldest, err := a.querylog(ctx, older, "", 500)
+		items, oldest, err := a.querylog(ctx, older, "", pageSize)
 		if err != nil {
 			return err
 		}
@@ -1084,10 +1207,19 @@ func (m *Module) ingestQueries(ctx context.Context, a *adguard) error {
 		for _, q := range items {
 			if q.T <= cursor {
 				stop = true
+				if !backfill {
+					break
+				}
+				fresh = append(fresh, q.Query)
 				continue
 			}
 			newest = max(newest, q.T)
-			k := dnsKey{device: m.deviceForIP(q.Client), hour: q.T / 1000 / 3600 * 3600}
+			fresh = append(fresh, q.Query)
+			dev := m.deviceForIP(q.Client)
+			if t := time.UnixMilli(q.T); !strings.HasPrefix(dev, "ip:") && t.After(devLast[dev]) {
+				devLast[dev] = t
+			}
+			k := dnsKey{device: dev, hour: q.T / 1000 / 3600 * 3600}
 			c := counts[k]
 			c.Queries++
 			if q.Blocked {
@@ -1106,7 +1238,7 @@ func (m *Module) ingestQueries(ctx context.Context, a *adguard) error {
 				}
 			}
 		}
-		if stop || len(items) < 500 || oldest == "" {
+		if stop || len(items) < pageSize || oldest == "" {
 			break
 		}
 		older = oldest
@@ -1118,8 +1250,23 @@ func (m *Module) ingestQueries(ctx context.Context, a *adguard) error {
 		if err := m.db.setMeta(ctx, cursorKey, strconv.FormatInt(newest, 10)); err != nil {
 			return err
 		}
+		if err := m.db.setMeta(ctx, sinceKey, strconv.FormatInt(since, 10)); err != nil {
+			return err
+		}
 	}
+	m.addRing(fresh)
 	m.mu.Lock()
+	m.agSince = since
+	for id, t := range devLast {
+		if t.After(m.agDevLast[id]) {
+			m.agDevLast[id] = t
+		}
+	}
+	for id, t := range m.agDevLast {
+		if now.Sub(t) > 24*time.Hour {
+			delete(m.agDevLast, id)
+		}
+	}
 	for ip, t := range last {
 		if t.After(m.agLast[ip]) {
 			m.agLast[ip] = t

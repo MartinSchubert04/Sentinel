@@ -688,3 +688,202 @@ func TestAdGuardIngest(t *testing.T) {
 }
 
 func itoa(n int64) string { b, _ := json.Marshal(n); return string(b) }
+
+// Otra interfaz del mismo equipo (la Wi-Fi del server, que solo ve el router por HA) no es un
+// equipo aparte: queda en macs e ips del principal.
+func TestSecondaryInterface(t *testing.T) {
+	now := time.Unix(1_765_000_000, 0)
+	none := func(string) string { return "" }
+	// Un equipo duplicado que dejó una versión anterior.
+	devs := map[string]*Device{
+		macID("02:00:00:00:00:b2"): {ID: macID("02:00:00:00:00:b2"), MAC: "02:00:00:00:00:b2", Net: "lan", IP: "192.0.2.2",
+			FirstSeen: now.Add(-time.Hour).UnixMilli(), LastSeen: now.Add(-time.Hour).UnixMilli()},
+	}
+	round := func(t0 time.Time) mergeResult {
+		return merge(devs, []obs{
+			{src: "self", mac: "02:00:00:00:00:a1", ip: "192.0.2.2", name: "srv-casa", hostname: "srv-casa", seen: t0, self: true, hostID: "server"},
+			// La Wi-Fi del server: otra MAC, la misma IP, el nombre en mayúsculas.
+			{src: "ha", mac: "02:00:00:00:00:b2", ip: "192.0.2.2", name: "SRV-CASA", hostname: "SRV-CASA",
+				ha: &HAInfo{EntityID: "device_tracker.srv_casa", State: "not_home", Changed: t0.Add(-2 * time.Hour).UnixMilli()}},
+			// Una tele por cable y su Wi-Fi con la misma IP y el mismo nombre.
+			{src: "neigh", mac: "02:00:00:00:00:c3", ip: "192.0.2.50", hostname: "tele-living", seen: t0},
+			{src: "ha", mac: "02:00:00:00:00:d4", ip: "192.0.2.50", name: "Tele-Living", ha: &HAInfo{State: "home"}, seen: t0},
+			// El mismo nombre con otra IP y sin ser host de Sentinel: son dos equipos.
+			{src: "neigh", mac: "02:00:00:00:00:e5", ip: "192.0.2.60", hostname: "celu", seen: t0},
+			{src: "ha", mac: "02:00:00:00:00:f6", ip: "192.0.2.61", name: "celu", ha: &HAInfo{State: "home"}, seen: t0},
+		}, none, t0)
+	}
+	res := round(now)
+	self := devs[macID("02:00:00:00:00:a1")]
+	if self == nil || devs[macID("02:00:00:00:00:b2")] != nil {
+		t.Fatalf("la Wi-Fi del server sigue como equipo aparte: %v", keys(devs))
+	}
+	if !contains(res.removed, macID("02:00:00:00:00:b2")) {
+		t.Errorf("el duplicado viejo no se borra: removed=%v", res.removed)
+	}
+	if len(self.MACs) != 2 || self.MACs[0] != "02:00:00:00:00:a1" || self.MACs[1] != "02:00:00:00:00:b2" || self.IP != "192.0.2.2" || self.AutoName != "srv-casa" {
+		t.Errorf("server = macs %v, ip %s, nombre %s", self.MACs, self.IP, self.AutoName)
+	}
+	tele := devs[macID("02:00:00:00:00:c3")]
+	if tele == nil || devs[macID("02:00:00:00:00:d4")] != nil || !contains(tele.MACs, "02:00:00:00:00:d4") {
+		t.Errorf("la tele quedó partida: %v", keys(devs))
+	}
+	if contains(res.added, macID("02:00:00:00:00:d4")) {
+		t.Errorf("la segunda interfaz aparece como equipo nuevo: %v", res.added)
+	}
+	if devs[macID("02:00:00:00:00:e5")] == nil || devs[macID("02:00:00:00:00:f6")] == nil {
+		t.Errorf("unió dos equipos con el mismo nombre y distinta IP: %v", keys(devs))
+	}
+	// Vueltas siguientes: la MAC secundaria va directo al principal, sin crear nada.
+	res = round(now.Add(time.Minute))
+	if len(res.added) != 0 || len(res.removed) != 0 || devs[macID("02:00:00:00:00:b2")] != nil || len(devs) != 4 {
+		t.Errorf("segunda vuelta: added=%v removed=%v equipos=%v", res.added, res.removed, keys(devs))
+	}
+}
+
+func keys(m map[string]*Device) []string {
+	out := []string{}
+	for k := range m {
+		out = append(out, k)
+	}
+	return out
+}
+
+// "Última vez" sale de todas las fuentes, pero solo las señales de ahora cuentan para Online.
+func TestLastSeenHints(t *testing.T) {
+	now := time.Unix(1_765_000_000, 0)
+	devs := map[string]*Device{}
+	merge(devs, []obs{
+		// Salió de casa hace 3 h según el router.
+		{src: "ha", mac: "02:00:00:00:00:11", ip: "192.0.2.11", name: "celu",
+			ha: &HAInfo{State: "not_home", Changed: now.Add(-3 * time.Hour).UnixMilli()}, hint: now.Add(-3 * time.Hour)},
+		// HA se reinició hace un minuto: last_changed es de ahora, pero no dice que esté.
+		{src: "ha", mac: "02:00:00:00:00:12", ip: "192.0.2.12", name: "visitas", hint: now.Add(-time.Minute)},
+		// Un peer de Tailscale offline que se vio hace 20 min.
+		{src: "neigh", mac: "02:00:00:00:00:13", ip: "192.0.2.13"},
+		{src: "tailscale", ts: &TSPeer{ID: "n9", HostName: "x", IPs: []string{"192.0.2.13"}}, ips: []string{"192.0.2.13"}, hint: now.Add(-20 * time.Minute)},
+	}, func(string) string { return "" }, now)
+	cases := map[string]struct {
+		last   time.Time
+		online bool
+	}{
+		"02:00:00:00:00:11": {now.Add(-3 * time.Hour), false},
+		"02:00:00:00:00:12": {now.Add(-time.Minute), false},
+		"02:00:00:00:00:13": {now.Add(-20 * time.Minute), false},
+	}
+	for mac, want := range cases {
+		d := devs[macID(mac)]
+		finish(d, nil, 10*time.Minute, now)
+		if d.LastSeen != want.last.UnixMilli() || d.Online != want.online {
+			t.Errorf("%s: last_seen %v online %v, quiero %v %v", mac, time.UnixMilli(d.LastSeen), d.Online, want.last, want.online)
+		}
+	}
+}
+
+// Un equipo con consultas DNS recientes está online aunque ninguna otra fuente lo vea, y su
+// "última vez" es su última consulta.
+func TestOnlineByDNS(t *testing.T) {
+	m, _, _ := newTestModule(t)
+	ctx := context.Background()
+	now := time.Unix(1_765_000_000, 0)
+	m.now = func() time.Time { return now }
+	id := macID("02:00:00:00:00:77")
+	m.devs[id] = &Device{ID: id, MAC: "02:00:00:00:00:77", Net: "lan", IP: "192.0.2.77", FirstSeen: now.Add(-48 * time.Hour).UnixMilli()}
+	m.refresh(ctx)
+	if d, _ := m.device(id); d.Online || d.LastSeen != 0 {
+		t.Fatalf("sin señales: %+v", d)
+	}
+	m.agDevLast[id] = now.Add(-2 * time.Minute)
+	m.refresh(ctx)
+	d, _ := m.device(id)
+	if !d.Online || d.LastSeen != now.Add(-2*time.Minute).UnixMilli() {
+		t.Errorf("con una consulta DNS hace 2 min: online %v, last_seen %v", d.Online, time.UnixMilli(d.LastSeen))
+	}
+}
+
+// El registro de AdGuard se lee cortando en lo ya leído, lo de cada equipo sale de lo leído (no
+// se le pide el registro a AdGuard en cada click) y los totales de toda la red, de sus estadísticas.
+func TestAdGuardCheap(t *testing.T) {
+	m, _, _ := newTestModule(t)
+	ctx := context.Background()
+	var mu sync.Mutex
+	calls := map[string]int{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls[r.URL.Path]++
+		mu.Unlock()
+		switch r.URL.Path {
+		case "/control/status":
+			w.Write([]byte(`{"version":"v0.107.55"}`))
+		case "/control/querylog":
+			if r.URL.Query().Get("older_than") != "" {
+				w.Write([]byte(`{"data":[],"oldest":""}`))
+				return
+			}
+			w.Write(fixture(t, "adguard_querylog.json"))
+		case "/control/stats":
+			w.Write(fixture(t, "adguard_stats.json"))
+		case "/control/clients":
+			w.Write(fixture(t, "adguard_clients.json"))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	m.env.Settings.Set("net.adguard_url", []byte(`"`+srv.URL+`"`))
+	m.onSetting("net.adguard_url")
+	items, _, err := m.adguard().querylog(ctx, "", "", 500)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.now = func() time.Time { return time.UnixMilli(items[0].T).Add(time.Minute) }
+	_ = m.db.setMeta(ctx, cursorKey, itoa(items[len(items)-1].T-1))
+	m.refresh(ctx)
+	m.pollAdGuard(ctx)
+	if got := len(m.recent(nil, 0)); got != len(items) {
+		t.Fatalf("buffer: %d de %d", got, len(items))
+	}
+	calls = map[string]int{}
+	m.pollAdGuard(ctx) // nada nuevo: una sola página y nada duplicado
+	if calls["/control/querylog"] != 1 || len(m.recent(nil, 0)) != len(items) {
+		t.Errorf("segunda lectura: %d pedidos al registro, %d en el buffer", calls["/control/querylog"], len(m.recent(nil, 0)))
+	}
+
+	mux := http.NewServeMux()
+	m.Routes(mux)
+	get := func(path string, v any) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls = map[string]int{}
+	var all DNSReport
+	get("/api/net/dns", &all)
+	get("/api/net/dns", &all)
+	if all.HoursFrom != "adguard" || all.Queries != 300 || all.Blocked != 5 || len(all.Hours) != 24 || len(all.Recent) != len(items) {
+		t.Errorf("toda la red: %s %d/%d, %d horas, %d recientes", all.HoursFrom, all.Queries, all.Blocked, len(all.Hours), len(all.Recent))
+	}
+	if calls["/control/stats"] != 1 || calls["/control/querylog"] != 0 {
+		t.Errorf("pedidos a AdGuard: %v (stats cacheado, sin registro)", calls)
+	}
+	hub := macID("b8:27:eb:00:00:10") // 192.0.2.10 en el registro de prueba
+	var det DeviceDetail
+	get("/api/net/device/"+hub, &det)
+	var one DNSReport
+	get("/api/net/dns?device="+hub, &one)
+	if calls["/control/querylog"] != 0 {
+		t.Errorf("el detalle pidió el registro a AdGuard: %v", calls)
+	}
+	if len(det.Queries) == 0 || det.Queries[0].Client != "192.0.2.10" || det.Queries[0].DeviceID != hub || len(det.TopDomains) == 0 {
+		t.Errorf("detalle: %+v", det.Queries)
+	}
+	if one.HoursFrom != "sentinel" || one.From == 0 || one.Queries == 0 || len(one.Recent) != len(det.Queries) {
+		t.Errorf("un equipo: %s desde %d, %d consultas, %d recientes", one.HoursFrom, one.From, one.Queries, len(one.Recent))
+	}
+}

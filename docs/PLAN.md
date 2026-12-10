@@ -207,14 +207,14 @@ se le pide a HA al abrir el panel.
 | Método y ruta | Qué |
 |---|---|
 | GET `/api/net/status` | `{subnet, subnet_auto, iface, gateway, root, devices, online, sources: [{id: neigh\|nmap\|ha\|adguard\|tailscale\|sentinel\|conntrack, label, ok, count, detail?, last_at?}], scan: {available, enabled, every, running, last_at, last_found, last_took_ms, next_at, error?}, oui: {state: ready\|downloading\|missing\|error, source: ieee\|nmap, entries, error?}, adguard: {configured, state: unconfigured\|ok\|auth_invalid\|error, error?, url, version?, last_at?}}` |
-| GET `/api/net/devices` | `[Device]`: `{id, name, auto_name, name_from, kind, auto_kind, kind_why, mac?, random_mac?, ip?, ips, vendor?, hostname?, net: lan\|tailscale, online, first_seen, last_seen, sources, gateway?, self?, host_id?, tailscale?: {id, host_name, dns_name, os, ips, online, exit_node, exit_node_option, rx_bytes, tx_bytes, relay, direct, last_seen}, ha?: {entity_id, name, state, source_type, attrs}, ports: [{port, proto, service}], ports_at?, override?: {name, kind}, dns?: {queries, blocked}}` (`dns`: últimas 24 h) |
-| GET `/api/net/device/{id}` | `{device, presence: [{t, online: 0..1}] (7 días por hora), dns_hours: [{t, queries, blocked}] (24 h), queries: [Query], top_domains, top_blocked: [{domain, n}], dns_error?, conns: [Conn]}`; 404 si no existe |
+| GET `/api/net/devices` | `[Device]`: `{id, name, auto_name, name_from, kind, auto_kind, kind_why, mac?, macs, random_mac?, ip?, ips, vendor?, hostname?, net: lan\|tailscale, online, first_seen, last_seen, sources, gateway?, self?, host_id?, tailscale?: {id, host_name, dns_name, os, ips, online, exit_node, exit_node_option, rx_bytes, tx_bytes, relay, direct, last_seen}, ha?: {entity_id, name, state, source_type, attrs}, ports: [{port, proto, service}], ports_at?, override?: {name, kind}, dns?: {queries, blocked}}` (`dns`: últimas 24 h; `macs`: la principal y las de otras interfaces del mismo equipo; `last_seen` 0 = ninguna fuente lo vio) |
+| GET `/api/net/device/{id}` | `{device, presence: [{t, online: 0..1}] (7 días por hora), dns_hours: [{t, queries, blocked}] (24 h), queries: [Query], top_domains, top_blocked: [{domain, n}], dns_error?, dns_from?, conns: [Conn]}` (las consultas, de lo ya leído del registro de AdGuard; `dns_from` si cubre menos de 24 h); 404 si no existe |
 | PUT `/api/net/device/{id}` | `{name, kind}` (vacío = automático) → Device; 400 con `{error, errors}` |
 | POST `/api/net/device/{id}/scan` | escaneo de puertos a pedido (`nmap -Pn -T4 -F --open`, hasta 2 min) → Device; 409 si ya hay uno, 503 sin nmap |
 | POST `/api/net/scan` | escanear la LAN ya (`nmap -sn`) → Status (202) |
 | GET `/api/net/connections` | `ConnSnapshot` suelto (sin velocidades): `{ts, available, error?, acct, total, max, conns: [Conn] (300), flows: [Flow] (40), by_proto}` |
-| GET `/api/net/dns?device=` | `{adguard, period, queries, blocked, top_domains, top_blocked, top_clients: [{ip, name, device_id, n}], hours: [{t, queries, blocked}] (24 h, de la base), recent: [Query] (100), error?}`; con `device`, lo de ese equipo |
-| GET `/api/net/map` | `{nodes: [{id, kind, name, device_id?, online, ip?, group: internet\|lan\|server\|tailnet}], edges: [{from, to, kind: uplink\|lan\|wifi\|wired\|container\|tailnet, label?}]}` |
+| GET `/api/net/dns?device=` | `{adguard, period, queries, blocked, from?, hours_from: adguard\|sentinel, top_domains, top_blocked, top_clients: [{ip, name, device_id, n}], hours: [{t, queries, blocked}] (24 h), recent: [Query] (100), error?}`. Toda la red: `queries`, `blocked` y `hours` de las últimas 24 h salen de `/control/stats` (cacheado 1 min; serie por hora si AdGuard la da), los top también (`period` dice qué cubren). Con `device`: lo que Sentinel leyó del registro (`net_dns_hour` y las últimas 5000 consultas en memoria). `from` si cubre menos de 24 h |
+| GET `/api/net/map` | `{nodes: [{id, kind, name, device_id?, online, ip?, group: internet\|lan\|server\|tailnet, project?, service?}], edges: [{from, to, kind: uplink\|lan\|wifi\|wired\|container\|tailnet, label?}]}` |
 | topic `net.devices` | `[Device]` en cada vuelta del inventario (30 s), solo si alguien escucha |
 | topic `net.conns` | `ConnSnapshot` cada 3 s con `rate` (bytes/s desde la lectura anterior); nf_conntrack se lee solo mientras alguien escucha |
 | topic `net.status` | Status, cuando cambia |
@@ -223,12 +223,14 @@ se le pide a HA al abrir el panel.
 
 Fuentes del inventario (cada 30 s): `ip -j neigh` (o /proc/net/arp) de la interfaz principal, `nmap -sn`
 de la subred (cada `net.scan_every`, apagable; nunca puertos automáticos), `home.trackers`, clientes
-y registro de consultas de AdGuard (cada minuto, desde el último leído; sumado por hora y equipo),
+y registro de consultas de AdGuard (cada `net.dns_every`, 60 s, desde el último leído y cortando ahí; sumado por hora y equipo),
 `tailscale status --json` y `hosts.live.<id>`. Identidad: la MAC; lo que trae solo IP se une por la
-IP vista en la vuelta y si no por el nombre del equipo (un peer de Tailscale con el mismo hostname es
-el mismo equipo). Fabricante: `oui.csv` de la IEEE bajado a `DataDir/net/` (cada 90 días; sin
+IP vista en la vuelta (o cualquier IP guardada del equipo, también la del tailnet) y si no por el nombre del equipo (un peer de Tailscale con el mismo hostname es
+el mismo equipo). Otra MAC con el mismo nombre (sin importar mayúsculas) que un host de Sentinel, o que otro equipo
+con la misma IP, es otra interfaz de ese equipo (`macs`, `ips`), no un equipo aparte. Fabricante: `oui.csv` de la IEEE bajado a `DataDir/net/` (cada 90 días; sin
 internet, `nmap-mac-prefixes`). En línea: alguna señal en `net.offline_after` (ARP REACHABLE, router
-en HA "home", consulta DNS, escaneo, agente). Tablas: `net_devices`, `net_overrides`,
+en HA "home", consulta DNS, escaneo, agente). `last_seen` además toma pistas que no dicen que esté ahora: el
+`last_changed` del device_tracker en not_home y el último visto de Tailscale y del agente. Tablas: `net_devices`, `net_overrides`,
 `net_presence` (franjas de 10 min), `net_dns_hour`, `net_meta`; poda a `net.history_days` y por
 `core.Budget` (3 %). El tráfico por equipo de la LAN no se ve sin el router: solo lo que pasa por el
 server.

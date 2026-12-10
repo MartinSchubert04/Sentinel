@@ -41,6 +41,7 @@ export const netSettingsSection = {
     { key: "net.adguard_url", label: "URL de AdGuard Home", type: "url", default: "", help: "Dirección del panel de AdGuard Home vista desde el server, por ejemplo http://127.0.0.1:3000. De ahí salen los nombres de los clientes y el registro de consultas: las últimas consultas, los dominios más pedidos y los bloqueados de cada equipo. Vacío: la sección Red funciona sin DNS. Vale al instante." },
     { key: "net.adguard_user", label: "Usuario de AdGuard", type: "text", default: "", help: "Usuario con el que se entra al panel de AdGuard Home. Sentinel solo lee (estado, clientes, estadísticas y registro de consultas); no cambia ninguna regla. Vale al instante." },
     { key: "net.adguard_password", label: "Clave de AdGuard", type: "secret", help: "Clave de ese usuario. Se guarda en secrets.json y no se vuelve a mostrar. Si es incorrecta, la sección Red lo avisa y sigue sin DNS." },
+    { key: "net.dns_every", label: "Leer el registro de DNS cada", type: "duration", unit: "s", default: 60, min: 15, max: 3600, help: "Cada cuánto Sentinel le pide a AdGuard Home las consultas nuevas de su registro (solo desde la última leída, así que casi siempre es una página chica). De ahí salen las consultas por equipo, sus últimas consultas y si estuvo online por DNS. Más alto, menos pedidos a AdGuard y los datos de cada equipo llegan más tarde. Los totales de toda la red salen de las estadísticas de AdGuard. Vale desde la próxima lectura." },
     { key: "net.history_days", label: "Días de historia", type: "number", unit: "días", default: 30, min: 1, max: 365, help: "Cuántos días se guarda cuándo estuvo conectado cada equipo (de a 10 minutos) y cuántas consultas DNS hizo por hora. Bajarlo borra lo más viejo en la próxima limpieza (una vez por hora). Si la base se pasa del tope, se borra lo más viejo antes." },
     { key: "net.oui_url", label: "Fuente de fabricantes", type: "url", default: "https://standards-oui.ieee.org/oui/oui.csv", help: "De dónde se baja, una sola vez, la lista de fabricantes por prefijo de MAC (OUI) de la IEEE. Se guarda en la carpeta de datos (net/oui.csv) y se vuelve a bajar cada 90 días. Sin internet se usa la lista de nmap si está instalado; si no, el fabricante queda vacío. Vacío: no se baja nada." },
     { key: "net.reverse_dns", label: "Nombres de las IPs remotas", type: "bool", default: true, help: "Si está activado, a las IPs de internet de las conexiones vivas se les busca el nombre: primero lo que resolvió AdGuard (el dominio que pidió el equipo) y si no, DNS inverso (guardado una hora). Solo mientras alguien mira las conexiones." },
@@ -50,7 +51,7 @@ export const netSettingsSection = {
 
 // ---------- inventario ----------
 
-type Pattern = "always" | "day" | "evening" | "work" | "rare" | "gone";
+type Pattern = "always" | "day" | "evening" | "work" | "rare" | "gone" | "never";
 
 interface Seed {
   name: string;
@@ -70,11 +71,13 @@ interface Seed {
   firstDays?: number;
   nameFrom?: string;
   ports?: NetPort[];
+  /** MAC de otra interfaz del mismo equipo (la Wi-Fi del server). */
+  wifiMac?: string;
 }
 
 const seeds: Seed[] = [
   { name: "Router", kind: "router", ip: "192.0.2.1", vendor: "TP-Link Systems", why: "Es la puerta de enlace de la red", pattern: "always", sources: ["neigh", "nmap", "adguard"], gateway: true, link: "wired", nameFrom: "ip", ports: [{ port: 53, proto: "tcp", service: "domain" }, { port: 80, proto: "tcp", service: "http" }, { port: 443, proto: "tcp", service: "https" }] },
-  { name: "server", kind: "server", ip: "192.0.2.10", vendor: "Intel Corporate", why: "Es el server donde corre Sentinel", pattern: "always", sources: ["self", "sentinel", "tailscale", "ha"], self: true, host_id: "server", hostname: "server", link: "wired", ts: { os: "linux", ip: "100.64.0.1" }, nameFrom: "sentinel" },
+  { name: "server", kind: "server", ip: "192.0.2.10", vendor: "Intel Corporate", why: "Es el server donde corre Sentinel", pattern: "always", sources: ["self", "sentinel", "tailscale", "ha"], self: true, host_id: "server", hostname: "server", link: "wired", ts: { os: "linux", ip: "100.64.0.1" }, nameFrom: "sentinel", wifiMac: "02:00:00:0a:0b:0c" },
   { name: "hub", kind: "raspberry", ip: "192.0.2.11", vendor: "Raspberry Pi Trading", why: "Fabricante Raspberry Pi", pattern: "always", sources: ["neigh", "nmap", "ha", "adguard", "tailscale", "sentinel"], host_id: "hub", hostname: "hub", link: "wired", ts: { os: "linux", ip: "100.64.0.2" }, nameFrom: "sentinel" },
   { name: "PC escritorio", kind: "pc", ip: "192.0.2.20", vendor: "Micro-Star International", why: "Host de Sentinel con Windows", pattern: "day", sources: ["neigh", "nmap", "ha", "adguard", "tailscale", "sentinel"], host_id: "main", hostname: "pc-escritorio", link: "wired", ts: { os: "windows", ip: "100.64.0.3" }, nameFrom: "sentinel", ports: [{ port: 135, proto: "tcp", service: "msrpc" }, { port: 445, proto: "tcp", service: "microsoft-ds" }, { port: 3389, proto: "tcp", service: "ms-wbt-server" }] },
   { name: "Notebook", kind: "laptop", ip: "192.0.2.21", vendor: "Intel Corporate", why: "El nombre dice notebook", pattern: "evening", sources: ["neigh", "nmap", "ha", "adguard", "tailscale"], hostname: "notebook", link: "wifi5", ts: { os: "windows", ip: "100.64.0.4" }, nameFrom: "ha" },
@@ -101,6 +104,13 @@ const seeds: Seed[] = [
   { name: "Cámara patio", kind: "camera", ip: "192.0.2.60", vendor: "Reolink Innovation", why: "Tiene RTSP (554)", pattern: "always", sources: ["neigh", "nmap", "ha"], link: "wired", nameFrom: "ha", ports: [{ port: 80, proto: "tcp", service: "http" }, { port: 554, proto: "tcp", service: "rtsp" }, { port: 8000, proto: "tcp", service: "http-alt" }] },
   { name: "Cámara entrada", kind: "camera", ip: "192.0.2.61", vendor: "Reolink Innovation", why: "Fabricante de cámaras (Reolink)", pattern: "always", sources: ["neigh", "nmap", "ha"], link: "wifi24", nameFrom: "ha" },
   { name: "Impresora", kind: "printer", ip: "192.0.2.70", vendor: "Seiko Epson", why: "Tiene el puerto de impresión (9100)", pattern: "rare", sources: ["neigh", "nmap", "ha"], link: "wifi24", nameFrom: "dns", hostname: "impresora", ports: [{ port: 80, proto: "tcp", service: "http" }, { port: 631, proto: "tcp", service: "ipp" }, { port: 9100, proto: "tcp", service: "jetdirect" }] },
+  // Nombres largos con guión: tienen que verse en un renglón con "…", no partidos.
+  { name: "decodificador-living", kind: "tv", ip: "192.0.2.43", vendor: "CommScope", why: 'El nombre dice "decodificador"', pattern: "evening", sources: ["neigh", "ha", "adguard"], link: "wired", nameFrom: "ha", hostname: "decodificador-living" },
+  { name: "DESKTOP-7Q2ZK4M", kind: "pc", ip: "192.0.2.23", vendor: "Micro-Star International", why: 'El nombre dice "desktop"', pattern: "day", sources: ["neigh", "ha", "adguard"], link: "wired", nameFrom: "adguard", hostname: "DESKTOP-7Q2ZK4M" },
+  { name: "LT-OFICINA-0042", kind: "laptop", ip: "192.0.2.24", vendor: "Intel Corporate", why: "Placa Wi-Fi de notebook (Intel)", pattern: "work", sources: ["ha", "adguard"], link: "wifi5", nameFrom: "ha", hostname: "LT-OFICINA-0042" },
+  { name: "Samsung-Galaxy-Tab-S6", kind: "phone", ip: "192.0.2.35", vendor: "Samsung Electronics", why: 'El nombre dice "galaxy"', pattern: "evening", sources: ["neigh", "ha", "adguard"], link: "wifi5", nameFrom: "ha" },
+  { name: "Galaxy-A35-de-visita", kind: "phone", ip: "192.0.2.36", why: 'El nombre dice "galaxy"', pattern: "rare", sources: ["ha", "adguard"], random: true, link: "wifi24", nameFrom: "ha" },
+  { name: "device-of-unknown-7f3a", kind: "other", ip: "192.0.2.92", why: "Sin pistas", pattern: "never", sources: ["ha"], link: "wifi24", nameFrom: "ha", firstDays: 0.1 },
   { name: "Repetidor Wi-Fi", kind: "router", ip: "192.0.2.2", vendor: "TP-Link Systems", why: "El nombre dice repetidor", pattern: "always", sources: ["neigh", "nmap"], link: "wired", nameFrom: "dns", hostname: "repetidor" },
   { name: "Espressif 3a:91", kind: "iot", ip: "192.0.2.90", vendor: "Espressif", why: "Placa Espressif (ESP32/ESP8266)", pattern: "always", sources: ["neigh", "nmap"], link: "wifi24", nameFrom: "vendor", firstDays: 0.2 },
   { name: "192.0.2.91", kind: "other", ip: "192.0.2.91", why: "No hay datos para saber qué es", pattern: "rare", sources: ["nmap"], link: "wifi24", nameFrom: "ip", random: true },
@@ -133,6 +143,8 @@ function onlineAt(p: Pattern, t: number, i: number): boolean {
       return Math.abs(jitter) > 0.8 && h >= 12;
     case "gone":
       return t < now() - 1.5 * DAY && t > now() - 2.2 * DAY && h >= 14;
+    case "never":
+      return false;
   }
 }
 
@@ -141,6 +153,7 @@ const portScans: Record<string, { ports: NetPort[]; at: number }> = {};
 
 function lastSeenOf(s: Seed, i: number): number {
   const t = now();
+  if (s.pattern === "never") return 0;
   if (onlineAt(s.pattern, t, i)) return t - Math.round(5_000 + ((i * 7919) % 50_000));
   for (let k = 1; k < 24 * 8; k++) {
     const x = t - k * HOUR;
@@ -178,6 +191,7 @@ function device(s: Seed, i: number): NetDevice {
     auto_kind: s.kind,
     kind_why: s.why,
     mac: tsOnly ? undefined : macOf(i, s.random),
+    macs: tsOnly ? [] : [macOf(i, s.random), ...(s.wifiMac ? [s.wifiMac] : [])],
     random_mac: s.random || undefined,
     ip: s.ip,
     ips: s.ts && !tsOnly ? [s.ip, s.ts.ip] : [s.ip],
@@ -261,7 +275,21 @@ function status(): NetStatus {
 
 // ---------- mapa ----------
 
-const containers = ["adguardhome", "homeassistant", "mosquitto", "frigate", "zigbee2mqtt", "nginx"];
+// Más de 20 containers, varios de un mismo proyecto de compose (nombres con el prefijo del
+// proyecto repetido): en el mapa van agrupados por proyecto. immich no trae el label de servicio
+// (se saca del nombre).
+const compose: Record<string, string[]> = {
+  mediastack: ["jellyfin", "sonarr", "radarr", "prowlarr", "qbittorrent"],
+  paperless: ["webserver", "broker", "db", "gotenberg", "tika"],
+  immich: ["server", "machine-learning", "redis", "database"],
+  monitoring: ["prometheus", "grafana"],
+  homeassistant: ["homeassistant"],
+};
+const loose = ["adguardhome", "mosquitto", "frigate", "zigbee2mqtt", "nginx-proxy", "uptime-kuma"];
+const containers: { name: string; project?: string; service?: string }[] = [
+  ...loose.map((name) => ({ name })),
+  ...Object.entries(compose).flatMap(([project, svcs]) => svcs.map((svc) => ({ name: `${project}-${svc}-1`, project, service: project === "immich" ? undefined : svc }))),
+];
 
 function netMap(): NetMap {
   const nodes: NetMapNode[] = [
@@ -284,10 +312,10 @@ function netMap(): NetMap {
     if (d.tailscale) edges.push({ from: "tailnet", to: `d:${d.id}`, kind: "tailnet" });
   }
   const srv = ds.find((d) => d.self)!;
-  for (const c of containers) {
-    nodes.push({ id: `c:${c}`, kind: "container", name: c, online: c !== "nginx", group: "server" });
-    edges.push({ from: `d:${srv.id}`, to: `c:${c}`, kind: "container" });
-  }
+  containers.forEach((c, k) => {
+    nodes.push({ id: `c:${c.name}`, kind: "container", name: c.name, online: true, ip: `172.18.0.${k + 2}`, group: "server", project: c.project, service: c.service });
+    edges.push({ from: `d:${srv.id}`, to: `c:${c.name}`, kind: "container" });
+  });
   return { nodes, edges };
 }
 
@@ -408,10 +436,15 @@ const domains = [
 ];
 const blockedDomains = ["ads.example.com", "tracker.example.net", "metrics.example.org", "pixel.example.com", "banner.ejemplo.com.ar", "analytics.example.net"];
 
-function dnsHours(seedN: number, scale: number): NetDNSHour[] {
+// Sentinel empezó a leer el registro de AdGuard hace un rato: lo de cada equipo cubre menos de
+// 24 h (y lo dice), lo de toda la red sale de las estadísticas de AdGuard (24 h completas).
+const DNS_SINCE = Date.now() - 5 * HOUR - 23 * MIN;
+
+function dnsHours(seedN: number, scale: number, since = 0): NetDNSHour[] {
   const out: NetDNSHour[] = [];
   const end = Math.floor(now() / HOUR) * HOUR;
   for (let t = end - 23 * HOUR; t <= end; t += HOUR) {
+    if (t + HOUR <= since) continue;
     const h = new Date(t).getHours();
     const act = h >= 8 ? (h >= 19 ? 1.4 : 1) : 0.25;
     const q = Math.round(scale * act * (0.7 + Math.abs(Math.sin(t / HOUR + seedN)) * 0.6));
@@ -457,10 +490,10 @@ function dnsReport(device?: string): NetDNSReport {
   if (device) {
     const f = findDevice(device);
     if (!f) return { adguard: st.adguard, queries: 0, blocked: 0, top_domains: [], top_blocked: [], top_clients: [], hours: [], recent: [], error: "No existe ese equipo." };
-    const hours = dnsHours(f.i, 30 + (f.i % 5) * 20);
+    const hours = dnsHours(f.i, 30 + (f.i % 5) * 20, DNS_SINCE);
     const q = hours.reduce((a, h) => a + h.queries, 0);
     const b = hours.reduce((a, h) => a + h.blocked, 0);
-    return { adguard: st.adguard, period: "24 horas", queries: q, blocked: b, top_domains: topOf(domains, f.i, q / 6).slice(0, 10), top_blocked: topOf(blockedDomains, f.i, b / 3).slice(0, 10), top_clients: [], hours, recent: recentQueries(60, f.dev) };
+    return { adguard: st.adguard, period: "últimas consultas", queries: q, blocked: b, from: DNS_SINCE, hours_from: "sentinel", top_domains: topOf(domains, f.i, q / 6).slice(0, 10), top_blocked: topOf(blockedDomains, f.i, b / 3).slice(0, 10), top_clients: [], hours, recent: recentQueries(60, f.dev) };
   }
   const hours = dnsHours(1, 900);
   const q = hours.reduce((a, h) => a + h.queries, 0);
@@ -471,7 +504,7 @@ function dnsReport(device?: string): NetDNSReport {
   // un contenedor que pregunta directo (no es un equipo de la LAN)
   clients.push({ ip: "198.51.100.3", n: 820 });
   clients.sort((a, c) => c.n - a.n);
-  return { adguard: st.adguard, period: "24 horas", queries: q, blocked: b, top_domains: topOf(domains, 1, q / 8).slice(0, 10), top_blocked: topOf(blockedDomains, 1, b / 3).slice(0, 10), top_clients: clients.slice(0, 10), hours, recent: recentQueries(100) };
+  return { adguard: st.adguard, period: "7 días", queries: q, blocked: b, hours_from: "adguard", top_domains: topOf(domains, 1, q / 8).slice(0, 10), top_blocked: topOf(blockedDomains, 1, b / 3).slice(0, 10), top_clients: clients.slice(0, 10), hours, recent: recentQueries(100) };
 }
 
 // ---------- detalle ----------
@@ -497,7 +530,7 @@ function detail(id: string): NetDeviceDetail | null {
   const conns = snap.conns.filter((c) => c.src.device_id === id || c.dst.device_id === id || (dev.self && (c.src.kind !== "device" || c.dst.kind !== "device")));
   if (!dev.dns) return { device: dev, presence: presence(seed, i), dns_hours: [], queries: [], top_domains: [], top_blocked: [], dns_error: dev.net === "lan" ? "AdGuard no tiene consultas de este equipo: puede que use otro DNS." : undefined, conns: conns.slice(0, 50) };
   const r = dnsReport(id);
-  return { device: dev, presence: presence(seed, i), dns_hours: r.hours, queries: r.recent.slice(0, 40), top_domains: r.top_domains, top_blocked: r.top_blocked, conns: conns.slice(0, 50) };
+  return { device: dev, presence: presence(seed, i), dns_hours: r.hours, dns_from: r.from, queries: r.recent.slice(0, 40), top_domains: r.top_domains, top_blocked: r.top_blocked, conns: conns.slice(0, 50) };
 }
 
 // ---------- rutas ----------

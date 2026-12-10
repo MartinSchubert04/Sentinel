@@ -2,6 +2,7 @@
 // cada tipo y cómo mostrar un lado de una conexión.
 import { Router, Server, Cpu, Monitor, Laptop, Smartphone, Tv, Gamepad2, Plug, Cctv, Printer, CircleQuestionMark, Globe, Cloud, Container, Cog } from "@lucide/svelte";
 import type { Component } from "svelte";
+import { ago } from "./format";
 import type { NetDevice, NetEndpoint, NetKind, NetMapNode, NetSource } from "./types";
 
 type Icon = Component<{ size?: number; strokeWidth?: number }>;
@@ -16,7 +17,7 @@ export const KIND_LABEL: Record<NetKind, string> = {
   pc: "PC",
   laptop: "Notebook",
   phone: "Celular o tablet",
-  tv: "Tele",
+  tv: "Tele o media",
   console: "Consola",
   iot: "IoT / enchufe",
   camera: "Cámara",
@@ -93,6 +94,22 @@ export function endpointIcon(e: NetEndpoint, devs?: Map<string, NetDevice>): Ico
 }
 
 export const nodeIcon = (n: NetMapNode): Icon => kindIcon(n.kind);
+
+/** "Última vez": "—" si ninguna fuente lo vio desde que Sentinel mira la red. */
+export function seenText(ts: number, now: number): string {
+  return ts ? ago(ts, now) : "—";
+}
+export const NEVER_SEEN = "Ninguna fuente lo vio desde que Sentinel empezó a mirar la red.";
+
+/** Nombre corto de un container: el servicio de compose, o el nombre sin el prefijo del proyecto. */
+export function serviceName(n: { name: string; project?: string; service?: string }): string {
+  if (n.service) return n.service;
+  const p = n.project;
+  if (p && n.name.startsWith(p) && /[-_]/.test(n.name.charAt(p.length))) {
+    return n.name.slice(p.length + 1).replace(/[-_]\d+$/, "") || n.name;
+  }
+  return n.name;
+}
 
 /** Para ordenar IPv4 por número y no por texto. */
 export function ipKey(ip?: string): string {

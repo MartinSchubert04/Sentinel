@@ -2,4 +2,5 @@
 "top_queried_domains":[{"video.example.com":300},{"api.example.net":500}],
 "top_blocked_domains":[{"ads.example.org":100},{"tracker.example.org":20}],
 "top_clients":[{"192.0.2.13":200},{"192.0.2.10":900}],
-"dns_queries":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24]}
+"dns_queries":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24],
+"blocked_filtering":[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,3]}
