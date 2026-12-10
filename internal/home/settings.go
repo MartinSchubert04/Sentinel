@@ -88,6 +88,8 @@ var settingsSection = core.Section{
 			Help: "Un sensor fuera de su rango aparece en \"Necesita atención\". Cada renglón es <qué>=<mínimo>..<máximo>; " +
 				"<qué> es un device_class (temperature) o una entidad (sensor.heladera_temp, se puede usar *). Un lado " +
 				"puede quedar vacío: sensor.freezer_temp=..-12. La regla de una entidad gana sobre la de su tipo. " +
+				"Las reglas por tipo solo miran entidades con área (los sensores de los ambientes), no las " +
+				"temperaturas de equipos (GPU, discos). " +
 				"Vale al instante.",
 		},
 		{
@@ -95,7 +97,8 @@ var settingsSection = core.Section{
 			Min: f64(1), Max: f64(720),
 			Help: "Un sensor de temperatura o humedad que no cambió en este tiempo aparece como \"sin actualizar\": " +
 				"suele ser un sensor sin pila o fuera de alcance que HA no marca como no disponible. Se mira solo " +
-				"temperatura y humedad porque otros sensores pueden quedarse quietos días sin que nada ande mal.",
+				"temperatura y humedad con área (los de los ambientes), porque otros sensores pueden quedarse " +
+				"quietos días sin que nada ande mal.",
 		},
 	},
 }
@@ -244,15 +247,17 @@ func (c *config) tracks(id, deviceClass string) bool {
 	return false
 }
 
-// rangeFor devuelve la regla que aplica: la de la entidad gana sobre la de su tipo.
-func (c *config) rangeFor(id, deviceClass string) *rangeRule {
+// rangeFor devuelve la regla que aplica: la de la entidad gana sobre la de su tipo. Las reglas
+// por tipo valen solo para entidades con área (los sensores de un ambiente): las temperaturas
+// de una GPU o de un disco (Glances, Sentinel) no tienen área y no son "la casa".
+func (c *config) rangeFor(id, deviceClass string, inArea bool) *rangeRule {
 	var byClass *rangeRule
 	for i := range c.ranges {
 		r := &c.ranges[i]
 		if r.entity && matchEntity(r.sel, id) {
 			return r
 		}
-		if !r.entity && byClass == nil && deviceClass != "" && r.sel == deviceClass {
+		if !r.entity && inArea && byClass == nil && deviceClass != "" && r.sel == deviceClass {
 			byClass = r
 		}
 	}

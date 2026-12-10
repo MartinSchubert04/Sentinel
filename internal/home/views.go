@@ -374,12 +374,12 @@ func (m *Module) Summary() Summary {
 			if e.DeviceClass == "battery" && (e.Unit == "%" || e.Unit == "") && *e.Num < cfg.batteryLow {
 				s.LowBattery = append(s.LowBattery, ref())
 			}
-			if r := cfg.rangeFor(e.ID, e.DeviceClass); r != nil && (r.min != nil && *e.Num < *r.min || r.max != nil && *e.Num > *r.max) {
+			if r := cfg.rangeFor(e.ID, e.DeviceClass, e.AreaID != ""); r != nil && (r.min != nil && *e.Num < *r.min || r.max != nil && *e.Num > *r.max) {
 				x := ref()
 				x.Rule = r.text
 				s.OutOfRange = append(s.OutOfRange, x)
 			}
-			if (e.DeviceClass == "temperature" || e.DeviceClass == "humidity") && e.LastUpdated > 0 && e.LastUpdated < staleCut {
+			if (e.DeviceClass == "temperature" || e.DeviceClass == "humidity") && e.AreaID != "" && e.LastUpdated > 0 && e.LastUpdated < staleCut {
 				s.Stale = append(s.Stale, ref())
 			}
 		}
