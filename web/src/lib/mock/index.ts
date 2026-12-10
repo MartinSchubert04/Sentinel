@@ -8,6 +8,7 @@
 import type { Agent, App, AppOverride, Bill, BusEvent, Field, HostPoint, HostRange, HostSummary, Plug, PlugInput, PowerPoint, Range } from "../types";
 import * as D from "./data";
 import { homeEntity, homeHandle, homeTick } from "./home";
+import { netHandle, netLoop } from "./net";
 import * as L from "./logs";
 
 const MIN = 60_000;
@@ -703,6 +704,8 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
 
   const h = homeHandle(p, q);
   if (h) return json(h.body, h.status);
+  const n = await netHandle(method, p, q, body);
+  if (n) return json(n.body, n.status);
   // logs
   const logs = { "/api/logs/search": L.search, "/api/logs/histogram": L.histogram, "/api/logs/facets": L.facets }[p];
   if (logs) {
@@ -736,6 +739,7 @@ export function install() {
   setInterval(hostLoop, 3000);
   setInterval(appsLoop, 10_000);
   setInterval(homeLoop, 3000);
+  netLoop(publish, watching);
   L.tailLoop(
     () => [...sources].filter((s) => s.readyState === 1).flatMap((s) => s.topics),
     (t, data) => {

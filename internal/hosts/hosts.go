@@ -52,6 +52,9 @@ type host struct {
 	LastSeen int64            `json:"last_seen"`
 	Interval int              `json:"interval"`
 	Metrics  core.HostMetrics `json:"metrics"`
+	// Addr es la IP desde la que llegó el último push de un agente remoto (la usa el módulo
+	// net para reconocer el equipo en la red). Vacía para el server.
+	Addr string `json:"addr,omitempty"`
 
 	detail   *core.HostDetail
 	detailTS int64
@@ -213,7 +216,10 @@ func (m *Module) wantDetail(id string) bool {
 
 // Accept recibe un push, venga del agente local (en proceso, id "server") o de un agente
 // remoto ya autenticado.
-func (m *Module) Accept(p core.AgentPayload) core.AgentResponse {
+func (m *Module) Accept(p core.AgentPayload) core.AgentResponse { return m.acceptFrom(p, "") }
+
+// acceptFrom es Accept con la IP de origen del push (vacía si no se sabe).
+func (m *Module) acceptFrom(p core.AgentPayload, addr string) core.AgentResponse {
 	if p.ID == "" {
 		p.ID = LocalID
 	}
@@ -229,6 +235,9 @@ func (m *Module) Accept(p core.AgentPayload) core.AgentResponse {
 	changed := isNew || h.Hostname != p.Hostname || h.Version != p.Version
 	h.Hostname, h.OS, h.Arch, h.Version = p.Hostname, p.OS, p.Arch, p.Version
 	h.LastSeen, h.Interval, h.Metrics, h.online = now.Unix(), iv, p.Metrics, true
+	if addr != "" {
+		h.Addr = addr
+	}
 	if p.Detail != nil {
 		h.detail, h.detailTS = p.Detail, now.Unix()
 	}

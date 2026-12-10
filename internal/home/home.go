@@ -20,8 +20,11 @@
 // (home_minute, home.minute_days días) y por hora (home_hour), con pruner en core.Budget. La
 // historia de lo demás se le pide a HA (history/history_during_period) cuando alguien la mira.
 //
+// Para el módulo net publica home.trackers: los device_tracker con IP o MAC (los clientes que
+// ve la integración del router), solo si alguien escucha y solo cuando cambia alguno.
+//
 // Rutas: GET /api/home/status, /areas, /devices, /entities, /entity/{id}, /summary.
-// Topics: home.states, home.entity.<id>, home.status.
+// Topics: home.states, home.entity.<id>, home.status, home.trackers.
 package home
 
 import (
@@ -281,6 +284,7 @@ func (m *Module) clear() {
 	m.regEntities, m.sources, m.entries = map[string]regEntity{}, map[string]string{}, map[string]configEntry{}
 	m.recent = nil
 	m.mu.Unlock()
+	m.publishTrackers(nil, true)
 }
 
 func (m *Module) setStatus(fn func(*Status)) {
@@ -829,6 +833,7 @@ func (m *Module) flushPublish() {
 	m.pubIDs = map[string]bool{}
 	m.pubTimer = nil
 	m.pubMu.Unlock()
+	m.publishTrackers(ids, false)
 	bus := m.env.Bus
 	wantStates := bus.Subscribers("home.states") > 0
 	cfg := m.config()

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///usr/bin/../share/nmap/nmap.xsl" type="text/xsl"?>
+<nmaprun scanner="nmap" args="nmap -sn -T4 --max-retries 1 -oX - 192.0.2.0/24" start="1765000000" version="7.93" xmloutputversion="1.05">
+<host><status state="up" reason="arp-response" reason_ttl="0"/>
+<address addr="192.0.2.1" addrtype="ipv4"/>
+<address addr="02:00:00:00:00:01" addrtype="mac" vendor="Example Networks"/>
+<hostnames><hostname name="router.example.lan" type="PTR"/></hostnames>
+<times srtt="1000" rttvar="5000" to="100000"/>
+</host>
+<host><status state="up" reason="arp-response" reason_ttl="0"/>
+<address addr="192.0.2.10" addrtype="ipv4"/>
+<address addr="B8:27:EB:00:00:10" addrtype="mac" vendor="Raspberry Pi Foundation"/>
+<hostnames></hostnames>
+</host>
+<host><status state="up" reason="localhost-response" reason_ttl="0"/>
+<address addr="192.0.2.2" addrtype="ipv4"/>
+<hostnames><hostname name="server.example.lan." type="PTR"/></hostnames>
+</host>
+<runstats><finished time="1765000003" timestr="x" summary="Nmap done" elapsed="2.95" exit="success"/><hosts up="3" down="253" total="256"/></runstats>
+</nmaprun>

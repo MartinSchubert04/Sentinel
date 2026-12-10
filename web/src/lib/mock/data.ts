@@ -21,12 +21,13 @@ import type {
   Tariff,
 } from "../types";
 import { homeSettingsSection } from "./home";
+import { netSettingsSection } from "./net";
 
 export const info: Info = {
   version: "0.0.0",
   hostname: "server",
   tailnet: { suffix: "example.ts.net", host: "server.example.ts.net" },
-  modules: ["power", "hosts", "billing", "apps", "logs", "home"],
+  modules: ["power", "hosts", "billing", "apps", "logs", "home", "net"],
   ingest_dropped: 0,
 };
 
@@ -765,6 +766,7 @@ export const settings: SettingsDoc = {
 };
 
 settings.sections.push(homeSettingsSection);
+settings.sections.push(netSettingsSection);
 // Igual que logs.Settings() en Go.
 settings.sections.push({
   id: "logs",
@@ -841,6 +843,7 @@ export const storage = (): Storage => ({
     { name: "home", share: 0.05, bytes: 18 * MB },
     { name: "hosts", share: 0.05, bytes: 41 * MB },
     { name: "logs", share: 0.6, bytes: 312 * MB },
+    { name: "net", share: 0.03, bytes: 6.4 * MB },
     { name: "power", share: 0.05, bytes: 182 * MB },
   ],
 });

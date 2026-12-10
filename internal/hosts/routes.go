@@ -4,6 +4,7 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 
@@ -104,7 +105,27 @@ func (m *Module) handlePush(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p.ID = id // el id es el del token, diga lo que diga el cuerpo
-	writeJSON(w, http.StatusOK, m.Accept(p))
+	writeJSON(w, http.StatusOK, m.acceptFrom(p, remoteIP(r)))
+}
+
+// remoteIP es la IP del agente. Si el push entró por un proxy local (tailscale serve), la
+// real viene en X-Forwarded-For; de otro origen ese header no se cree.
+func remoteIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	ip := net.ParseIP(host)
+	if ip != nil && ip.IsLoopback() {
+		if f := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-For"), ",")[0]); net.ParseIP(f) != nil {
+			return net.ParseIP(f).String()
+		}
+		return ""
+	}
+	if ip == nil {
+		return ""
+	}
+	return ip.String()
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

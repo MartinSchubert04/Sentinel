@@ -173,3 +173,21 @@ func TestPushWithToken(t *testing.T) {
 		t.Errorf("token dado de baja: %d", c)
 	}
 }
+
+func TestRemoteIP(t *testing.T) {
+	for _, c := range []struct{ remote, xff, want string }{
+		{"192.0.2.10:5555", "", "192.0.2.10"},
+		{"192.0.2.10:5555", "198.51.100.1", "192.0.2.10"}, // de afuera el header no se cree
+		{"127.0.0.1:5555", "100.64.0.7", "100.64.0.7"},    // tailscale serve
+		{"127.0.0.1:5555", "", ""},
+	} {
+		r := httptest.NewRequest("POST", "/api/hosts/push", nil)
+		r.RemoteAddr = c.remote
+		if c.xff != "" {
+			r.Header.Set("X-Forwarded-For", c.xff)
+		}
+		if got := remoteIP(r); got != c.want {
+			t.Errorf("%+v → %q", c, got)
+		}
+	}
+}

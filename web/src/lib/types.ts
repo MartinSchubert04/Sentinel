@@ -819,3 +819,268 @@ export interface LogTailEvent {
   repeats?: { id: number; repeat: number; last_ts: number }[];
   skipped?: number;
 }
+
+// ---------- red (internal/netmap) ----------
+// Tiempos en epoch milisegundos (salvo que diga otra cosa).
+
+export type NetKind = "router" | "server" | "raspberry" | "pc" | "laptop" | "phone" | "tv" | "console" | "iot" | "camera" | "printer" | "other";
+export type NetSource = "neigh" | "nmap" | "ha" | "adguard" | "tailscale" | "sentinel" | "self" | "conntrack";
+
+/** Lo que dice `tailscale status --json` de un equipo del tailnet. */
+export interface NetTSPeer {
+  id: string;
+  host_name: string;
+  dns_name?: string;
+  os?: string;
+  ips: string[];
+  online: boolean;
+  exit_node?: boolean;
+  exit_node_option?: boolean;
+  rx_bytes: number;
+  tx_bytes: number;
+  relay?: string;
+  direct?: boolean;
+  last_seen?: number;
+  self?: boolean;
+}
+
+/** device_tracker de Home Assistant (integración del router). */
+export interface NetHAInfo {
+  entity_id: string;
+  name: string;
+  state: string;
+  source_type?: string;
+  /** connection, band, signal, up_speed, down_speed... según la integración. */
+  attrs?: Record<string, unknown>;
+  changed?: number;
+}
+
+export interface NetPort {
+  port: number;
+  proto: string;
+  service?: string;
+}
+
+export interface NetDNSCount {
+  queries: number;
+  blocked: number;
+}
+
+/** GET /api/net/devices y topic net.devices. */
+export interface NetDevice {
+  id: string;
+  name: string;
+  auto_name: string;
+  name_from: "user" | "sentinel" | "ha" | "adguard" | "tailscale" | "dns" | "vendor" | "ip" | string;
+  kind: NetKind;
+  auto_kind: NetKind;
+  kind_why: string;
+  mac?: string;
+  random_mac?: boolean;
+  ip?: string;
+  ips: string[];
+  vendor?: string;
+  hostname?: string;
+  net: "lan" | "tailscale";
+  online: boolean;
+  first_seen: number;
+  last_seen: number;
+  sources: NetSource[];
+  gateway?: boolean;
+  self?: boolean;
+  host_id?: string;
+  tailscale?: NetTSPeer;
+  ha?: NetHAInfo;
+  ports: NetPort[];
+  ports_at?: number;
+  override?: { name?: string; kind?: NetKind };
+  dns?: NetDNSCount;
+}
+
+export interface NetSourceInfo {
+  id: NetSource;
+  label: string;
+  ok: boolean;
+  count: number;
+  detail?: string;
+  last_at?: number;
+}
+
+export interface NetScanInfo {
+  available: boolean;
+  enabled: boolean;
+  /** segundos */
+  every: number;
+  running: boolean;
+  last_at?: number;
+  last_found: number;
+  last_took_ms?: number;
+  next_at?: number;
+  error?: string;
+}
+
+export interface NetOUIInfo {
+  state: "ready" | "downloading" | "missing" | "error";
+  source: "ieee" | "nmap" | "";
+  entries: number;
+  error?: string;
+}
+
+export interface NetAdGuardInfo {
+  configured: boolean;
+  state: "unconfigured" | "ok" | "auth_invalid" | "error";
+  error?: string;
+  url: string;
+  version?: string;
+  last_at?: number;
+}
+
+/** GET /api/net/status y topic net.status. */
+export interface NetStatus {
+  subnet: string;
+  subnet_auto: boolean;
+  iface?: string;
+  gateway?: string;
+  root: boolean;
+  devices: number;
+  online: number;
+  sources: NetSourceInfo[];
+  scan: NetScanInfo;
+  oui: NetOUIInfo;
+  adguard: NetAdGuardInfo;
+}
+
+/** online: fracción (0..1) de la hora en que estuvo conectado. Las horas sin registro no vienen. */
+export interface NetPresenceHour {
+  t: number;
+  online: number;
+}
+
+export interface NetDNSHour {
+  t: number;
+  queries: number;
+  blocked: number;
+}
+
+export interface NetQuery {
+  t: number;
+  domain: string;
+  type: string;
+  client: string;
+  device_id?: string;
+  blocked: boolean;
+  reason: string;
+  answer?: string;
+  ms: number;
+  cached?: boolean;
+}
+
+export interface NetDomainCount {
+  domain: string;
+  n: number;
+}
+
+export interface NetClientCount {
+  ip: string;
+  name?: string;
+  device_id?: string;
+  n: number;
+}
+
+export type NetEndpointKind = "device" | "server" | "container" | "process" | "internet" | "other";
+
+export interface NetEndpoint {
+  ip: string;
+  port?: number;
+  kind: NetEndpointKind;
+  device_id?: string;
+  name?: string;
+  name_from?: "adguard" | "dns";
+}
+
+export interface NetConn {
+  proto: string;
+  state?: string;
+  src: NetEndpoint;
+  dst: NetEndpoint;
+  bytes_out: number;
+  bytes_in: number;
+  pkts_out: number;
+  pkts_in: number;
+  /** bytes/s desde la lectura anterior; null = primera lectura o sin cuentas. */
+  rate: number | null;
+  nat?: boolean;
+  assured?: boolean;
+  unreplied?: boolean;
+}
+
+export interface NetFlow {
+  src: NetEndpoint;
+  dst: NetEndpoint;
+  conns: number;
+  bytes: number;
+  rate: number | null;
+}
+
+/** GET /api/net/connections y topic net.conns. */
+export interface NetConnSnapshot {
+  ts: number;
+  available: boolean;
+  error?: string;
+  /** El kernel cuenta bytes y paquetes (nf_conntrack_acct). */
+  acct: boolean;
+  total: number;
+  max?: number;
+  conns: NetConn[];
+  flows: NetFlow[];
+  by_proto: Record<string, number>;
+}
+
+/** GET /api/net/device/{id} */
+export interface NetDeviceDetail {
+  device: NetDevice;
+  presence: NetPresenceHour[];
+  dns_hours: NetDNSHour[];
+  queries: NetQuery[];
+  top_domains: NetDomainCount[];
+  top_blocked: NetDomainCount[];
+  dns_error?: string;
+  conns: NetConn[];
+}
+
+/** GET /api/net/dns?device= */
+export interface NetDNSReport {
+  adguard: NetAdGuardInfo;
+  period?: string;
+  queries: number;
+  blocked: number;
+  top_domains: NetDomainCount[];
+  top_blocked: NetDomainCount[];
+  top_clients: NetClientCount[];
+  hours: NetDNSHour[];
+  recent: NetQuery[];
+  error?: string;
+}
+
+export interface NetMapNode {
+  id: string;
+  kind: "internet" | "tailnet" | "router" | "server" | "container" | NetKind;
+  name: string;
+  device_id?: string;
+  online: boolean;
+  ip?: string;
+  group: "internet" | "lan" | "server" | "tailnet";
+}
+
+export interface NetMapEdge {
+  from: string;
+  to: string;
+  kind: "uplink" | "lan" | "wifi" | "wired" | "container" | "tailnet";
+  label?: string;
+}
+
+/** GET /api/net/map */
+export interface NetMap {
+  nodes: NetMapNode[];
+  edges: NetMapEdge[];
+}

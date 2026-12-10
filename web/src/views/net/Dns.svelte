@@ -1,0 +1,130 @@
+<script lang="ts">
+  // DNS: lo que registra AdGuard Home. Toda la red (estadísticas de AdGuard y consultas por
+  // hora de la base de Sentinel) o un equipo (sus últimas consultas).
+  import Banner from "../../components/Banner.svelte";
+  import StatTile from "../../components/StatTile.svelte";
+  import Select from "../../components/Select.svelte";
+  import TimeChart from "../../components/TimeChart.svelte";
+  import BarList from "./BarList.svelte";
+  import QueryTable from "./QueryTable.svelte";
+  import { get } from "../../lib/api";
+  import { resource } from "../../lib/resource.svelte";
+  import { hourMin, num } from "../../lib/format";
+  import { hourly } from "../../lib/net";
+  import type { NetAdGuardInfo, NetDNSReport, NetDevice } from "../../lib/types";
+
+  let { devices, adguard, onopen }: { devices: Map<string, NetDevice>; adguard?: NetAdGuardInfo; onopen: (id: string) => void } = $props();
+
+  let device = $state("");
+  const rep = resource(() => get<NetDNSReport>(`/api/net/dns${device ? `?device=${encodeURIComponent(device)}` : ""}`), { every: 60_000 });
+  const r = $derived(rep.data);
+
+  const options = $derived([
+    { value: "", label: "Toda la red" },
+    ...[...devices.values()]
+      .filter((d) => d.net === "lan")
+      .sort((a, b) => (b.dns?.queries ?? 0) - (a.dns?.queries ?? 0) || a.name.localeCompare(b.name, "es"))
+      .map((d) => ({ value: d.id, label: d.name, hint: d.dns ? `${num(d.dns.queries)} en 24 h` : d.ip })),
+  ]);
+
+  const series = $derived(hourly(r?.hours ?? []));
+  const pct = (b: number, q: number) => (q ? `${num((b / q) * 100, 1)} % bloqueadas` : "");
+  const ag = $derived(r?.adguard ?? adguard);
+</script>
+
+<div class="bar">
+  <div class="sel"><Select bind:value={device} {options} label="Equipo" /></div>
+  {#if ag?.version}<span class="meta">AdGuard Home {ag.version}</span>{/if}
+</div>
+
+{#if ag?.state === "auth_invalid"}
+  <div class="gap"><Banner text="AdGuard rechazó el usuario o la clave: revisalos en Settings → Red." retry={rep.reload} /></div>
+{:else if ag?.state === "error"}
+  <div class="gap"><Banner text="Sin conexión con AdGuard Home: {ag.error ?? 'error desconocido'}." retry={rep.reload} /></div>
+{/if}
+{#if rep.error && !r}
+  <Banner text="No se pudo leer el DNS: {rep.error}" retry={rep.reload} />
+{:else if r?.error}
+  <div class="gap"><Banner tone="warn" text={r.error} /></div>
+{/if}
+
+<div class="tiles">
+  <StatTile label="Consultas" help={device ? "Consultas de este equipo entre las últimas que guardó AdGuard." : "Consultas que contó AdGuard Home en el período de sus estadísticas."} value={r ? { v: num(r.queries), u: "" } : null} loading={rep.loading} sub={r?.period} />
+  <StatTile label="Bloqueadas" help="Consultas que AdGuard no respondió con lo pedido por una lista de bloqueo, navegación segura, control parental o servicio bloqueado." value={r ? { v: num(r.blocked), u: "" } : null} loading={rep.loading} sub={r ? pct(r.blocked, r.queries) : undefined} />
+</div>
+
+<section class="panel gap">
+  <div class="panel-head"><h2>Consultas por hora</h2><span class="sub">últimas 24 h{device ? ` · ${devices.get(device)?.name ?? ""}` : " · toda la red"}</span></div>
+  <div class="panel-body">
+    {#if r && r.hours.length}
+      <TimeChart label="Consultas DNS por hora" kind="bars" x={series.x} ys={[series.y]} series={[{ label: "Consultas", color: "--s1" }]} height={170} fmtY={(v) => num(v)} fmtTip={(v) => `${num(v)} consultas`} fmtX={(ms) => hourMin(ms)} />
+    {:else if r}
+      <p class="meta">Todavía no hay consultas guardadas: Sentinel lee el registro de AdGuard una vez por minuto.</p>
+    {:else}
+      <span class="skeleton" style="height: 170px"></span>
+    {/if}
+  </div>
+</section>
+
+<div class="cols gap">
+  <section class="panel">
+    <div class="panel-head"><h2>Dominios más pedidos</h2></div>
+    <div class="panel-body"><BarList label="Dominios más pedidos" items={(r?.top_domains ?? []).map((d) => ({ label: d.domain, n: d.n }))} empty="Sin consultas." /></div>
+  </section>
+  <section class="panel">
+    <div class="panel-head"><h2>Más bloqueados</h2></div>
+    <div class="panel-body"><BarList label="Dominios más bloqueados" items={(r?.top_blocked ?? []).map((d) => ({ label: d.domain, n: d.n }))} empty="Nada bloqueado." /></div>
+  </section>
+  {#if !device}
+    <section class="panel">
+      <div class="panel-head"><h2>Equipos que más consultan</h2></div>
+      <div class="panel-body">
+        <BarList
+          label="Equipos que más consultan"
+          items={(r?.top_clients ?? []).map((c) => ({ label: c.name || c.ip, n: c.n, title: `${c.name ?? ""} ${c.ip}: ${num(c.n)}`, onclick: c.device_id ? () => onopen(c.device_id!) : () => (device = "") }))}
+          empty="Sin datos de clientes."
+        />
+      </div>
+    </section>
+  {/if}
+</div>
+
+<section class="panel">
+  <div class="panel-head"><h2>Últimas consultas</h2>{#if r}<span class="sub num">{num(r.recent.length)}</span>{/if}</div>
+  {#if r?.recent.length}
+    <QueryTable queries={r.recent} {devices} showClient={!device} {onopen} />
+  {:else if r}
+    <div class="panel-body"><p class="meta">Sin consultas{device ? " de este equipo. Puede que use otro DNS." : "."}</p></div>
+  {/if}
+</section>
+
+<style>
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .sel {
+    width: 280px;
+  }
+  .gap {
+    margin-bottom: 12px;
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .cols {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 12px;
+  }
+  @media (max-width: 760px) {
+    .sel {
+      width: 100%;
+    }
+  }
+</style>

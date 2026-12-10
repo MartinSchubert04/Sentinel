@@ -1,0 +1,10 @@
+ipv4     2 tcp      6 431999 ESTABLISHED src=192.0.2.10 dst=198.51.100.5 sport=51234 dport=443 packets=10 bytes=1200 src=198.51.100.5 dst=192.0.2.10 sport=443 dport=51234 packets=8 bytes=4000 [ASSURED] mark=0 zone=0 use=2
+ipv4     2 udp      17 29 src=192.0.2.20 dst=192.0.2.2 sport=40000 dport=53 packets=1 bytes=60 src=192.0.2.2 dst=192.0.2.20 sport=53 dport=40000 packets=1 bytes=120 mark=0 zone=0 use=2
+ipv4     2 udp      17 25 src=172.17.0.3 dst=203.0.113.9 sport=5353 dport=123 [UNREPLIED] src=203.0.113.9 dst=192.0.2.2 sport=123 dport=5353 mark=0 use=1
+ipv4     2 icmp     1 29 src=192.0.2.2 dst=198.51.100.7 type=8 code=0 id=17 packets=1 bytes=84 src=198.51.100.7 dst=192.0.2.2 type=0 code=0 id=17 packets=1 bytes=84 mark=0 use=1
+ipv4     2 tcp      6 102 TIME_WAIT src=192.0.2.30 dst=192.0.2.2 sport=55000 dport=8123 src=172.18.0.5 dst=192.0.2.30 sport=8123 dport=55000 [ASSURED] mark=0 use=1
+ipv6     10 tcp      6 300 ESTABLISHED src=2001:0db8:0000:0000:0000:0000:0000:0010 dst=2001:0db8:0000:0000:0000:0000:0000:0001 sport=40100 dport=22 packets=40 bytes=5000 src=2001:0db8:0000:0000:0000:0000:0000:0001 dst=2001:0db8:0000:0000:0000:0000:0000:0010 sport=22 dport=40100 packets=38 bytes=9000 [ASSURED] mark=0 use=1
+ipv4     2 tcp      6 60 SYN_SENT src=100.64.0.5 dst=203.0.113.50 sport=40001 dport=80 [UNREPLIED] src=203.0.113.50 dst=192.0.2.2 sport=80 dport=40001 mark=0 use=1
+ipv4     2 tcp      6 431999 ESTABLISHED src=192.0.2.10 dst=198.51.100.5 sport=51234
+esto no es una línea
+ipv4     2 unknown  132 50 src=192.0.2.10 dst=198.51.100.8 src=198.51.100.8 dst=192.0.2.10 mark=0 use=1

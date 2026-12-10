@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<nmaprun scanner="nmap" args="nmap -Pn -T4 -F --open -oX - 192.0.2.40" version="7.93">
+<host starttime="1765000000" endtime="1765000005"><status state="up" reason="user-set" reason_ttl="0"/>
+<address addr="192.0.2.40" addrtype="ipv4"/>
+<address addr="02:00:00:00:00:40" addrtype="mac"/>
+<hostnames><hostname name="printer.example.lan" type="PTR"/></hostnames>
+<ports><extraports state="closed" count="96"><extrareasons reason="reset" count="96"/></extraports>
+<port protocol="tcp" portid="9100"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="jetdirect" method="table" conf="3"/></port>
+<port protocol="tcp" portid="80"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="http" method="table" conf="3"/></port>
+<port protocol="tcp" portid="631"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="ipp" method="table" conf="3"/></port>
+<port protocol="tcp" portid="23"><state state="filtered" reason="no-response" reason_ttl="0"/><service name="telnet" method="table" conf="3"/></port>
+</ports>
+</host>
+</nmaprun>

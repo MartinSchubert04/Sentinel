@@ -26,6 +26,7 @@ import (
 	"github.com/MartinSchubert04/sentinel/internal/home"
 	"github.com/MartinSchubert04/sentinel/internal/hosts"
 	"github.com/MartinSchubert04/sentinel/internal/logs"
+	"github.com/MartinSchubert04/sentinel/internal/netmap"
 	"github.com/MartinSchubert04/sentinel/internal/power"
 	"github.com/MartinSchubert04/sentinel/internal/server"
 	"github.com/MartinSchubert04/sentinel/internal/store"
@@ -40,6 +41,7 @@ var modules = []func(core.Env) core.Module{
 	billing.New,
 	hosts.New,
 	home.New,
+	netmap.New,
 	apps.New,
 	logs.New,
 }

@@ -41,7 +41,7 @@ internal/agent/        modo agente: mide poco y barato y empuja al server
 internal/apps/         apps vivas del server: Docker + servicios + tailscale serve → links
 internal/logs/         ingesta (journald y Docker de cada equipo, Sentinel) + FTS5 + búsqueda (v0.3)
 internal/home/         Hogar: Home Assistant por WebSocket, solo lectura                     (v0.4)
-internal/netmap/       red: equipos, tipo, mapa, DNS por equipo, conexiones del server        (v0.5)
+internal/netmap/       Red (módulo net): inventario de equipos, tipo, mapa, DNS por equipo, conexiones del server (v0.5)
 web/                   Svelte; `npm run build` deja web/dist, que embebe internal/server
 deploy/                Dockerfile de build, sentinel.service, install.sh, ejemplos
 ```
@@ -84,7 +84,7 @@ amount}]`), `adjustments`, `previous_balance`, `subtotal`, `public_lighting`,
 `subsidy_informed`, `total`, `due_dates`. Sin titular, dirección ni número de cuenta.
 
 ### hosts (equipos)
-| GET `/api/hosts` | `[{id, name, hostname, os, arch, version, kind: server\|agent, online, last_seen, interval, cpu, ram, temp, power_w, metrics: HostMetrics}]` |
+| GET `/api/hosts` | `[{id, name, hostname, os, arch, version, kind: server\|agent, online, last_seen, interval, cpu, ram, temp, power_w, addr, metrics: HostMetrics}]` |
 | GET `/api/hosts/{id}` | `{host: <resumen>, detail: HostDetail \| null, detail_ts, temp_warn}` (el último detalle que llegó; `temp_warn` es el setting `hosts.temp_warn`) |
 | GET `/api/hosts/{id}/history?range=1h\|24h\|7d\|30d\|12m` | `{range, points: [{t, w, cpu, load1, ram_used, ram_total, swap_used, temp, net_rx, net_tx, disk_used, disk_total, cpu_w, gpu_w, gpu_util, gpu_temp, containers, fan_rpm}]}`: un punto por minuto (1h), 10 min (24h), hora (7d), 6 h (30d) o día (12m). `w` es la potencia del enchufe asociado al equipo (`core.Hooks.HostPower`; null sin enchufe); `cpu_w` y `gpu_w` se completan con lo del enchufe donde el equipo no los tiene |
 | GET/POST `/api/hosts/agents` · DELETE `/api/hosts/agents/{id}` | agentes `[{id, name, created, last_seen}]`; el alta (`{id, name}`) devuelve además `token`, una sola vez |
@@ -108,6 +108,7 @@ amount}]`), `adjustments`, `previous_balance`, `subtotal`, `public_lighting`,
 | topic `home.status` | Status, cuando cambia la conexión |
 | topic `home.states` | `{changed: [Entity], removed: [id]}`, juntados cada 300 ms, solo si alguien escucha |
 | topic `home.entity.<id>` | la entidad con atributos, en cada cambio, solo si alguien escucha |
+| topic `home.trackers` | `[{id, name, state, ip?, mac?, host_name?, source_type?, attrs?, changed}]`: los `device_tracker` con IP o MAC (los clientes de la integración del router), solo si alguien escucha y solo cuando cambia alguno. Lo escucha el módulo net; a home no le agrega trabajo porque los estados ya están en memoria |
 
 Comandos de HA que usa (ninguno pide administrador): `get_config`, `auth/current_user`,
 `config/{area,floor,device,entity}_registry/list`, `entity/source`, `config_entries/get`,
@@ -116,6 +117,37 @@ Comandos de HA que usa (ninguno pide administrador): `get_config`, `auth/current
 falla, va a `missing` y se sigue sin eso. Historia propia (tablas `home_minute`, `home_hour`)
 solo de sensores numéricos seguidos (`home.track_classes`, `home.track`, tope 300); el resto
 se le pide a HA al abrir el panel.
+
+### net (Red, `internal/netmap`)
+| Método y ruta | Qué |
+|---|---|
+| GET `/api/net/status` | `{subnet, subnet_auto, iface, gateway, root, devices, online, sources: [{id: neigh\|nmap\|ha\|adguard\|tailscale\|sentinel\|conntrack, label, ok, count, detail?, last_at?}], scan: {available, enabled, every, running, last_at, last_found, last_took_ms, next_at, error?}, oui: {state: ready\|downloading\|missing\|error, source: ieee\|nmap, entries, error?}, adguard: {configured, state: unconfigured\|ok\|auth_invalid\|error, error?, url, version?, last_at?}}` |
+| GET `/api/net/devices` | `[Device]`: `{id, name, auto_name, name_from, kind, auto_kind, kind_why, mac?, random_mac?, ip?, ips, vendor?, hostname?, net: lan\|tailscale, online, first_seen, last_seen, sources, gateway?, self?, host_id?, tailscale?: {id, host_name, dns_name, os, ips, online, exit_node, exit_node_option, rx_bytes, tx_bytes, relay, direct, last_seen}, ha?: {entity_id, name, state, source_type, attrs}, ports: [{port, proto, service}], ports_at?, override?: {name, kind}, dns?: {queries, blocked}}` (`dns`: últimas 24 h) |
+| GET `/api/net/device/{id}` | `{device, presence: [{t, online: 0..1}] (7 días por hora), dns_hours: [{t, queries, blocked}] (24 h), queries: [Query], top_domains, top_blocked: [{domain, n}], dns_error?, conns: [Conn]}`; 404 si no existe |
+| PUT `/api/net/device/{id}` | `{name, kind}` (vacío = automático) → Device; 400 con `{error, errors}` |
+| POST `/api/net/device/{id}/scan` | escaneo de puertos a pedido (`nmap -Pn -T4 -F --open`, hasta 2 min) → Device; 409 si ya hay uno, 503 sin nmap |
+| POST `/api/net/scan` | escanear la LAN ya (`nmap -sn`) → Status (202) |
+| GET `/api/net/connections` | `ConnSnapshot` suelto (sin velocidades): `{ts, available, error?, acct, total, max, conns: [Conn] (300), flows: [Flow] (40), by_proto}` |
+| GET `/api/net/dns?device=` | `{adguard, period, queries, blocked, top_domains, top_blocked, top_clients: [{ip, name, device_id, n}], hours: [{t, queries, blocked}] (24 h, de la base), recent: [Query] (100), error?}`; con `device`, lo de ese equipo |
+| GET `/api/net/map` | `{nodes: [{id, kind, name, device_id?, online, ip?, group: internet\|lan\|server\|tailnet}], edges: [{from, to, kind: uplink\|lan\|wifi\|wired\|container\|tailnet, label?}]}` |
+| topic `net.devices` | `[Device]` en cada vuelta del inventario (30 s), solo si alguien escucha |
+| topic `net.conns` | `ConnSnapshot` cada 3 s con `rate` (bytes/s desde la lectura anterior); nf_conntrack se lee solo mientras alguien escucha |
+| topic `net.status` | Status, cuando cambia |
+
+`Conn`: `{proto, state, src, dst: Endpoint, bytes_out, bytes_in, pkts_out, pkts_in, rate (null en la primera lectura o sin cuentas), nat, assured, unreplied}`; `Endpoint`: `{ip, port, kind: device\|server\|container\|process\|internet\|other, device_id?, name?, name_from?: adguard\|dns}`. `Flow`: `{src, dst, conns, bytes, rate}` (origen → destino agrupados; el destino de internet por nombre). `Query`: `{t, domain, type, client, device_id?, blocked, reason, answer?, ms, cached?}`.
+
+Fuentes del inventario (cada 30 s): `ip -j neigh` (o /proc/net/arp) de la interfaz principal, `nmap -sn`
+de la subred (cada `net.scan_every`, apagable; nunca puertos automáticos), `home.trackers`, clientes
+y registro de consultas de AdGuard (cada minuto, desde el último leído; sumado por hora y equipo),
+`tailscale status --json` y `hosts.live.<id>`. Identidad: la MAC; lo que trae solo IP se une por la
+IP vista en la vuelta y si no por el nombre del equipo (un peer de Tailscale con el mismo hostname es
+el mismo equipo). Fabricante: `oui.csv` de la IEEE bajado a `DataDir/net/` (cada 90 días; sin
+internet, `nmap-mac-prefixes`). En línea: alguna señal en `net.offline_after` (ARP REACHABLE, router
+en HA "home", consulta DNS, escaneo, agente). Tablas: `net_devices`, `net_overrides`,
+`net_presence` (franjas de 10 min), `net_dns_hour`, `net_meta`; poda a `net.history_days` y por
+`core.Budget` (3 %). El tráfico por equipo de la LAN no se ve sin el router: solo lo que pasa por el
+server.
+
 ### logs
 | Método y ruta | Qué |
 |---|---|

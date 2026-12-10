@@ -1,0 +1,16 @@
+{
+  "Version": "1.80.0",
+  "BackendState": "Running",
+  "MagicDNSSuffix": "example.ts.net.",
+  "Self": {"ID": "nSelf", "HostName": "server", "DNSName": "server.example.ts.net.", "OS": "linux",
+    "TailscaleIPs": ["100.64.0.1", "fd7a:115c:a1e0::1"], "Online": true, "RxBytes": 0, "TxBytes": 0,
+    "LastSeen": "0001-01-01T00:00:00Z"},
+  "Peer": {
+    "nodekey:bbb": {"ID": "nPhone", "HostName": "phone", "DNSName": "phone.example.ts.net.", "OS": "iOS",
+      "TailscaleIPs": ["100.64.0.3"], "Online": false, "ExitNode": false, "ExitNodeOption": false,
+      "RxBytes": 100, "TxBytes": 200, "Relay": "sao", "CurAddr": "", "LastSeen": "2026-12-01T10:00:00Z"},
+    "nodekey:aaa": {"ID": "nPC", "HostName": "Main-PC", "DNSName": "main-pc.example.ts.net.", "OS": "windows",
+      "TailscaleIPs": ["100.64.0.2"], "Online": true, "ExitNode": true, "ExitNodeOption": true,
+      "RxBytes": 12345, "TxBytes": 67890, "Relay": "sao", "CurAddr": "192.0.2.20:41641", "LastSeen": "0001-01-01T00:00:00Z"}
+  }
+}

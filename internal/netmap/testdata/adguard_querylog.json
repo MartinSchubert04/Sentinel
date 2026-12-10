@@ -1,0 +1,6 @@
+{"data":[
+{"answer":[{"type":"CNAME","value":"cdn.example.net.","ttl":60},{"type":"A","value":"198.51.100.20","ttl":60}],"answer_dnssec":false,"cached":true,"client":"192.0.2.10","client_info":{"whois":{},"name":"tele","disallowed_rule":"","disallowed":false},"client_proto":"","elapsedMs":"0.5","question":{"class":"IN","name":"video.example.com","type":"A"},"reason":"NotFilteredNotFound","rules":[],"status":"NOERROR","time":"2026-12-10T10:00:02.123456789-03:00","upstream":""},
+{"answer":[{"type":"A","value":"0.0.0.0","ttl":10}],"cached":false,"client":"192.0.2.13","client_info":null,"elapsedMs":"1.25","question":{"class":"IN","name":"ads.example.org","type":"A"},"reason":"FilteredBlackList","rules":[{"filter_list_id":1,"text":"||ads.example.org^"}],"status":"NOERROR","time":"2026-12-10T10:00:01Z","upstream":""},
+{"answer":null,"cached":false,"client":"192.0.2.13","elapsedMs":12.5,"question":{"class":"IN","name":"safe.example.org","type":"AAAA"},"reason":"FilteredSafeSearch","status":"NOERROR","time":"2026-12-10T10:00:00Z"},
+{"client":"192.0.2.13","question":{"name":"bad.example"},"reason":"NotFilteredNotFound","time":"no es una fecha"}
+],"oldest":"2026-12-10T10:00:00Z"}
