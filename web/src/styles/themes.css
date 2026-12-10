@@ -1,0 +1,63 @@
+/*
+  Temas. Un tema es solo un bloque de variables: los componentes no llevan colores fijos.
+  Para sumar uno: copiar el bloque, cambiar el nombre en [data-theme] y agregarlo a
+  THEMES en src/lib/theme.ts. Por ahora hay uno solo ("noche").
+
+  --bg                    fondo de la ventana
+  --surface-1..3          superficies de más atrás a más adelante (sidebar, paneles, campos)
+  --sel                   fondo del elemento elegido (ítem de lista, fila activa)
+  --hover                 fondo al pasar el mouse
+  --line, --line-strong   bordes de 1 px (separación) y de controles / hover
+  --control               contorno de controles (casillas, interruptores): >= 3:1 con el fondo
+  --text, --text-2        texto principal y secundario
+  --text-3                SOLO metadatos (unidades, "hace 2 min", placeholders): 3:1 nomás
+  --accent, --accent-ink  menta: foco, selección, marca; texto encima del acento
+  --ok, --warn, --crit, --info, --off   estados (siempre con ícono y palabra al lado)
+  --s1..--s7, --s-other   series categóricas, en este orden y sin reciclar (DESIGN.md §2)
+  --grid                  líneas de grilla de los gráficos
+*/
+
+:root,
+[data-theme="noche"] {
+  color-scheme: dark;
+  --bg: #0d0f14;
+  --surface-1: #12151c;
+  --surface-2: #171b24;
+  --surface-3: #1b202b;
+  --sel: #1e2330;
+  --hover: rgba(192, 202, 245, 0.045);
+  --line: #232836;
+  --line-strong: #2f3545;
+  --control: #565f89;
+  --text: #c0caf5;
+  --text-2: #8a93a8;
+  --text-3: #565f89;
+  --accent: #6ee7b7;
+  --accent-ink: #062a1d;
+  --ok: #9ece6a;
+  --warn: #e0af68;
+  --crit: #f7768e;
+  --info: #7dcfff;
+  --off: #6b7290;
+
+  /* Series: los tonos de tokyonight bajados a la banda de luminosidad para fondo oscuro
+     (OKLCH L 0.60–0.70, C >= 0.115), validados con la skill dataviz contra --surface-2. */
+  --s1: #6e96ea; /* azul */
+  --s2: #df8147; /* naranja */
+  --s3: #9978d1; /* violeta */
+  --s4: #2db5a4; /* verde agua */
+  --s5: #c1953f; /* ocre */
+  --s6: #b7617e; /* rosa viejo */
+  --s7: #14a7bf; /* celeste */
+  --s-other: #6b7290;
+  --grid: #1f2431;
+
+  --radius: 6px;
+  --radius-sm: 4px;
+  --font: "Inter Variable", system-ui, "Segoe UI", sans-serif;
+  --mono: "Geist Mono Variable", ui-monospace, Consolas, monospace;
+
+  --sidebar-w: 208px;
+  --sidebar-w-collapsed: 52px;
+  --statusline-h: 24px;
+}

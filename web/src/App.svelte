@@ -1,0 +1,148 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import Sidebar from "./components/Sidebar.svelte";
+  import Statusline from "./components/Statusline.svelte";
+  import CommandPalette from "./components/CommandPalette.svelte";
+  import Confirm from "./components/Confirm.svelte";
+  import Toasts from "./components/Toasts.svelte";
+  import Banner from "./components/Banner.svelte";
+  import Logo from "./components/Logo.svelte";
+  import Overview from "./views/Overview.svelte";
+  import Energy from "./views/Energy.svelte";
+  import Bills from "./views/Bills.svelte";
+  import Hosts from "./views/Hosts.svelte";
+  import HostDetail from "./views/HostDetail.svelte";
+  import Apps from "./views/Apps.svelte";
+  import Settings from "./views/Settings.svelte";
+  import Later from "./views/Later.svelte";
+  import NotFound from "./views/NotFound.svelte";
+  import { app, has, loadInfo } from "./lib/app.svelte";
+  import { route } from "./lib/router.svelte";
+  import { startPower } from "./lib/live.svelte";
+  import { installTooltips } from "./lib/tooltip";
+  import { confirmState } from "./lib/confirm.svelte";
+  import { NAV } from "./lib/nav";
+
+  onMount(() => {
+    installTooltips();
+    loadInfo();
+  });
+
+  $effect(() => {
+    if (has("power")) startPower();
+  });
+
+  function onKey(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      app.paletteOpen = !app.paletteOpen;
+    }
+  }
+
+  const view = $derived.by(() => {
+    const [a, b] = route.parts;
+    if (!a) return { v: "resumen" };
+    if (a === "energia") return { v: b === "facturas" ? "facturas" : "energia" };
+    if (a === "equipos") return b ? { v: "equipo", id: b } : { v: "equipos" };
+    if (a === "apps") return { v: "apps" };
+    if (a === "settings") return { v: "settings", tab: b };
+    const later = NAV.find((n) => n.path[0] === a && ["hogar", "red", "logs", "alertas"].includes(n.id));
+    if (later) return { v: "later", label: later.label };
+    return { v: "404" };
+  });
+
+  // Título de la pestaña del navegador según la vista.
+  $effect(() => {
+    const names: Record<string, string> = { resumen: "Resumen", energia: "Energía", facturas: "Facturas", equipos: "Equipos", equipo: "Equipo", apps: "Apps", settings: "Settings" };
+    document.title = `${names[view.v] ?? "Sentinel"} · Sentinel`;
+  });
+</script>
+
+<svelte:window onkeydown={onKey} />
+
+{#if !app.info}
+  <div class="boot">
+    <span class="mark"><Logo size={40} /></span>
+    {#if app.error}
+      <div class="boot-err">
+        <Banner text="No se pudo hablar con el server: {app.error}" retry={loadInfo} />
+      </div>
+    {:else}
+      <p class="muted">Conectando con el server…</p>
+    {/if}
+  </div>
+{:else}
+  <div class="shell">
+    <Sidebar />
+    <main class="content">
+      {#key view.v + (view.id ?? "")}
+        <div class="page">
+          {#if view.v === "resumen"}<Overview />
+          {:else if view.v === "energia"}<Energy />
+          {:else if view.v === "facturas"}<Bills />
+          {:else if view.v === "equipos"}<Hosts />
+          {:else if view.v === "equipo"}<HostDetail id={view.id!} />
+          {:else if view.v === "apps"}<Apps />
+          {:else if view.v === "settings"}<Settings tab={view.tab} />
+          {:else if view.v === "later"}<Later label={view.label!} />
+          {:else}<NotFound />
+          {/if}
+        </div>
+      {/key}
+    </main>
+  </div>
+  <Statusline />
+{/if}
+
+{#if app.paletteOpen}<CommandPalette />{/if}
+{#if confirmState.open}<Confirm />{/if}
+<Toasts />
+
+<style>
+  :global(#app) {
+    display: flex;
+    flex-direction: column;
+  }
+  .shell {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+  }
+  .content {
+    flex: 1;
+    min-width: 0;
+    overflow: auto;
+    scrollbar-gutter: stable;
+  }
+  .page {
+    max-width: 1480px;
+    margin: 0 auto;
+    padding: 20px 24px 32px;
+    animation: rise 0.16s ease-out;
+  }
+  @media (max-width: 760px) {
+    .page {
+      padding: 14px 12px 24px;
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+  .boot {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+  }
+  .mark {
+    color: var(--accent);
+  }
+  .boot-err {
+    width: min(520px, calc(100vw - 32px));
+  }
+</style>

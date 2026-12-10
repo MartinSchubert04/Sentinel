@@ -1,22 +1,163 @@
 // Sentinel: monitor de la infraestructura de la casa.
 //
-//	sentinel server   servidor con la UI (el server de la casa)
-//	sentinel agent    agente liviano que empuja sus datos al server
+//	sentinel server          servidor con la UI (el server de la casa)
+//	sentinel agent           agente liviano que empuja sus datos al server
+//	sentinel import-consumo  trae enchufes, settings e histórico de consumo-pc
 //	sentinel version
 package main
 
 import (
+	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"os"
+	"os/signal"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
 
+	"github.com/MartinSchubert04/sentinel/internal/agent"
+	"github.com/MartinSchubert04/sentinel/internal/apps"
+	"github.com/MartinSchubert04/sentinel/internal/billing"
 	"github.com/MartinSchubert04/sentinel/internal/core"
+	"github.com/MartinSchubert04/sentinel/internal/hosts"
+	"github.com/MartinSchubert04/sentinel/internal/power"
+	"github.com/MartinSchubert04/sentinel/internal/server"
+	"github.com/MartinSchubert04/sentinel/internal/store"
 )
 
+// version se pisa al compilar con -ldflags "-X main.version=vX.Y.Z" (core.Version es constante).
+var version = core.Version
+
+// modules es la lista de módulos del server, en el orden en que aparecen en la UI.
+var modules = []func(core.Env) core.Module{
+	power.New,
+	billing.New,
+	hosts.New,
+	apps.New,
+}
+
+// runLocalAgent mide el server mismo en proceso y entra por hosts.Accept con id "server".
+var runLocalAgent func(ctx context.Context, id string, push func(core.AgentPayload) core.AgentResponse) = agent.RunLocal
+
+// agentMain es `sentinel agent`.
+var agentMain func(args []string) error = agent.Main
+
+const usage = `uso:
+  sentinel server [--data DIR] [--listen IP:PUERTO,...]
+  sentinel agent ...
+  sentinel import-consumo --dir CARPETA_DE_CONSUMO_PC [--data DIR]
+  sentinel version`
+
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == "version" {
-		fmt.Println(core.Version)
-		return
+	if len(os.Args) < 2 {
+		fmt.Fprintln(os.Stderr, usage)
+		os.Exit(2)
 	}
-	fmt.Fprintln(os.Stderr, "uso: sentinel server|agent|version")
-	os.Exit(2)
+	var err error
+	switch cmd, args := os.Args[1], os.Args[2:]; cmd {
+	case "version", "--version", "-v":
+		fmt.Println(version)
+	case "server":
+		err = runServer(args)
+	case "agent":
+		if agentMain == nil {
+			err = errors.New("el modo agente todavía no está en este binario")
+		} else {
+			err = agentMain(args)
+		}
+	case "import-consumo":
+		err = importConsumo(args)
+	default:
+		fmt.Fprintln(os.Stderr, usage)
+		os.Exit(2)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sentinel:", err)
+		os.Exit(1)
+	}
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, x := range strings.Split(s, ",") {
+		if x = strings.TrimSpace(x); x != "" && !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+func runServer(args []string) error {
+	fs := flag.NewFlagSet("server", flag.ExitOnError)
+	data := fs.String("data", "/mnt/data/sentinel", "carpeta de datos (base, secrets.json)")
+	listen := fs.String("listen", "127.0.0.1:8787", "direcciones ip:puerto separadas por coma; la primera es obligatoria")
+	fs.Parse(args)
+
+	srv, err := server.New(server.Config{DataDir: *data, Listen: splitList(*listen), Version: version})
+	if err != nil {
+		return err
+	}
+	defer srv.Close()
+	env := srv.Env()
+	mods := make([]core.Module, 0, len(modules))
+	for _, newMod := range modules {
+		mods = append(mods, newMod(env))
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// El agente local entra por el mismo camino que los remotos.
+	if runLocalAgent != nil {
+		for _, m := range mods {
+			if h, ok := m.(interface {
+				Accept(core.AgentPayload) core.AgentResponse
+			}); ok {
+				go runLocalAgent(ctx, hosts.LocalID, h.Accept)
+			}
+		}
+	}
+	return srv.Run(ctx, mods)
+}
+
+func importConsumo(args []string) error {
+	fs := flag.NewFlagSet("import-consumo", flag.ExitOnError)
+	dir := fs.String("dir", "", "carpeta de consumo-pc (la que tiene config.json, tuya.json y data/consumo.db)")
+	data := fs.String("data", "/mnt/data/sentinel", "carpeta de datos de Sentinel")
+	fs.Parse(args)
+	if *dir == "" {
+		return errors.New("falta --dir")
+	}
+	if err := os.MkdirAll(*data, 0o750); err != nil {
+		return err
+	}
+	db, err := store.Open(filepath.Join(*data, "sentinel.db"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	st, err := server.OpenSettings(db, *data)
+	if err != nil {
+		return err
+	}
+	stats, err := power.Import(db, st, *dir)
+	fmt.Printf("enchufes: %s (%d claves guardadas en secrets.json)\n", strings.Join(stats.Plugs, ", "), stats.Keys)
+	if len(stats.Settings) > 0 {
+		fmt.Printf("settings: %s\n", strings.Join(stats.Settings, ", "))
+	}
+	keys := make([]string, 0, len(stats.Rows))
+	for k := range stats.Rows {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	for _, k := range keys {
+		fmt.Printf("filas nuevas %s: %d\n", k, stats.Rows[k])
+	}
+	if stats.ListenIPs > 0 {
+		fmt.Printf("consumo-pc escuchaba en %d IP(s) más: agregalas a --listen (por ejemplo en /etc/default/sentinel)\n", stats.ListenIPs)
+	}
+	fmt.Println("Si Sentinel está corriendo, reinicialo para que tome los enchufes nuevos.")
+	return err
 }

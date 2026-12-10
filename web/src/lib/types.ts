@@ -1,0 +1,585 @@
+// Tipos del contrato HTTP (docs/PLAN.md): copian lo que devuelven los handlers de Go
+// (internal/server, power, hosts, billing, apps y core/agentproto.go). Si el backend cambia
+// una forma, se cambia acá y en lib/mock.
+
+// ---------- core ----------
+
+export interface Info {
+  version: string;
+  hostname: string;
+  /** null si Tailscale no está o todavía no respondió. */
+  tailnet: { suffix: string; host: string } | null;
+  modules: string[];
+  /** Líneas de log descartadas por la ingesta (cola llena). */
+  ingest_dropped?: number;
+}
+
+export type FieldType = "text" | "number" | "bool" | "select" | "secret" | "list" | "duration" | "bytes" | "url";
+
+export interface Field {
+  key: string;
+  label: string;
+  type: FieldType;
+  help: string;
+  default?: unknown;
+  unit?: string;
+  min?: number;
+  max?: number;
+  options?: { value: string; label: string }[];
+  restart?: boolean;
+}
+
+export interface Section {
+  id: string;
+  title: string;
+  help?: string;
+  fields: Field[];
+}
+
+export interface SettingsDoc {
+  sections: Section[];
+  values: Record<string, unknown>;
+  secrets: Record<string, boolean>;
+}
+
+export interface Storage {
+  max_bytes: number;
+  used_bytes: number;
+  /** Tamaño del archivo (incluye páginas libres que todavía no volvieron al disco). */
+  file_bytes?: number;
+  modules: { name: string; share: number; bytes: number }[];
+}
+
+/** core.Event: lo que llega en cada mensaje del SSE. ts en milisegundos. */
+export interface BusEvent<T = unknown> {
+  topic: string;
+  ts: number;
+  data: T;
+}
+
+// ---------- power ----------
+
+export type DeviceState = "ok" | "off" | "no_response" | "unconfigured";
+
+/** GET /api/power/devices: por ahora todos son enchufes. */
+export interface Device {
+  id: string;
+  name: string;
+  kind: "plug" | "host";
+  host_id?: string;
+  state: DeviceState;
+  w: number;
+}
+
+export type Range = "24h" | "7d" | "30d" | "12m";
+
+/** Un punto de /api/power/history: `t` (epoch en segundos) en 24h y 7d; `l` (AAAA-MM-DD o
+ *  AAAA-MM) en 30d y 12m. `cost` es null mientras no hay facturas (sin precio). */
+export interface PowerPoint {
+  t?: number;
+  l?: string;
+  w: number;
+  cpu_w: number | null;
+  gpu_w: number | null;
+  kwh: number;
+  cost: number | null;
+}
+
+export interface PowerHistory {
+  range: Range;
+  device: string;
+  points: PowerPoint[];
+}
+
+export interface Amount {
+  kwh: number;
+  cost: number | null;
+}
+
+export interface DeviceAmount extends Amount {
+  id: string;
+  name: string;
+}
+
+export interface Period {
+  total: Amount;
+  devices: DeviceAmount[];
+}
+
+/** GET /api/power/summary */
+export interface PowerSummary {
+  today: Period;
+  month: Period;
+  /** El mes calendario entero al ritmo de los días medidos. */
+  forecast: Amount;
+  days_measured: number;
+}
+
+export interface LiveDevice {
+  id: string;
+  name: string;
+  host_id?: string;
+  w: number;
+  cpu_w?: number;
+  gpu_w?: number;
+  state: DeviceState;
+}
+
+/** topic power.live */
+export interface PowerLive {
+  devices: LiveDevice[];
+  total_w: number;
+}
+
+/** GET /api/power/plugs: la config del enchufe, si tiene la clave local (nunca la clave) y su
+ *  última lectura. */
+export interface Plug {
+  id: string;
+  name: string;
+  device_id: string;
+  ip: string;
+  version: string;
+  host_id?: string;
+  has_key: boolean;
+  state: DeviceState;
+  w: number;
+}
+
+/** POST/PUT /api/power/plugs. `id` vacío al crear = sale del nombre. `local_key` vacía al
+ *  editar = no cambiarla. */
+export interface PlugInput {
+  id?: string;
+  name: string;
+  device_id: string;
+  ip: string;
+  version: string;
+  host_id?: string;
+  local_key?: string;
+}
+
+// ---------- billing ----------
+
+export interface FixedTramo {
+  days: number;
+  price_month: number;
+}
+
+export interface FixedCharge {
+  amount: number;
+  /** Días de un mes para el prorrateo (Edenor: 30,5). */
+  divisor: number;
+  tramos: FixedTramo[];
+}
+
+export interface VariableTramo {
+  subsidized: boolean;
+  kwh: number;
+  price_kwh: number;
+  days: number;
+}
+
+export interface Item {
+  code?: string;
+  name: string;
+  amount: number;
+}
+
+export interface Tax {
+  name: string;
+  pct: number;
+  amount: number;
+}
+
+export interface Due {
+  date: string;
+  amount: number;
+}
+
+/** Bill: una factura como la guarda internal/billing. Fechas AAAA-MM-DD; bonificaciones y
+ *  ajustes a favor, negativos. Sin titular, dirección ni número de cuenta. */
+export interface Bill {
+  id?: number;
+  provider: string;
+  category?: string;
+  cycle?: string;
+  issue_date?: string;
+  from: string;
+  to: string;
+  days: number;
+  kwh: number;
+  meter_prev?: number;
+  meter_curr?: number;
+  fixed: FixedCharge;
+  variable: VariableTramo[];
+  variable_subsidized: number;
+  variable_unsubsidized: number;
+  bonuses: Item[];
+  other_concepts: number;
+  /** Conceptos eléctricos: la base de los impuestos. */
+  electric_total: number;
+  taxes: Tax[];
+  taxes_total: number;
+  adjustments: Item[];
+  adjustments_total: number;
+  previous_balance: number;
+  subtotal: number;
+  public_lighting: number;
+  /** Subsidio del Estado informado en la factura (no suma al total). */
+  subsidy_informed: number;
+  total: number;
+  due_dates: Due[];
+  history?: { month: string; kwh_day: number; prev_year?: boolean }[];
+  notes?: string;
+  created_at?: number;
+  updated_at?: number;
+}
+
+/** POST /api/billing/parse */
+export interface ParseResult {
+  provider: string;
+  bill: Bill;
+  warnings: string[];
+  /** Por campo de Bill: 1 verificado, 0.8 leído, 0.5 no cierra, 0 no está. */
+  confidence?: Record<string, number>;
+}
+
+/** Respuesta de alta, edición y GET de una factura. */
+export interface BillResponse {
+  bill: Bill;
+  warnings: string[];
+}
+
+export interface PricePair {
+  last: number;
+  avg: number;
+}
+
+export interface BillPrices {
+  bill_id: number;
+  from: string;
+  to: string;
+  days: number;
+  kwh_subsidized: PricePair;
+  kwh_unsubsidized: PricePair;
+  subsidized_kwh: number;
+  subsidized_kwh_day: number;
+  unsubsidized_kwh: number;
+  cap_reached: boolean;
+  kwh_day: number;
+  fixed_month: number;
+  fixed_divisor: number;
+  fixed_day: number;
+  tax_pct: number;
+  public_lighting: number;
+  bonus_ratio: number;
+}
+
+export interface SubsidyCap {
+  known: boolean;
+  /** Tope por día; si !known, lo mínimo que se sabe que es. */
+  kwh_day: number;
+  source: "setting" | "bill" | "no_subsidy" | "unknown";
+  bill_id?: number;
+}
+
+export interface Marginal {
+  kind: "subsidized" | "unsubsidized" | "";
+  /** $/kWh sin impuestos */
+  price: number;
+  /** $/kWh con impuestos: el que usa Energía para el costo. */
+  final: number;
+  projected_kwh: number;
+  cap_kwh: number | null;
+  reason: string;
+}
+
+export interface PriceChange {
+  field: string;
+  label: string;
+  prev: number;
+  curr: number;
+  pct: number;
+}
+
+/** GET /api/billing/tariff (404 si no hay facturas). */
+export interface Tariff extends BillPrices {
+  currency: string;
+  taxes: { name: string; pct: number }[];
+  subsidy_cap: SubsidyCap;
+  marginal: Marginal;
+  changes: PriceChange[];
+  history: BillPrices[];
+}
+
+export interface ForecastLine {
+  kwh: number;
+  price: number;
+  amount: number;
+}
+
+/** GET /api/billing/forecast (404 si no hay facturas). */
+export interface Forecast {
+  currency: string;
+  based_on_bill: number;
+  from: string;
+  to: string;
+  days: number;
+  today: string;
+  elapsed_days: number;
+  kwh_day: { base: number; base_source: string; measured_now?: number; measured_prev?: number; estimate: number };
+  kwh_to_date: number;
+  kwh_projected: number;
+  subsidy: {
+    cap: SubsidyCap;
+    cap_kwh: number | null;
+    kwh_left: number | null;
+    passed: boolean;
+    will_pass: boolean;
+    cap_date?: string;
+  };
+  lines: {
+    fixed: number;
+    variable_subsidized: ForecastLine;
+    variable_unsubsidized: ForecastLine;
+    bonuses: number;
+    electric_total: number;
+    taxes: Tax[];
+    taxes_total: number;
+    public_lighting: number;
+    total: number;
+  };
+  extra_kwh: { below_cap: number; above_cap: number; now: number };
+  marginal: Marginal;
+  notes: string[];
+}
+
+// ---------- hosts ----------
+
+export interface GPUMetrics {
+  name: string;
+  util: number;
+  temp_c: number;
+  mem_used: number;
+  mem_total: number;
+  power_w: number;
+  fan_pct?: number;
+}
+
+export interface HostMetrics {
+  cpu: number;
+  load1: number;
+  ram_used: number;
+  ram_total: number;
+  swap_used: number;
+  swap_total: number;
+  temp_c?: number;
+  net_rx: number;
+  net_tx: number;
+  disk_used: number;
+  disk_total: number;
+  uptime: number;
+  cpu_w?: number;
+  gpu?: GPUMetrics;
+  containers: number;
+  fan_rpm?: number;
+}
+
+/** GET /api/hosts y topic hosts.live.<id>. last_seen en epoch segundos. */
+export interface HostSummary {
+  id: string;
+  name: string;
+  hostname: string;
+  os: string;
+  arch: string;
+  version: string;
+  kind: "server" | "agent";
+  last_seen: number;
+  /** Segundos entre pushes. */
+  interval: number;
+  metrics: HostMetrics;
+  online: boolean;
+  cpu: number; // %
+  ram: number; // %
+  temp: number | null;
+  /** Lo que mide su enchufe, si tiene uno asociado. */
+  power_w: number | null;
+}
+
+export interface Disk {
+  mount: string;
+  dev: string;
+  fs: string;
+  used: number;
+  total: number;
+  read: number;
+  write: number;
+}
+
+export interface Sensor {
+  name: string;
+  kind: "temp" | "fan" | "power" | "voltage" | string;
+  value: number;
+  unit: string;
+}
+
+export interface Proc {
+  pid: number;
+  name: string;
+  cpu: number;
+  rss: number;
+  container?: string;
+}
+
+export interface Container {
+  id: string;
+  name: string;
+  image: string;
+  state: string;
+  health: string;
+  cpu: number;
+  mem: number;
+  net_rx: number;
+  net_tx: number;
+  uptime: number;
+}
+
+export interface Iface {
+  name: string;
+  up: boolean;
+  rx: number;
+  tx: number;
+  ips?: string[];
+}
+
+/** topic hosts.detail.<id>: solo llega mientras alguien está suscripto. */
+export interface HostDetail {
+  cpu_name: string;
+  cores: number[];
+  ram?: Record<string, number>;
+  disks: Disk[];
+  sensors: Sensor[];
+  procs: Proc[];
+  containers: Container[];
+  ifaces: Iface[];
+}
+
+/** GET /api/hosts/{id}: el resumen y el último detalle que llegó (puede ser viejo). */
+export interface HostFull {
+  host: HostSummary;
+  detail: HostDetail | null;
+  /** epoch segundos; 0 si nunca llegó. */
+  detail_ts: number;
+}
+
+export type HostRange = "1h" | "24h" | "7d" | "30d";
+
+/** Un punto de /api/hosts/{id}/history: promedios por bucket; null = no se midió. */
+export interface HostPoint {
+  t: number; // epoch segundos
+  cpu: number | null;
+  load1: number | null;
+  ram_used: number | null;
+  ram_total: number | null;
+  swap_used: number | null;
+  temp: number | null;
+  net_rx: number | null;
+  net_tx: number | null;
+  disk_used: number | null;
+  disk_total: number | null;
+  cpu_w: number | null;
+  gpu_w: number | null;
+  gpu_util: number | null;
+  gpu_temp: number | null;
+  containers: number | null;
+  fan_rpm: number | null;
+}
+
+export interface HostHistory {
+  range: HostRange;
+  points: HostPoint[];
+}
+
+/** GET /api/hosts/agents. last_seen 0 = nunca mandó datos. `token` solo en el alta. */
+export interface Agent {
+  id: string;
+  name: string;
+  created: number;
+  last_seen: number;
+  token?: string;
+}
+
+// ---------- apps ----------
+
+export type AppState = "running" | "stopped" | "restarting" | "unhealthy";
+
+export interface AppPort {
+  port: number;
+  proto: "tcp" | "udp";
+  /** all: todas las interfaces; local: 127.0.0.1; ip: una dirección puntual. */
+  scope: "all" | "local" | "ip";
+  target?: number;
+  web: boolean;
+  tls?: boolean;
+  url?: string;
+  container?: string;
+}
+
+export interface AppPart {
+  name: string;
+  service?: string;
+  image: string;
+  state: string;
+  health?: string;
+  main?: boolean;
+  since: number;
+  cpu: number | null;
+  ram: number | null;
+}
+
+export interface AppOverride {
+  name?: string;
+  desc?: string;
+  /** Slug de dashboard-icons o URL de una imagen. */
+  icon?: string;
+  url?: string;
+  hidden?: boolean;
+}
+
+/** GET /api/apps (con ?all=1 vienen también las ocultas, paradas y servicios sin web). */
+export interface App {
+  id: string;
+  name: string;
+  desc: string;
+  /** /api/apps/icon/<id>?v=..., o null (la UI dibuja la inicial). */
+  icon: string | null;
+  /** Link por el tailnet; "" = solo se puede abrir desde el server (o no es web). */
+  url: string;
+  kind: "docker" | "service" | "process";
+  /** false: servicio sin web (MQTT, DNS...). */
+  web: boolean;
+  state: AppState;
+  since: number;
+  uptime: number;
+  cpu: number | null;
+  ram: number | null;
+  ports: AppPort[];
+  title?: string;
+  container?: string;
+  image?: string;
+  project?: string;
+  unit?: string;
+  pid?: number;
+  parts?: AppPart[];
+  hidden: boolean;
+  override?: AppOverride;
+  /** Lo que detectó Sentinel antes del override. */
+  auto: { name: string; desc: string; url: string };
+}
+
+/** topic apps.stats (solo mientras alguien lo mira). */
+export interface AppStats {
+  id: string;
+  cpu: number | null;
+  ram: number | null;
+  uptime: number;
+}

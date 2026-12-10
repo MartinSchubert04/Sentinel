@@ -1,0 +1,73 @@
+<script lang="ts" generics="T">
+  // Control segmentado (rangos de tiempo, filtros cortos). Flechas para moverse.
+  let {
+    value = $bindable(),
+    options,
+    onchange,
+    label,
+  }: { value: T; options: { value: T; label: string; title?: string }[]; onchange?: (v: T) => void; label?: string } = $props();
+
+  function set(v: T) {
+    value = v;
+    onchange?.(v);
+  }
+
+  function onKey(e: KeyboardEvent) {
+    const i = options.findIndex((o) => o.value === value);
+    let n = -1;
+    if (e.key === "ArrowRight") n = (i + 1) % options.length;
+    else if (e.key === "ArrowLeft") n = (i - 1 + options.length) % options.length;
+    if (n < 0) return;
+    e.preventDefault();
+    set(options[n].value);
+    ((e.currentTarget as HTMLElement).children[n] as HTMLElement)?.focus();
+  }
+</script>
+
+<div class="seg" role="radiogroup" aria-label={label} tabindex="-1" onkeydown={onKey}>
+  {#each options as o (o.value)}
+    <button
+      type="button"
+      role="radio"
+      aria-checked={o.value === value}
+      tabindex={o.value === value ? 0 : -1}
+      title={o.title}
+      onclick={() => set(o.value)}>{o.label}</button
+    >
+  {/each}
+</div>
+
+<style>
+  .seg {
+    display: inline-flex;
+    height: 28px;
+    padding: 2px;
+    gap: 2px;
+    background: var(--surface-1);
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm);
+  }
+  button {
+    padding: 0 10px;
+    border-radius: 3px;
+    font-size: 12.5px;
+    font-weight: 550;
+    color: var(--text-2);
+    white-space: nowrap;
+    transition:
+      background 0.12s,
+      color 0.12s;
+  }
+  button:hover {
+    color: var(--text);
+    background: var(--hover);
+  }
+  button[aria-checked="true"] {
+    color: var(--text);
+    background: var(--sel);
+    box-shadow: inset 0 -2px 0 var(--accent);
+  }
+  button:focus-visible {
+    outline-offset: 0;
+  }
+</style>

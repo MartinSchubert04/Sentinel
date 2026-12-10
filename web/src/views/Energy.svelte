@@ -1,0 +1,353 @@
+<script lang="ts">
+  // Energía: consumo en vivo e historia (24 h, 7 d, 30 d, 12 m) de la casa o de un equipo,
+  // con su costo, y la tabla por equipo.
+  import { Plug, Table2, ChartLine } from "@lucide/svelte";
+  import PageHeader from "../components/PageHeader.svelte";
+  import StatTile from "../components/StatTile.svelte";
+  import TimeChart, { type ChartSeries } from "../components/TimeChart.svelte";
+  import Select from "../components/Select.svelte";
+  import Seg from "../components/Seg.svelte";
+  import Banner from "../components/Banner.svelte";
+  import Empty from "../components/Empty.svelte";
+  import StateBadge from "../components/StateBadge.svelte";
+  import { get } from "../lib/api";
+  import { resource } from "../lib/resource.svelte";
+  import { power } from "../lib/live.svelte";
+  import { tick } from "../lib/now.svelte";
+  import { href } from "../lib/router.svelte";
+  import { watts, kwh, money, moneyText, join, ago, toMs, num, pctText, clock, day, dayYear, month, hourMin, pointMs } from "../lib/format";
+  import { deviceStatus } from "../lib/status";
+  import type { Device, PowerHistory, PowerSummary, Range } from "../lib/types";
+
+  type R = "live" | Range;
+  let device = $state(new URLSearchParams(location.hash.split("?")[1] ?? "").get("d") ?? "");
+  let range = $state<R>("live");
+  let showTable = $state(false);
+
+  const devices = resource(() => get<Device[]>("/api/power/devices"), { every: 60_000 });
+  const summary = resource(() => get<PowerSummary>("/api/power/summary"), { every: 60_000 });
+  const history = resource(() => (range === "live" ? Promise.resolve(null) : get<PowerHistory>(`/api/power/history?device=${encodeURIComponent(device)}&range=${range}`)), {
+    every: 120_000,
+  });
+
+
+  const meta = $derived(devices.data ?? power.meta);
+  const options = $derived([{ value: "", label: "Toda la casa" }, ...meta.map((d) => ({ value: d.id, label: d.name, hint: d.host_id ? `Enchufe del equipo ${d.host_id}` : "Enchufe" }))]);
+  const sel = $derived(meta.find((d) => d.id === device));
+  const liveDev = $derived(power.devices.find((d) => d.id === device));
+  const nowW = $derived(device ? (liveDev && liveDev.state === "ok" ? liveDev.w : null) : power.totalW);
+  const stale = $derived(power.ts > 0 && tick.now - power.ts > 30_000 ? ago(power.ts, tick.now) : "");
+
+  const today = $derived(device ? summary.data?.today.devices.find((d) => d.id === device) : summary.data?.today.total);
+  const monthAmt = $derived(device ? summary.data?.month.devices.find((d) => d.id === device) : summary.data?.month.total);
+
+  // ---------- datos del gráfico ----------
+
+  const isBars = $derived(range === "30d" || range === "12m");
+
+  const chart = $derived.by(() => {
+    if (range === "live") {
+      const h = power.hist[device] ?? [];
+      const hasBd = h.some((p) => p.cpu != null);
+      return {
+        x: h.map((p) => p.t),
+        w: h.map((p) => p.w),
+        cpu: hasBd ? h.map((p) => p.cpu ?? null) : null,
+        gpu: hasBd ? h.map((p) => p.gpu ?? null) : null,
+        kwh: [] as (number | null)[],
+        cost: [] as (number | null)[],
+      };
+    }
+    const pts = history.data?.points ?? [];
+    const hasBd = pts.some((p) => p.cpu_w != null);
+    return {
+      x: pts.map(pointMs),
+      w: pts.map((p) => p.w),
+      cpu: hasBd ? pts.map((p) => p.cpu_w ?? null) : null,
+      gpu: hasBd ? pts.map((p) => p.gpu_w ?? null) : null,
+      kwh: pts.map((p) => p.kwh),
+      cost: pts.map((p) => p.cost),
+    };
+  });
+
+  const rest = $derived(
+    chart.cpu ? chart.w.map((w, i) => (w == null ? null : Math.max(0, w - (chart.cpu![i] ?? 0) - (chart.gpu?.[i] ?? 0)))) : null,
+  );
+
+  const series = $derived<ChartSeries[]>(
+    isBars
+      ? [{ label: "Energía", color: "--s1" }]
+      : chart.cpu
+        ? [
+            { label: "Total", color: "--s1", fill: true },
+            { label: "CPU", color: "--s2" },
+            { label: "GPU", color: "--s3" },
+            { label: "Resto", color: "--s4" },
+          ]
+        : [{ label: "Potencia", color: "--s1", fill: true }],
+  );
+  const ys = $derived(isBars ? [chart.kwh] : chart.cpu ? [chart.w, chart.cpu, chart.gpu ?? [], rest ?? []] : [chart.w]);
+
+  const rangeTotal = $derived.by(() => {
+    if (range === "live") return null;
+    const k = chart.kwh.reduce<number>((a, b) => a + (b ?? 0), 0);
+    const c = chart.cost.some((v) => v != null) ? chart.cost.reduce<number>((a, b) => a + (b ?? 0), 0) : null;
+    return { kwh: k, cost: c };
+  });
+
+  const fmtX = $derived((ms: number) => (range === "live" ? clock(ms) : range === "24h" ? hourMin(ms) : range === "7d" ? `${day(ms)} ${hourMin(ms)}` : range === "30d" ? dayYear(ms) : month(ms)));
+  const rangeLabel: Record<R, string> = { live: "Últimos 15 minutos, en vivo", "24h": "Últimas 24 horas", "7d": "Últimos 7 días", "30d": "Últimos 30 días, por día", "12m": "Últimos 12 meses, por mes" };
+
+  // ---------- tabla por equipo ----------
+
+  const rows = $derived.by(() => {
+    const s = summary.data;
+    if (!s) return [];
+    const totalMonth = s.month.total.kwh || 1;
+    const ids = [...new Set([...s.month.devices.map((d) => d.id), ...s.today.devices.map((d) => d.id), ...meta.map((d) => d.id)])];
+    const zero = { kwh: 0, cost: null };
+    return ids
+      .map((id) => {
+        const m = meta.find((x) => x.id === id);
+        const l = power.devices.find((x) => x.id === id);
+        const mo = s.month.devices.find((d) => d.id === id);
+        const td = s.today.devices.find((d) => d.id === id);
+        const month = mo ?? zero;
+        return { id, name: mo?.name ?? td?.name ?? m?.name ?? id, today: td ?? zero, month, kind: m?.kind, state: l?.state ?? m?.state ?? "unconfigured", w: l?.state === "ok" ? l.w : null, share: month.kwh / totalMonth };
+      })
+      .sort((a, b) => b.month.kwh - a.month.kwh);
+  });
+
+  function pick(id: string) {
+    device = id;
+    window.scrollTo({ top: 0 });
+    document.querySelector(".content")?.scrollTo({ top: 0, behavior: "smooth" });
+  }
+</script>
+
+<PageHeader title="Energía" sub="Consumo de la casa y de cada equipo, con su costo.">
+  <div class="dev"><Select bind:value={device} {options} label="Equipo o enchufe" /></div>
+  <Seg
+    bind:value={range}
+    label="Rango de tiempo"
+    options={[
+      { value: "live", label: "En vivo" },
+      { value: "24h", label: "24 h" },
+      { value: "7d", label: "7 d" },
+      { value: "30d", label: "30 d" },
+      { value: "12m", label: "12 m" },
+    ]}
+  />
+</PageHeader>
+
+{#if devices.data && devices.data.length === 0}
+  <div class="panel">
+    <Empty icon={Plug} title="No hay enchufes configurados" text="Sentinel mide el consumo con enchufes inteligentes Tuya en la red local. Agregá uno con su IP, id y clave local." action="Agregar un enchufe" href={href("settings", "power")} />
+  </div>
+{:else}
+  <div class="tiles">
+    <StatTile
+      label="Ahora"
+      value={power.ready ? watts(nowW) : null}
+      loading={!power.ready && !stale}
+      {stale}
+      sub={sel && liveDev && liveDev.state !== "ok" ? deviceStatus(liveDev.state).label : device ? sel?.name : "Toda la casa"}
+    />
+    <StatTile label="Hoy" value={today ? kwh(today.kwh) : null} loading={summary.loading} sub={today ? moneyText(today.cost) : undefined} help="Desde las 0 h. El costo usa el precio marginal de la última factura." />
+    <StatTile label="Este mes" value={monthAmt ? kwh(monthAmt.kwh) : null} loading={summary.loading} sub={monthAmt ? moneyText(monthAmt.cost) : undefined} />
+    {#if !device}
+      <StatTile
+        label="Proyección del mes"
+        help="Lo consumido hasta hoy llevado a los días que tiene el mes."
+        value={summary.data ? (summary.data.forecast.cost != null ? money(summary.data.forecast.cost) : kwh(summary.data.forecast.kwh)) : null}
+        prefix={summary.data?.forecast.cost != null}
+        loading={summary.loading}
+        sub={summary.data ? (summary.data.forecast.cost != null ? join(kwh(summary.data.forecast.kwh)) : "Sin precio: falta cargar una factura") : undefined}
+      />
+    {:else}
+      <StatTile
+        label="Parte del consumo del mes"
+        value={monthAmt && summary.data ? { v: num(summary.data.month.total.kwh ? (monthAmt.kwh / summary.data.month.total.kwh) * 100 : 0), u: "%" } : null}
+        loading={summary.loading}
+        sub={summary.data ? `de ${join(kwh(summary.data.month.total.kwh))} de la casa` : undefined}
+      />
+    {/if}
+  </div>
+
+  <section class="panel chart-panel">
+    <div class="panel-head">
+      <h2>{isBars ? "Energía" : "Potencia"} · {sel?.name ?? "Toda la casa"}</h2>
+      <span class="sub">{rangeLabel[range]}</span>
+      <span class="grow"></span>
+      {#if rangeTotal}
+        <span class="total num">{join(kwh(rangeTotal.kwh))}{#if rangeTotal.cost != null}<span class="meta"> · </span>{moneyText(rangeTotal.cost)}{/if}</span>
+      {/if}
+      {#if range !== "live"}
+        <button class="btn sm ghost" onclick={() => (showTable = !showTable)} aria-pressed={showTable}>
+          {#if showTable}<ChartLine size={14} /> Gráfico{:else}<Table2 size={14} /> Tabla{/if}
+        </button>
+      {/if}
+    </div>
+    <div class="panel-body">
+      {#if history.error && range !== "live"}
+        <div class="gap"><Banner text="No se pudo cargar la historia: {history.error}" retry={history.reload} /></div>
+      {/if}
+      {#if range !== "live" && history.loading}
+        <span class="skeleton" style="height: 260px"></span>
+      {:else if chart.x.length < 2}
+        <Empty
+          title={range === "live" ? "Juntando datos" : "Sin datos en este rango"}
+          text={range === "live" ? "El gráfico en vivo arranca cuando abrís la página y guarda los últimos 15 minutos. Llega un dato cada pocos segundos." : "Todavía no hay mediciones guardadas para este equipo en este rango."}
+        />
+      {:else if showTable && range !== "live"}
+        <div class="table-wrap" style="max-height: 320px">
+          <table class="data">
+            <thead><tr><th>Fecha</th><th class="r">Potencia media</th><th class="r">Energía</th><th class="r">Costo</th></tr></thead>
+            <tbody>
+              {#each chart.x as t, i (t)}
+                <tr><td>{fmtX(t)}</td><td class="r">{join(watts(chart.w[i]))}</td><td class="r">{join(kwh(chart.kwh[i]))}</td><td class="r">{moneyText(chart.cost[i])}</td></tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+      {:else}
+        <div class:busy={history.busy && range !== "live"}>
+          <TimeChart
+            label="{isBars ? 'Energía' : 'Potencia'} de {sel?.name ?? 'toda la casa'}: {rangeLabel[range]}"
+            x={chart.x}
+            {ys}
+            {series}
+            kind={isBars ? "bars" : "line"}
+            height={280}
+            fmtY={(v) => num(v)}
+            fmtTip={isBars ? (v) => join(kwh(v)) : (v) => join(watts(v))}
+            {fmtX}
+            unit={isBars ? "kWh" : "W"}
+          />
+        </div>
+      {/if}
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Por equipo</h2>
+      <span class="sub">hoy y en lo que va del mes</span>
+    </div>
+    {#if summary.loading}
+      <div class="panel-body"><span class="skeleton" style="height: 160px"></span></div>
+    {:else if summary.error && !summary.data}
+      <div class="panel-body"><Banner text="No se pudo cargar el resumen: {summary.error}" retry={summary.reload} /></div>
+    {:else}
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Equipo</th>
+              <th>Estado</th>
+              <th class="r">Ahora</th>
+              <th class="r">Hoy</th>
+              <th class="r">Hoy $</th>
+              <th class="r">Mes</th>
+              <th class="r">Mes $</th>
+              <th>Parte del mes</th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each rows as r (r.id)}
+              {@const st = deviceStatus(r.state)}
+              <tr class:selected={r.id === device}>
+                <td><button class="linklike" onclick={() => pick(r.id)} title="Ver {r.name} en el gráfico">{r.name}</button>{#if r.kind === "host"}<span class="meta"> · estimado</span>{/if}</td>
+                <td><StateBadge tone={st.tone} label={st.label} /></td>
+                <td class="r">{join(watts(r.w))}</td>
+                <td class="r">{join(kwh(r.today.kwh))}</td>
+                <td class="r">{moneyText(r.today.cost)}</td>
+                <td class="r">{join(kwh(r.month.kwh))}</td>
+                <td class="r">{moneyText(r.month.cost)}</td>
+                <td class="share">
+                  <span class="bar"><span style="width: {r.share * 100}%"></span></span>
+                  <span class="num">{pctText(r.share * 100)}</span>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+          {#if summary.data}
+            <tfoot>
+              <tr>
+                <td colspan="3">Toda la casa</td>
+                <td class="r">{join(kwh(summary.data.today.total.kwh))}</td>
+                <td class="r">{moneyText(summary.data.today.total.cost)}</td>
+                <td class="r">{join(kwh(summary.data.month.total.kwh))}</td>
+                <td class="r">{moneyText(summary.data.month.total.cost)}</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          {/if}
+        </table>
+      </div>
+    {/if}
+  </section>
+{/if}
+
+<style>
+  .dev {
+    width: 220px;
+  }
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .chart-panel {
+    margin-bottom: 12px;
+  }
+  .gap {
+    margin-bottom: 10px;
+  }
+  .total {
+    font-size: 12.5px;
+  }
+  .busy {
+    opacity: 0.6;
+    transition: opacity 0.15s;
+  }
+  .linklike {
+    color: var(--text);
+    font-weight: 550;
+  }
+  .linklike:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  tr.selected td {
+    background: var(--sel);
+  }
+  tr.selected td:first-child {
+    box-shadow: inset 2px 0 0 var(--accent);
+  }
+  .share {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 140px;
+  }
+  .bar {
+    flex: 1;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--surface-3);
+    overflow: hidden;
+  }
+  .bar span {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--s1);
+  }
+  .share .num {
+    width: 40px;
+    text-align: right;
+    font-size: 12px;
+  }
+</style>

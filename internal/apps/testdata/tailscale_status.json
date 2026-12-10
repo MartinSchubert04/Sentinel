@@ -1,0 +1,11 @@
+{
+  "Version": "1.90.0",
+  "BackendState": "Running",
+  "MagicDNSSuffix": "example.ts.net",
+  "Self": {
+    "ID": "n1",
+    "HostName": "server",
+    "DNSName": "server.example.ts.net.",
+    "TailscaleIPs": ["100.64.0.10", "fd7a:115c:a1e0::10"]
+  }
+}

@@ -1,0 +1,65 @@
+Factura sintética para tests: misma estructura que una de Edenor, números inventados.
+Hasta el 20/04/2025
+TOTAL A PAGAR   $ 38.397,08
+2°. Vencimiento con recargo hasta el
+25/04/2025   $ 38.600,00
+La próxima liquidación vence el 20/05/2025
+Consumo eléctrico
+Total Consumo   300 kWh en 30 días
+Período de consumo: 10/03/2025 AL 09/04/2025
+Información al cliente
+• DECRETO PEN 943/25 - Con subsidio
+• SUBSIDIO DEL ESTADO NACIONAL: $15.000,00.
+• Subsidio del Estado Nacional: Valor/es informativo/s de factura/s/LSP anterior/es: 0000-00000000 B: $1,234.56
+Liquidación de Servicio Público N° 0000-00000000   Emisión 10/04/2025 C.A.B.A.
+TARIFA: T1-R2
+Cargo fijo   3.147,54
+Cargo variable con subsidio   12.300,00
+Cargo variable sin subsidio   14.800,00
+Bonif. TS PBA RES. MIySP N° 000/00   -1.000,00
+Otros Conceptos   0,00
+Conceptos Eléctricos   $ 29.247,54
+Impuestos y Contribuciones (2)   $ 7.900,04
+Ajustes y otros conceptos   $ -750,50
+Saldo anterior   $ 0,00
+Subtotal   $ 36.397,08
+Tasa municipal por alumbrado público (3)   $ 2.000,00
+Total a pagar   $ 38.397,08
+Tarifa T1-R2 -MENSUAL-
+Total AL VENCIMIENTO 20/04/2025   $ 38.397,08
+Total AL 2do. VENCIMIENTO 25/04/2025   $ 38.600,00
+Detalle de la liquidación
+Cargo fijo:   ((10 días a $3000,0000) + (20 días a $3300,0000)) / 30,5   $ 3147,54
+días total
+Cargo variable con subsidio   ((50,00 kWh) x (10 días a $60,0000) / 10) + (0,00 kWh) x (20 $ 12300,00
+días a $66,0000) / 20) + (150,00 kWh) x (30 días a
+$62,0000) / 30))
+Cargo variable sin subsidio   ((80,00 kWh) x (30 días a $150,0000) / 30) + (20,00 kWh)   $ 14800,00
+x (10 días a $140,0000) / 10) + (0,00 kWh) x (20 días a
+$160,0000) / 20))
+Detalle - Conceptos eléctricos
+1 - Cargo fijo   3.147,54
+2 - Cargo variable con subsidio   12.300,00
+3 - Cargo variable sin subsidio   14.800,00
+46 - Bonif. TS PBA RES. MIySP N° 000/00   -1.000,00
+Total   $ 29.247,54
+Detalle - Impuestos y Contribuciones
+Impuesto al Valor Agregado   21,0000 %   6.141,98
+Contribución Municipal - Art. 34- Contrato de Concesión (2)   6,0000 %   1.754,85
+Contribución Provincial - Art. 34- Contrato de Concesión (2)   0,0010 %   0,29
+Decreto-Ley 7.290/67 s/Ley 15.479 PBA   0,0100 %   2,92
+Total   $ 7.900,04
+Tasa municipal por alumbrado público (3)   $ 2.000,00
+
+Lectura actual (Real)   10300   0
+Lectura anterior   10000   0
+Consumo   300 kWh
+Total Consumo   300 kWh
+Detalle - Ajustes, otros conceptos y saldo anterior
+18 - Correcciones sobre documentos anteriores   -500,00
+42 - Bonificación s/Res ENRE N° 000/0000-Anexo   -250,50
+Total   $ -750,50
+Detalle del recargo
+Recargo s/ítems 1 a 4.   100,00
+-Impuesto al Valor Agregado   21,00
+Total recargo   $ 121,00

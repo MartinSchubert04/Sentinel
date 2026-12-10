@@ -51,41 +51,52 @@ deploy/                Dockerfile de build, sentinel.service, install.sh, ejempl
 ### core (internal/server)
 | Método y ruta | Qué |
 |---|---|
-| GET `/api/core/info` | `{version, hostname, tailnet: {suffix, host}, modules: [name]}` |
+| GET `/api/core/info` | `{version, hostname, tailnet: {suffix, host} \| null, modules: [name], ingest_dropped}` (`host` es el nombre completo de Tailscale) |
 | GET `/api/core/settings` | `{sections: [Section], values: {key: value}, secrets: {key: bool}}` |
-| PUT `/api/core/settings` | `{key: value, ...}` → valida contra el Field; 400 con `{errors: {key: msg}}` |
-| PUT `/api/core/secret` | `{key, value}` (value vacío borra) |
-| GET `/api/core/storage` | `{max_bytes, used_bytes, modules: [{name, share, bytes}]}` |
-| GET `/api/stream?topics=a,b` | SSE: cada evento `event: <topic>` + `data: <core.Event>`; keepalive cada 15 s |
+| PUT `/api/core/settings` | `{key: value, ...}` → valida contra el Field; si uno falla no se guarda ninguno: 400 con `{error, errors: {key: msg}}`; si anda, devuelve lo mismo que el GET (valores normalizados) |
+| PUT `/api/core/secret` | `{key, value}` (value vacío borra) → `{key, set}` |
+| GET `/api/core/storage` | `{max_bytes, used_bytes, file_bytes, modules: [{name, share, bytes}]}` |
+| GET `/api/stream?topics=a,b` | SSE: cada evento `event: <topic>` + `data: <core.Event>`; keepalive cada 15 s. Los topics son prefijos; al conectarse llega el último evento de cada topic |
+
+Tipos de campo de Settings: `duration` se guarda en segundos (número; el PUT acepta también
+`"10m"`), `bytes` en bytes, `list` como lista de textos.
 
 ### power
-| GET `/api/power/devices` | `[{id, name, kind: "plug"|"host", host_id?, state: ok|off|no_response|unconfigured, w}]` |
-| GET `/api/power/history?device=&range=24h|7d|30d|12m` | `{range, points: [{t|l, w, cpu_w, gpu_w, kwh, cost}]}` |
-| GET `/api/power/summary` | hoy y mes por equipo y total (kWh, costo), proyección del mes |
-| topic `power.live` | `{devices: [{id, w, cpu_w?, gpu_w?, state}]}` cada intervalo |
+| GET `/api/power/devices` | `[{id, name, kind: "plug", host_id?, state: ok\|off\|no_response\|unconfigured, w}]` |
+| GET `/api/power/history?device=&range=24h\|7d\|30d\|12m` | `{range, device, points: [{t\|l, w, cpu_w, gpu_w, kwh, cost}]}`: `t` epoch en segundos (24h cada 10 min, 7d cada hora), `l` `AAAA-MM-DD` (30d) o `AAAA-MM` (12m); `cost` null sin facturas |
+| GET `/api/power/summary` | `{today: {total: {kwh, cost}, devices: [{id, name, kwh, cost}]}, month: {...}, forecast: {kwh, cost}, days_measured}` |
+| GET/POST `/api/power/plugs` · PUT/DELETE `/api/power/plugs/{id}` | enchufes: `[{id, name, device_id, ip, version: 3.4\|3.5, host_id?, has_key, state, w}]`; alta y edición con `local_key` (vacía al editar = no cambiarla) |
+| topic `power.live` | `{devices: [{id, name, host_id?, w, cpu_w?, gpu_w?, state}], total_w}` cada intervalo |
 
 ### billing
-| GET `/api/billing/bills` | facturas cargadas, de la más nueva a la más vieja |
-| POST `/api/billing/parse` | multipart `file` (PDF) → `Bill` sin guardar (para revisar en el formulario) |
-| POST `/api/billing/bills` · PUT/DELETE `/api/billing/bills/{id}` | alta, edición, baja |
-| GET `/api/billing/tariff` | precios derivados de la última factura: cargo fijo/día, precio kWh con y sin subsidio, kWh subsidiados por día, % impuestos, tasa de alumbrado, **precio marginal final** |
-| GET `/api/billing/forecast` | próxima factura estimada (kWh de la casa a la fecha, tramos, total) |
+| GET `/api/billing/bills` | `[Bill]`, de la más nueva a la más vieja |
+| POST `/api/billing/parse` | multipart `file` (PDF) → `{provider, bill, warnings, confidence: {campo: 0..1}}` sin guardar |
+| POST `/api/billing/bills` · GET/PUT `/api/billing/bills/{id}` | `{bill, warnings}` (409 si ya hay una del mismo período) |
+| DELETE `/api/billing/bills/{id}` | 204 |
+| GET `/api/billing/tariff` | precios de la última factura (`kwh_subsidized`/`kwh_unsubsidized` `{last, avg}`, `fixed_day`, `tax_pct`, `public_lighting`...), `subsidy_cap`, `marginal: {kind, price, final, reason}`, `changes` contra la anterior e `history`; 404 sin facturas |
+| GET `/api/billing/forecast` | período en curso (`from`, `to`, `elapsed_days`), `kwh_to_date`, `kwh_projected`, `subsidy: {cap_kwh, kwh_left, passed, will_pass, cap_date}`, `lines` (fijo, variable con y sin subsidio, impuestos, alumbrado, total), `marginal`, `notes`; 404 sin facturas |
+| topic `billing.changed` | `{id, action: create\|update\|delete}` |
 
-`Bill`: período (desde, hasta, días), kWh, categoría, cargo fijo, tramos de cargo variable
-(`[{subsidized: bool, kwh, price_kwh, days}]`), bonificaciones, ajustes, impuestos
-(`[{name, pct, amount}]`), tasa de alumbrado, subsidio informado, total, vencimientos.
-Sin titular, dirección ni número de cuenta.
+`Bill` (`internal/billing/model.go`): período (`from`, `to`, `days`), `kwh`, lecturas, `fixed`
+(`{amount, divisor, tramos: [{days, price_month}]}`), `variable` (`[{subsidized, kwh,
+price_kwh, days}]`) y sus subtotales, `bonuses`, `electric_total`, `taxes` (`[{name, pct,
+amount}]`), `adjustments`, `previous_balance`, `subtotal`, `public_lighting`,
+`subsidy_informed`, `total`, `due_dates`. Sin titular, dirección ni número de cuenta.
 
 ### hosts (equipos)
-| GET `/api/hosts` | `[{id, name, os, arch, kind: server|agent, online, last_seen, cpu, ram, temp, power_w}]` |
-| GET `/api/hosts/{id}` | detalle: CPU (núcleos), RAM desglosada, GPU, discos, red, sensores, procesos, contenedores |
-| GET `/api/hosts/{id}/history?range=` | series |
+| GET `/api/hosts` | `[{id, name, hostname, os, arch, version, kind: server\|agent, online, last_seen, interval, cpu, ram, temp, power_w, metrics: HostMetrics}]` |
+| GET `/api/hosts/{id}` | `{host: <resumen>, detail: HostDetail \| null, detail_ts}` (el último detalle que llegó) |
+| GET `/api/hosts/{id}/history?range=1h\|24h\|7d\|30d` | `{range, points: [{t, cpu, load1, ram_used, ram_total, swap_used, temp, net_rx, net_tx, disk_used, disk_total, cpu_w, gpu_w, gpu_util, gpu_temp, containers, fan_rpm}]}` |
+| GET/POST `/api/hosts/agents` · DELETE `/api/hosts/agents/{id}` | agentes `[{id, name, created, last_seen}]`; el alta (`{id, name}`) devuelve además `token`, una sola vez |
 | POST `/api/hosts/push` | ingesta de agentes (ver abajo) |
-| topic `hosts.<id>` | resumen en vivo; `hosts.<id>.detail` solo mientras alguien mira ese equipo |
+| topic `hosts.live.<id>` | el resumen, en cada push |
+| topic `hosts.detail.<id>` | `HostDetail`; el server se lo pide al agente solo si hay alguien suscripto a ese topic (`Bus.Subscribers`) |
 
 ### apps
-| GET `/api/apps` | `[{id, name, desc, icon, url, kind: docker|service|process, state, ports, container?, image?}]` |
-| PUT `/api/apps/{id}` | override del usuario: name, desc (≤ 5 palabras), icon, url, hidden |
+| GET `/api/apps[?all=1]` | `[{id, name, desc, icon (URL o null), url ("" = solo local), kind: docker\|service\|process, web, state: running\|stopped\|restarting\|unhealthy, since, uptime, cpu, ram, ports: [{port, proto, scope, web, url?}], container?, image?, project?, unit?, hidden, override?, auto: {name, desc, url}}]`; sin `all` no vienen las ocultas (ni, según Settings, las paradas o sin web) |
+| PUT `/api/apps/{id}` | override del usuario: name, desc (≤ 5 palabras), icon (slug de dashboard-icons o URL), url, hidden → la app; 400 con `{error, errors}` |
+| POST `/api/apps/refresh` · GET `/api/apps/icon/{id}` | revisar ya · el logo |
+| topic `apps.list` · `apps.stats` | la lista visible cuando cambia · `[{id, cpu, ram, uptime}]` mientras alguien mira |
 
 ### compat
 `GET /api/live` con el formato de consumo-pc (lo leen sensores REST de Home Assistant).

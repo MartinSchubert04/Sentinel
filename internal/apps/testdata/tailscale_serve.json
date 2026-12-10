@@ -1,0 +1,18 @@
+{
+  "TCP": {
+    "443":  {"HTTPS": true},
+    "7700": {"HTTPS": true},
+    "7721": {"HTTPS": true},
+    "7720": {"TCPForward": "127.0.0.1:7720"},
+    "8443": {"HTTPS": true},
+    "9000": {"HTTP": true},
+    "8787": {"TCPForward": "127.0.0.1:8787"}
+  },
+  "Web": {
+    "server.example.ts.net:443":  {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8123"}}},
+    "server.example.ts.net:7700": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:7700"}}},
+    "server.example.ts.net:7721": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:7720"}}},
+    "server.example.ts.net:8443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8765"}, "/docs": {"Proxy": "http://127.0.0.1:8766"}}},
+    "server.example.ts.net:9000": {"Handlers": {"/": {"Proxy": "localhost:9001"}}}
+  }
+}

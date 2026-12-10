@@ -1,0 +1,61 @@
+# Agente de Sentinel para Linux (el hub y cualquier otro equipo con systemd).
+#
+# Servicio del sistema y no de usuario: arranca con el equipo sin depender de la sesión del
+# kiosco ni de "linger", y corre con un usuario dinámico sin privilegios (DynamicUser), sin
+# acceso a /home ni al socket de Docker. Para medir no hace falta root: /proc, /sys
+# (temperatura, ventilador, hwmon) y los cgroups se leen como cualquier usuario. Los logs del
+# sistema se leen por el grupo systemd-journal.
+#
+# Lo instala deploy/install-agent.sh: el binario en /usr/local/bin/sentinel, el token en
+# /etc/sentinel/agent.token (0600, root; le llega al servicio como credencial) y el server y
+# el id en /etc/sentinel/agent.env.
+[Unit]
+Description=Sentinel agent: empuja las métricas de este equipo al server
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+EnvironmentFile=/etc/sentinel/agent.env
+ExecStart=/usr/local/bin/sentinel agent --server ${SENTINEL_SERVER} --id ${SENTINEL_ID}
+LoadCredential=token:/etc/sentinel/agent.token
+Restart=always
+RestartSec=10
+
+DynamicUser=yes
+SupplementaryGroups=systemd-journal
+# Nombres e imágenes de los contenedores: el socket de Docker equivale a root, así que es
+# opcional. Sin él, los contenedores se ven igual (por cgroups) pero con su id corto.
+#SupplementaryGroups=docker
+# Cursor de journald (se escribe como mucho cada 5 minutos).
+StateDirectory=sentinel-agent
+
+# El hub es también el kiosco: el agente nunca le gana a la pantalla.
+Nice=10
+IOSchedulingClass=idle
+CPUQuota=20%
+TasksMax=32
+# Solo valen con el controlador de memoria de cgroups (la Raspberry Pi lo trae apagado).
+MemoryHigh=32M
+MemoryMax=64M
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
