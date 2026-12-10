@@ -155,9 +155,29 @@
   const unavailGroups = $derived((sum?.unavailable ?? []).filter((g) => g.unavailable > 0));
   const unavailNamed = $derived(unavailGroups.filter((g) => g.domain));
 
-  const attentionCount = $derived(
-    sum ? sum.integrations_failed.length + unavailGroups.length + sum.low_battery.length + sum.out_of_range.length + sum.problems.length + sum.stale.length : 0,
-  );
+  // Un renglón por integración: sus config entries que no arrancan y sus entidades sin dato
+  // juntas (antes salían por separado y una integración caída aparecía varias veces).
+  type Failed = HomeSummary["integrations_failed"][number];
+  type Unavail = HomeSummary["unavailable"][number];
+  interface IntGroup {
+    domain: string;
+    name: string;
+    entries: Failed[];
+    unavail?: Unavail;
+  }
+  const intGroups = $derived.by(() => {
+    const m = new Map<string, IntGroup>();
+    const at = (domain: string, name: string) => {
+      if (!m.has(domain)) m.set(domain, { domain, name, entries: [] });
+      return m.get(domain)!;
+    };
+    for (const x of sum?.integrations_failed ?? []) at(x.domain, x.name).entries.push(x);
+    for (const g of unavailGroups) at(g.domain, g.name).unavail = g;
+    // Primero las que tienen config entries caídas, después las de más entidades sin dato.
+    return [...m.values()].sort((a, b) => Number(!a.entries.length) - Number(!b.entries.length) || (b.unavail?.unavailable ?? 0) - (a.unavail?.unavailable ?? 0) || a.name.localeCompare(b.name, "es"));
+  });
+
+  const attentionCount = $derived(sum ? intGroups.length + sum.low_battery.length + sum.out_of_range.length + sum.problems.length + sum.stale.length : 0);
   const ENTRY_STATE: Record<string, string> = {
     setup_error: "Error al arrancar",
     setup_retry: "Reintentando arrancar",
@@ -174,7 +194,7 @@
   const staleNote = $derived(st && st.state !== "connected" && st.last_data ? `datos de ${ago(st.last_data, tick.now)}` : "");
 </script>
 
-<PageHeader title="Hogar" sub={st?.location ? `${st.location}: lo que ve Home Assistant, en vivo.` : "Lo que ve Home Assistant, en vivo. Solo para mirar."}>
+<PageHeader title="Hogar" sub="Lo que ve Home Assistant, en vivo. Solo para mirar.">
   <StateBadge tone={connTone} label={connLabel} title={st?.user ? `Usuario de HA: ${st.user.name}${st.user.is_admin ? " (administrador)" : ""}` : undefined} />
   {#if st?.configured}
     <label class="inbox search">
@@ -245,29 +265,40 @@
         <div class="panel-body"><StateBadge tone="ok" label="Nada para revisar: todo responde, las baterías están bien y los sensores en rango." /></div>
       {:else}
         <ul class="att-list">
-          {#each sum.integrations_failed as x (x.domain + x.title)}
-            <li class="row">
-              <span></span>
-              <StateBadge tone="crit" label={ENTRY_STATE[x.state] ?? x.state} />
-              <span class="what"><strong>{x.name}</strong>{#if x.title && x.title !== x.name}<span class="meta"> · {x.title}</span>{/if}</span>
-              <span class="meta ellipsis">{x.reason ?? "La integración no arrancó"}</span>
-            </li>
-          {/each}
-          {#each unavailGroups as g (g.domain)}
-            {@const key = `u:${g.domain}`}
-            {@const allDown = g.unavailable === g.total}
+          {#each intGroups as g (g.domain)}
+            {@const key = `i:${g.domain}`}
+            {@const u = g.unavail}
+            {@const allDown = !!u && u.unavailable === u.total}
+            {@const n = g.entries.length}
             <li class="grp">
               <button class="row btnrow" aria-expanded={!!open[key]} onclick={() => (open[key] = !open[key])}>
                 {#if open[key]}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
-                <StateBadge tone={allDown ? "crit" : "warn"} label={allDown ? "Caída" : "No disponibles"} />
+                <StateBadge tone={n || allDown ? "crit" : "warn"} label={n || allDown ? "Caída" : "No disponibles"} />
                 <span class="what"><strong>{g.name}</strong>{#if g.domain && g.domain !== g.name.toLowerCase()}<span class="meta mono dom-id">{g.domain}</span>{/if}</span>
-                <span class="meta">{allDown ? `las ${g.total} entidades sin dato` : `${g.unavailable} de ${g.total} entidades sin dato`}{g.unknown ? `, ${g.unknown} sin valor todavía` : ""} · desde {ago(g.since, tick.now)}</span>
+                <span class="meta ellipsis">
+                  {[
+                    n ? `${n} ${n === 1 ? "config entry no arranca" : "config entries no arrancan"}${n === 1 && g.entries[0].title ? ` (${g.entries[0].title})` : ""}` : "",
+                    u ? (allDown ? `las ${u.total} entidades sin dato` : `${u.unavailable} de ${u.total} entidades sin dato`) + (u.unknown ? `, ${u.unknown} sin valor todavía` : "") : "",
+                    u ? `desde ${ago(u.since, tick.now)}` : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
               </button>
               {#if open[key]}
                 <ul class="sub-list">
-                  {#each g.entities as r (r.id)}
-                    <li><button class="link" onclick={() => (selected = r.id)}>{r.name}</button> <span class="meta mono">{r.id}</span> <span class="meta">{r.state === "unknown" ? "sin dato" : "no disponible"} {ago(r.last_changed, tick.now)}</span></li>
+                  {#each g.entries as x, i (i)}
+                    <li class="entry">
+                      <StateBadge tone="crit" label={ENTRY_STATE[x.state] ?? x.state} />
+                      <span><strong>{x.title || x.name}</strong> <span class="meta">{x.reason ?? "La integración no arrancó"}</span></span>
+                    </li>
                   {/each}
+                  {#if u}
+                    {#if n}<li class="sub-label section-label">Entidades sin dato</li>{/if}
+                    {#each u.entities as r (r.id)}
+                      <li><button class="link" onclick={() => (selected = r.id)}>{r.name}</button> <span class="meta mono">{r.id}</span> <span class="meta">{r.state === "unknown" ? "sin dato" : "no disponible"} {ago(r.last_changed, tick.now)}</span></li>
+                    {/each}
+                  {/if}
                 </ul>
               {/if}
             </li>
@@ -311,12 +342,12 @@
 
   {#if st.caps.areas && areas.data?.length}
     <nav class="areas" aria-label="Áreas">
-      <a href={href("hogar")} class="area" aria-current={!area ? "page" : undefined}>Todas <span class="meta num">{all.length}</span></a>
+      <a href={href("hogar")} data-keep-scroll class="area" aria-current={!area ? "page" : undefined}>Todas <span class="meta num">{all.length}</span></a>
       {#each areas.data as a (a.id)}
-        <a href={href("hogar", a.id)} class="area" aria-current={area === a.id ? "page" : undefined} title={a.floor ? `Piso: ${a.floor}` : undefined}>{a.name} <span class="meta num">{areaCounts.get(a.id) ?? 0}</span></a>
+        <a href={href("hogar", a.id)} data-keep-scroll class="area" aria-current={area === a.id ? "page" : undefined} title={a.floor ? `Piso: ${a.floor}` : undefined}>{a.name} <span class="meta num">{areaCounts.get(a.id) ?? 0}</span></a>
       {/each}
       {#if areaCounts.get(NO_AREA)}
-        <a href={href("hogar", NO_AREA)} class="area" aria-current={area === NO_AREA ? "page" : undefined}>Sin área <span class="meta num">{areaCounts.get(NO_AREA)}</span></a>
+        <a href={href("hogar", NO_AREA)} data-keep-scroll class="area" aria-current={area === NO_AREA ? "page" : undefined}>Sin área <span class="meta num">{areaCounts.get(NO_AREA)}</span></a>
       {/if}
     </nav>
   {:else if hasData && !st.caps.areas}
@@ -347,7 +378,7 @@
                   <span class="name ellipsis" title={g.title}>{g.title}</span>
                   <span class="meta ellipsis">{g.sub}</span>
                 </div>
-                {#if g.device?.unavailable}<StateBadge tone={g.device.unavailable >= g.device.entities ? "crit" : "warn"} label={g.device.unavailable >= g.device.entities ? "No responde" : `${g.device.unavailable} sin dato`} />{/if}
+                {#if g.device?.unavailable}<StateBadge tone={g.device.unavailable >= g.device.entities ? "crit" : "warn"} label={g.device.unavailable >= g.device.entities ? "Offline" : `${g.device.unavailable} sin dato`} title={g.device.unavailable >= g.device.entities ? "Ninguna entidad del dispositivo tiene dato: HA no lo ve" : undefined} />{/if}
               </div>
               <ul class="ents">
                 {#each open[k] ? [...g.main, ...g.extra] : g.main as e (e.id)}
@@ -495,6 +526,17 @@
     flex-direction: column;
     gap: 3px;
     font-size: 12.5px;
+  }
+  .sub-list .entry {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .sub-list .entry :global(.badge) {
+    flex: none;
+  }
+  .sub-label {
+    margin-top: 6px;
   }
   .link {
     background: none;

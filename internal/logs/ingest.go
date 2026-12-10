@@ -43,9 +43,27 @@ func (m *Module) Ingest(lines []core.LogLine) {
 	kick := false
 	m.mu.Lock()
 	for i := range lines {
-		l := &lines[i]
+		l := lines[i]
+		if ignored(cfg.ignore, l.Unit) {
+			continue
+		}
+		docker := isDocker(&l)
+		if docker {
+			// Docker no trae el level aparte: el agente lo adivina, y acá se suman los mensajes
+			// que empiezan con "Error:" o "ERROR" (los agentes viejos no los reconocen).
+			if lv, _ := levelNum(l.Level); lv == lvInfo {
+				if h := headLevel(l.Msg); h != "" {
+					l.Level = h
+				}
+			}
+			// Un renglón que sigue al anterior del mismo container se pega a esa entrada.
+			if m.join(&l) {
+				continue
+			}
+			delete(m.open, joinKey(&l))
+		}
 		lv, _ := levelNum(l.Level)
-		if lv < cfg.minLevel || ignored(cfg.ignore, l.Unit) {
+		if lv < cfg.minLevel {
 			continue
 		}
 		if cfg.rate > 0 && !m.take(l.Host, now, cfg.rate) {
@@ -56,7 +74,10 @@ func (m *Module) Ingest(lines []core.LogLine) {
 			m.full++
 			continue
 		}
-		m.queue = append(m.queue, *l)
+		m.queue = append(m.queue, l)
+		if docker {
+			m.opened(&l, len(m.queue)-1)
+		}
 	}
 	kick = len(m.queue) >= flushAt
 	m.mu.Unlock()
@@ -199,6 +220,7 @@ func (m *Module) flush(ctx context.Context) {
 	m.mu.Lock()
 	batch := m.queue
 	m.queue = nil
+	clear(m.open)
 	m.mu.Unlock()
 	cfg := m.cfg.Load()
 	now := time.Now().UnixMilli()

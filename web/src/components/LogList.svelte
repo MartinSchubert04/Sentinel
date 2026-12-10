@@ -102,6 +102,17 @@
   const fullDate = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "medium", hour12: false });
   const when = (ts: number) => `${fullDate.format(ts)},${String(ts % 1000).padStart(3, "0")}`;
   const short = (ts: number) => (showDate ? `${day(ts)} ${clock(ts)}` : clock(ts));
+  /** Las entradas multilínea (stack traces, JSON con sangría de un container): en el renglón va
+   *  el primero y cuántos más hay; al expandir, todo. */
+  const firstLine = (m: string) => {
+    const i = m.indexOf("\n");
+    return i < 0 ? m : m.slice(0, i);
+  };
+  const extraLines = (m: string) => {
+    let n = 0;
+    for (let i = m.indexOf("\n"); i >= 0; i = m.indexOf("\n", i + 1)) n++;
+    return n;
+  };
 </script>
 
 <div class="list" style="--ts-w: {showDate ? 116 : 64}px" bind:this={el} bind:clientHeight={viewH} onscroll={onScroll} role="log" aria-label="Líneas de log" aria-live="off">
@@ -116,7 +127,8 @@
             <span class="host ellipsis">{l.host}</span>
             <span class="unit ellipsis" title={l.unit}>{l.unit || "—"}</span>
             <span class="lv"><span class="dot" style="background: var({LEVEL_COLOR[l.level]})"></span>{l.level}</span>
-            <span class="msg">{l.msg}</span>
+            <span class="msg">{firstLine(l.msg)}</span>
+            {#if extraLines(l.msg)}{@const n = extraLines(l.msg)}<span class="more num" title="{n + 1} renglones: clic para ver todo">+{num(n)} {n === 1 ? "renglón" : "renglones"}</span>{/if}
             {#if l.repeat}<span class="rep num" title="Se repitió {num(l.repeat)} veces; la última a las {clock(l.last_ts ?? l.ts)}">×{num(l.repeat)}</span>{/if}
           </button>
           {#if isOpen}
@@ -172,7 +184,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: var(--ts-w, 64px) 64px 150px 64px minmax(0, 1fr) auto;
+    grid-template-columns: var(--ts-w, 64px) 64px 150px 64px minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 10px;
     width: 100%;
@@ -226,6 +238,12 @@
     border-radius: 50%;
     flex: none;
   }
+  .more {
+    color: var(--text-3);
+    font-family: var(--mono);
+    font-size: 11px;
+    white-space: nowrap;
+  }
   .rep {
     padding: 0 6px;
     border-radius: var(--radius-sm);
@@ -250,7 +268,7 @@
     font-size: 12.5px;
     white-space: pre-wrap;
     word-break: break-word;
-    max-height: 240px;
+    max-height: 420px;
     overflow: auto;
   }
   .kv {
@@ -275,7 +293,7 @@
   }
   @media (max-width: 760px) {
     .row {
-      grid-template-columns: var(--ts-w, 64px) 52px minmax(0, 1fr) auto;
+      grid-template-columns: var(--ts-w, 64px) 52px minmax(0, 1fr) auto auto;
     }
     .host,
     .unit {

@@ -227,6 +227,10 @@ func (m *Module) history(ctx context.Context, device, rng string) ([]Point, erro
 		return pts, err
 	}
 	switch rng {
+	case "15m":
+		// Para arrancar el gráfico en vivo con lo que ya pasó: un punto por minuto guardado (el
+		// minuto en curso todavía no está en la base; lo trae el stream).
+		return byTime("power_minute", now.Unix()-15*60, 60)
 	case "", "24h":
 		return byTime("power_minute", now.Unix()-86400, 600)
 	case "7d":
@@ -237,7 +241,7 @@ func (m *Module) history(ctx context.Context, device, rng string) ([]Point, erro
 		days, err := m.days(ctx, device, time.Date(now.Year(), now.Month()-11, 1, 0, 0, 0, 0, now.Location()).Unix())
 		return byMonth(days), err
 	}
-	return nil, fmt.Errorf("rango inválido (24h, 7d, 30d, 12m)")
+	return nil, fmt.Errorf("rango inválido (15m, 24h, 7d, 30d, 12m)")
 }
 
 // days devuelve energía y costo por día local, con el precio de cada día.

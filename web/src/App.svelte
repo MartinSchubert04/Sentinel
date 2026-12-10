@@ -20,6 +20,7 @@
   import { installTooltips } from "./lib/tooltip";
   import { confirmState } from "./lib/confirm.svelte";
   import { NAV } from "./lib/nav";
+  import { scrollMemory } from "./lib/scroll";
 
   onMount(() => {
     installTooltips();
@@ -106,7 +107,7 @@
 {:else}
   <div class="shell">
     <Sidebar />
-    <main class="content">
+    <main class="content" use:scrollMemory>
       {#key view.v + (view.v === "red" ? "" : (view.id ?? ""))}
         <div class="page">
           {#if view.v === "resumen"}<Overview />

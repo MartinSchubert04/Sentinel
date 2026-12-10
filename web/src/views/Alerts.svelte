@@ -12,7 +12,7 @@
   import StateBadge from "../components/StateBadge.svelte";
   import Rules from "./alerts/Rules.svelte";
   import { get, post, errText } from "../lib/api";
-  import { alerts, SEV_LABEL, SEV_TONE, stateLabel, alertHref } from "../lib/alerts.svelte";
+  import { alerts, SEV_LABEL, SEV_TONE, stateLabel, alertHref, normalizeLegacy } from "../lib/alerts.svelte";
   import { tick } from "../lib/now.svelte";
   import { href } from "../lib/router.svelte";
   import { toast } from "../lib/toast.svelte";
@@ -96,7 +96,7 @@
     try {
       const d = await get<AlertHistory>(`/api/alerts/history?${qs()}`);
       if (my !== seq) return;
-      items = d.items;
+      items = d.items.map(normalizeLegacy);
       next = d.next;
     } catch (e) {
       if (my === seq) hError = errText(e);
@@ -111,7 +111,7 @@
     hMore = true;
     try {
       const d = await get<AlertHistory>(`/api/alerts/history?${qs(next)}`);
-      items = [...items, ...d.items];
+      items = [...items, ...d.items.map(normalizeLegacy)];
       next = d.next;
     } catch (e) {
       hError = errText(e);
@@ -170,17 +170,17 @@
       <div class="table-wrap">
         <table class="data active">
           <thead>
-            <tr><th>Severity</th><th>Alerta</th><th>Ahora</th><th>Umbral</th><th>Desde</th><th>Estado</th><th><span class="sr-only">Acciones</span></th></tr>
+            <tr><th class="fit">Severity</th><th>Alerta</th><th class="fit">Ahora</th><th class="fit">Umbral</th><th class="fit">Desde</th><th class="fit">Estado</th><th class="fit"><span class="sr-only">Acciones</span></th></tr>
           </thead>
           <tbody>
             {#each list as a (a.id)}
               <tr class:dim={a.state !== "firing"}>
                 <td><StateBadge tone={SEV_TONE[a.severity]} label={SEV_LABEL[a.severity]} /></td>
-                <td class="title ellipsis">
+                <td class="title wrap">
                   <a href={alertHref(a)} title="Ir a {a.title}">{a.title}</a>{#if a.rule_name !== a.title}<span class="meta"> · {a.rule_name}</span>{/if}
                 </td>
-                <td class="num">{a.text || "—"}</td>
-                <td class="num muted">{a.limit || "—"}</td>
+                <td class="num val" title={a.text || undefined}>{a.text || "—"}</td>
+                <td class="num muted val" title={a.limit || undefined}>{a.limit || "—"}</td>
                 <td class="num nowrap" title="Desde las {since(a)}">{ago(a.started, tick.now)}</td>
                 <td>
                   {#if a.state === "firing"}<span class="chip {a.severity === 'info' ? 'info' : a.severity}">Firing</span>
@@ -192,7 +192,7 @@
                     <button class="btn sm" disabled={busy[a.id]} onclick={() => silence(a, "off")} title="Que vuelva a avisar"><Undo2 size={13} /> Unmute</button>
                   {:else}
                     <div class="sil">
-                      <Select compact value={""} options={SILENCE} placeholder="Mute…" label="Mute de {a.title}" disabled={busy[a.id]} onchange={(v) => silence(a, v)} />
+                      <Select action value={""} options={SILENCE} placeholder="Mute…" label="Mute de {a.title}" disabled={busy[a.id]} onchange={(v) => silence(a, v)} />
                     </div>
                   {/if}
                   {#if a.acked_at}
@@ -249,7 +249,7 @@
             {#each items as a (a.id)}
               <tr>
                 <td><StateBadge tone={SEV_TONE[a.severity]} label={SEV_LABEL[a.severity]} /></td>
-                <td class="title ellipsis"><a href={alertHref(a)}>{a.title}</a>{#if a.rule_name !== a.title}<span class="meta"> · {a.rule_name}</span>{/if}</td>
+                <td class="title wrap"><a href={alertHref(a)} title="Ir a {a.title}">{a.title}</a>{#if a.rule_name !== a.title}<span class="meta"> · {a.rule_name}</span>{/if}</td>
                 <td class="num">{a.text}{#if a.limit}<span class="meta"> · {a.limit}</span>{/if}</td>
                 <td class="num" title={new Date(a.started).toLocaleString("es-AR")}>{day(a.started)} {clock(a.started).slice(0, 5)}</td>
                 <td class="r num">{a.ended ? duration((a.ended - a.started) / 1000) : duration((tick.now - a.started) / 1000)}</td>
@@ -281,8 +281,21 @@
     align-items: center;
     min-height: 64px;
   }
-  .title {
-    max-width: 36ch;
+  /* La alerta se lee entera (con wrap si no entra); las columnas de valores, lo justo. */
+  table.data td.title.wrap {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    min-width: 26ch;
+    width: 100%;
+  }
+  table.data th.fit {
+    width: 1%;
+    white-space: nowrap;
+  }
+  .val {
+    max-width: 22ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .nowrap {
     white-space: nowrap;
@@ -312,7 +325,6 @@
   }
   .sil {
     display: inline-block;
-    width: 124px;
     margin-right: 6px;
   }
   .filters {

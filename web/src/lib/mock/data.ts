@@ -152,13 +152,13 @@ export const apps: App[] = [
   app({ id: "jellyfin", name: "Jellyfin", desc: "Películas y series", icon: icon("#7b3fe4", "J"), url: ts("tv"), kind: "docker", ports: [port(8096)], container: "jellyfin", image: "jellyfin/jellyfin", cpu: 1.2, ramMB: 480 }),
   app({ id: "immich", name: "Immich", desc: "Fotos de la familia", icon: icon("#4250af", "I"), url: ts("fotos"), kind: "docker", state: "unhealthy", ports: [port(2283)], container: "immich_server", image: "ghcr.io/immich-app/immich-server", project: "immich", cpu: 3.4, ramMB: 900 }),
   app({ id: "vaultwarden", name: "Vaultwarden", desc: "Contraseñas", icon: icon("#175ddc", "V"), url: ts("vault"), kind: "docker", ports: [port(8081)], container: "vaultwarden", image: "vaultwarden/server", ramMB: 40 }),
-  app({ id: "syncthing", name: "Syncthing", desc: "Sincroniza carpetas", icon: null, url: "http://server.example.ts.net:8384", kind: "service", ports: [port(8384), port(22000, false)], unit: "syncthing@usuario.service", ramMB: 70 }),
+  app({ id: "syncthing", name: "Syncthing", desc: "Sincroniza carpetas entre la PC, la notebook y el server", icon: null, url: "http://server.example.ts.net:8384", kind: "service", ports: [port(8384), port(22000, false)], unit: "syncthing@usuario.service", ramMB: 70 }),
   app({ id: "qbittorrent", name: "qBittorrent", desc: "Descargas", icon: icon("#2f67ba", "qB"), url: ts("descargas"), kind: "docker", state: "stopped", ports: [port(8080)], container: "qbittorrent", image: "linuxserver/qbittorrent" }),
   app({ id: "paperless", name: "Paperless-ngx", desc: "Documentos escaneados", icon: icon("#17541f", "P"), url: ts("papeles"), kind: "docker", ports: [port(8000)], container: "paperless", image: "ghcr.io/paperless-ngx/paperless-ngx", project: "paperless", ramMB: 310 }),
   app({ id: "n8n", name: "n8n", desc: "Automatizaciones", icon: icon("#ea4b71", "n8n"), url: ts("n8n"), kind: "docker", state: "restarting", ports: [port(5678)], container: "n8n", image: "n8nio/n8n", days: 0.01 }),
   app({ id: "mosquitto", name: "Mosquitto", desc: "Broker MQTT", icon: null, url: "", kind: "docker", web: false, ports: [port(1883, false)], container: "mosquitto", image: "eclipse-mosquitto", ramMB: 8 }),
   app({ id: "zigbee2mqtt", name: "Zigbee2MQTT", desc: "Sensores Zigbee", icon: icon("#ffc135", "Z"), url: ts("zigbee"), kind: "docker", ports: [port(8099)], container: "zigbee2mqtt", image: "koenkk/zigbee2mqtt", ramMB: 110 }),
-  app({ id: "ollama", name: "Ollama", desc: "Modelos de lenguaje locales", icon: null, url: "", kind: "service", ports: [port(11434, true, "local")], unit: "ollama.service", ramMB: 1400 }),
+  app({ id: "ollama", name: "Ollama", desc: "Modelos de lenguaje locales para probar", icon: null, url: "", kind: "service", ports: [port(11434, true, "local")], unit: "ollama.service", ramMB: 1400 }),
   app({ id: "samba", name: "Samba", desc: "Carpetas compartidas", icon: null, url: "", kind: "service", web: false, ports: [port(445, false)], unit: "smbd.service", ramMB: 30 }),
   app({ id: "kuma", name: "Uptime Kuma", desc: "Chequeos externos", icon: icon("#5cdd8b", "K"), url: ts("kuma"), kind: "docker", ports: [port(3001)], container: "uptime-kuma", image: "louislam/uptime-kuma", hidden: true }),
 ];
@@ -905,7 +905,7 @@ export function detail(h: HostSummary): HostDetail {
     }))
     .sort((a, b) => b.cpu - a.cpu);
   return {
-    cpu_name: h.id === "hub" ? "ARM Cortex-A76 ×4" : h.id === "server" ? "CPU de ejemplo 12 núcleos" : "CPU de ejemplo 16 núcleos",
+    cpu_name: h.id === "hub" ? "Cortex-A76" : h.id === "server" ? "Intel(R) Core(TM) i5-10400F CPU @ 2.90GHz" : "AMD Ryzen 9 5950X 16-Core Processor",
     cores: Array.from({ length: ncores }, (_, i) => r1(clamp(jit(h.cpu + (i % 3) * 6, 12), 0, 100))),
     ram: isWin
       ? {

@@ -72,6 +72,8 @@ export interface Device {
 }
 
 export type Range = "24h" | "7d" | "30d" | "12m";
+/** 15m: un punto por minuto guardado, para arrancar el gráfico en vivo de Energía. */
+export type PowerRange = "15m" | Range;
 
 /** Un punto de /api/power/history: `t` (epoch en segundos) en 24h y 7d; `l` (AAAA-MM-DD o
  *  AAAA-MM) en 30d y 12m. `cost` es null mientras no hay facturas (sin precio). */
@@ -86,7 +88,7 @@ export interface PowerPoint {
 }
 
 export interface PowerHistory {
-  range: Range;
+  range: PowerRange;
   device: string;
   points: PowerPoint[];
 }

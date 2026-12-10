@@ -98,7 +98,7 @@
       value={summary.data ? money(summary.data.month.total.cost) : null}
       prefix
       loading={summary.loading}
-      sub={summary.data ? `${join(kwh(summary.data.month.total.kwh))}${summary.data.forecast.cost != null ? ` · proyección ${moneyText(summary.data.forecast.cost)}` : ""}` : undefined}
+      sub={summary.data ? `${join(kwh(summary.data.month.total.kwh))}${summary.data.forecast.cost != null ? ` · proyección medida ${moneyText(summary.data.forecast.cost)}` : ""}` : undefined}
     />
   {/if}
   {#if has("billing")}
@@ -127,7 +127,7 @@
   {#if has("power")}
     <section class="panel">
       <div class="panel-head">
-        <h2>Potencia de la casa</h2>
+        <h2>Potencia medida</h2>
         <span class="sub">últimas 24 h</span>
         <span class="grow"></span>
         <a class="btn sm ghost" href={href("energia")}>Ver Energía <ChevronRight size={14} /></a>
@@ -141,7 +141,7 @@
           <Empty title="Todavía no hay historia" text="Aparece después de unos minutos midiendo. Revisá que haya enchufes configurados." action="Configurar enchufes" href={href("settings", "power")} />
         {:else}
           <TimeChart
-            label="Potencia de la casa en las últimas 24 horas"
+            label="Potencia medida por los enchufes en las últimas 24 horas"
             x={pts.map((p) => toMs(p.t ?? 0))}
             ys={[pts.map((p) => p.w)]}
             series={[{ label: "Potencia", color: "--s1", fill: true }]}

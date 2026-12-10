@@ -18,6 +18,8 @@
     loading = false,
     stale = "",
     href,
+    oneLine = false,
+    subTitle,
     children,
   }: {
     label: string;
@@ -32,6 +34,10 @@
     loading?: boolean;
     stale?: string;
     href?: string;
+    /** El subtítulo en un renglón, cortado con "…" (el texto entero va en el tooltip). */
+    oneLine?: boolean;
+    /** Tooltip del subtítulo (por defecto, con oneLine, el subtítulo mismo). */
+    subTitle?: string;
     children?: Snippet;
   } = $props();
 </script>
@@ -53,9 +59,9 @@
       {/if}
     </div>
     {#if delta || sub}
-      <div class="foot">
+      <div class="foot" class:one={oneLine}>
         {#if delta}<span class="delta {delta.tone}">{delta.text}</span>{/if}
-        {#if sub}<span class="sub">{sub}</span>{/if}
+        {#if sub}<span class="sub" class:ellipsis={oneLine} title={subTitle ?? (oneLine ? sub : undefined)}>{sub}</span>{/if}
       </div>
     {/if}
     {#if children}{@render children()}{/if}
@@ -67,6 +73,7 @@
 
 <style>
   .tile {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -132,6 +139,13 @@
   }
   .sub {
     color: var(--text-2);
+  }
+  .foot.one {
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+  .foot.one .sub {
+    min-width: 0;
   }
   .delta {
     font-weight: 550;

@@ -7,7 +7,7 @@
 // Para probar el aviso de versión nueva: __sentinelMock.upgrade("1.2.3") (corta el stream y
 // vuelve con otra versión, como un server que se reinicia).
 
-import type { Agent, App, AppOverride, Bill, BusEvent, Field, HostPoint, HostRange, HostSummary, Plug, PlugInput, PowerPoint, Range } from "../types";
+import type { Agent, App, AppOverride, Bill, BusEvent, Field, HostPoint, HostRange, HostSummary, Plug, PlugInput, PowerPoint, PowerRange } from "../types";
 import * as D from "./data";
 import { homeEntity, homeHandle, homeTick } from "./home";
 import { netHandle, netLoop } from "./net";
@@ -111,10 +111,14 @@ function bucket(device: string, t: number, step: number, sub: number): Omit<Powe
   return { w: r1(w), cpu_w: hasCpu ? r1(cpu / sub) : null, gpu_w: hasGpu ? r1(gpu / sub) : null, kwh, cost: cost(kwh) };
 }
 
-function history(device: string, range: Range): PowerPoint[] {
+function history(device: string, range: PowerRange): PowerPoint[] {
   const now = Date.now();
   const pts: PowerPoint[] = [];
-  if (range === "24h" || range === "7d") {
+  if (range === "15m") {
+    // Un punto por minuto ya cerrado (el minuto en curso lo trae el stream), como el server.
+    const end = Math.floor(now / MIN) * MIN;
+    for (let t = end - 15 * MIN; t < end; t += MIN) pts.push({ t: t / 1000, ...bucket(device, t, MIN, 4) });
+  } else if (range === "24h" || range === "7d") {
     const step = range === "24h" ? 10 * MIN : HOUR;
     const start = Math.floor((now - (range === "24h" ? DAY : 7 * DAY)) / step) * step;
     for (let t = start; t <= now; t += step) pts.push({ t: t / 1000, ...bucket(device, t, step, 4) });
@@ -540,8 +544,8 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
   // power
   if (p === "/api/power/devices") return json(devices());
   if (p === "/api/power/history") {
-    const range = (q.get("range") || "24h") as Range;
-    if (!["24h", "7d", "30d", "12m"].includes(range)) return fail(400, "rango inválido (24h, 7d, 30d, 12m)");
+    const range = (q.get("range") || "24h") as PowerRange;
+    if (!["15m", "24h", "7d", "30d", "12m"].includes(range)) return fail(400, "rango inválido (15m, 24h, 7d, 30d, 12m)");
     const device = q.get("device") ?? "";
     return json({ range, device, points: history(device, range) });
   }

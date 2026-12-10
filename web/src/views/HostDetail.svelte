@@ -20,7 +20,7 @@
   import { href } from "../lib/router.svelte";
   import { has } from "../lib/app.svelte";
   import { logsHref } from "../lib/logs";
-  import { bytes, bytesText, rate, rateText, pct, pctText, temp, watts, join, duration, num, toMs, day, hourMin, dayYear, ago } from "../lib/format";
+  import { bytes, bytesText, rate, rateText, pct, pctText, temp, watts, join, duration, num, toMs, day, hourMin, dayYear, ago, shortCpu } from "../lib/format";
   import { containerStatus, hostStatus, OS_LABEL } from "../lib/status";
   import type { HostDetail, HostFull, HostHistory, HostMetrics, HostRange, Sensor } from "../lib/types";
 
@@ -209,7 +209,14 @@
   <Banner text={full.error.includes("404") || full.error.includes("No existe") ? `No hay ningún host "${id}".` : `No se pudo cargar el host: ${full.error}`} retry={full.reload} />
 {:else}
   <div class="tiles" class:stale={host && !host.online}>
-    <StatTile label="CPU" value={m && host?.online ? pct(m.cpu) : null} loading={full.loading} sub={m ? [host?.os === "windows" ? "" : `load ${num(m.load1, 2)}`, detail?.cpu_name ?? ""].filter(Boolean).join(" · ") || undefined : undefined} />
+    <StatTile
+      label="CPU"
+      value={m && host?.online ? pct(m.cpu) : null}
+      loading={full.loading}
+      sub={m ? [host?.os === "windows" ? "" : `load ${num(m.load1, 2)}`, detail?.cpu_name ? shortCpu(detail.cpu_name) : ""].filter(Boolean).join(" · ") || undefined : undefined}
+      subTitle={detail?.cpu_name || undefined}
+      oneLine
+    />
     <StatTile label="RAM" value={m && host?.online ? bytes(m.ram_used) : null} loading={full.loading} sub={m ? `de ${bytesText(m.ram_total)}${m.swap_total ? ` · swap ${bytesText(m.swap_used)}` : ""}` : undefined}>
       {#if m}<div class="tile-meter"><Meter value={m.ram_used} max={m.ram_total} label="RAM usada" height={4} /></div>{/if}
     </StatTile>
@@ -285,83 +292,112 @@
     </section>
   {:else}
     {#if detailStale}<div class="gap"><Banner tone="warn" text="El detalle no se actualiza {ago(detailTs, tick.now)}." /></div>{/if}
-    <div class="two gap" class:stale={detailStale}>
+    {#snippet disksPanel()}
       <section class="panel">
-        <div class="panel-head">
-          <h2>Cores</h2>
-          <span class="sub">{detail.cores.length} · el más cargado al {pctText(coreMax)}</span>
-        </div>
-        <div class="panel-body cores">
-          {#each detail.cores as c, i (i)}
-            <div class="core" title="Core {i}: {pctText(c, 1)}">
-              <span class="idx mono">{i}</span>
-              <Meter value={c} label="Core {i}" height={5} />
-              <span class="num val">{pctText(c)}</span>
-            </div>
-          {/each}
+        <div class="panel-head"><h2>Discos</h2></div>
+        <div class="table-wrap">
+          <table class="data disks">
+            <thead><tr><th>Montaje</th><th>Uso</th><th class="r">Libre</th><th class="r">Read</th><th class="r">Write</th></tr></thead>
+            <tbody>
+              {#each detail?.disks ?? [] as d (d.mount)}
+                <tr>
+                  <td title="{d.dev} · {d.fs}"><span class="mono">{d.mount}</span> <span class="meta dmeta">{d.dev} · {d.fs}</span></td>
+                  <td class="use"><Meter value={d.used} max={d.total} label="Uso de {d.mount}" height={5} /><span class="num">{pctText(d.total ? (d.used / d.total) * 100 : 0)}</span></td>
+                  <td class="r">{bytesText(d.total - d.used)}</td>
+                  <td class="r">{rateText(d.read)}</td>
+                  <td class="r">{rateText(d.write)}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
         </div>
       </section>
+    {/snippet}
+    <!-- Dos columnas que terminan a la misma altura: a la izquierda Cores (y GPU), a la derecha
+         Memoria (larga); Discos va en la que queda más corta. El último panel de cada columna se
+         estira. -->
+    <div class="two gap" class:stale={detailStale}>
+      <div class="col">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Cores</h2>
+            <span class="sub">{detail.cores.length} · el más cargado al {pctText(coreMax)}</span>
+          </div>
+          <div class="panel-body cores">
+            {#each detail.cores as c, i (i)}
+              <div class="core" title="Core {i}: {pctText(c, 1)}">
+                <span class="idx mono">{i}</span>
+                <Meter value={c} label="Core {i}" height={5} />
+                <span class="num val">{pctText(c)}</span>
+              </div>
+            {/each}
+          </div>
+        </section>
 
-      <section class="panel">
-        <div class="panel-head">
-          <h2>Memoria</h2>
-          {#if m}<span class="sub">{bytesText(m.ram_used)} de {bytesText(m.ram_total)}</span>{/if}
-        </div>
-        <div class="panel-body">
-          {#if ramParts.length && m}
-            <div class="segbar" role="img" aria-label="Uso de la memoria: {ramParts.map((p) => `${p.label} ${bytesText(p.bytes)}`).join(', ')}">
-              {#each ramParts as p (p.key)}
-                <span class="segp" class:free={!p.color} style="flex: {p.bytes} 1 0; {p.color ? `background: var(${p.color})` : ''}" title="{p.label}: {bytesText(p.bytes)}"></span>
-              {/each}
+        {#if m?.gpu}
+          {@const g = m.gpu}
+          <section class="panel">
+            <div class="panel-head"><h2>GPU</h2><span class="sub">{g.name}</span></div>
+            <div class="panel-body gpu">
+              <div><span class="ml">Uso</span><span class="num mv">{pctText(g.util)}</span><Meter value={g.util} label="Uso de la GPU" height={4} /></div>
+              <div><span class="ml">Memoria</span><span class="num mv">{bytesText(g.mem_used)} <span class="meta">de {bytesText(g.mem_total)}</span></span><Meter value={g.mem_used} max={g.mem_total} label="Memoria de la GPU" height={4} /></div>
+              <div><span class="ml">Temp</span><span class="num mv">{join(temp(g.temp_c))}</span></div>
+              <div><span class="ml">Potencia</span><span class="num mv">{join(watts(g.power_w))}</span></div>
+              {#if g.fan_pct != null}<div><span class="ml">Fan</span><span class="num mv">{pctText(g.fan_pct)}</span></div>{/if}
             </div>
-            <ul class="ram-legend">
-              {#each ramParts as p (p.key)}
-                <li title={p.help || undefined}>
-                  <span class="key" class:free={!p.color} style={p.color ? `background: var(${p.color})` : ""}></span>
-                  <span>{p.label}</span>
-                  <span class="num">{bytesText(p.bytes)}</span>
-                  <span class="num meta">{pctText((p.bytes / m.ram_total) * 100)}</span>
-                </li>
-              {/each}
-            </ul>
-            {#if ramTop.length}
-              <h3 class="section-label top-label">Los que más usan</h3>
+          </section>
+        {/if}
+        {#if !m?.gpu}{@render disksPanel()}{/if}
+      </div>
+      <div class="col">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Memoria</h2>
+            {#if m}<span class="sub">{bytesText(m.ram_used)} de {bytesText(m.ram_total)}</span>{/if}
+          </div>
+          <div class="panel-body">
+            {#if ramParts.length && m}
+              <div class="segbar" role="img" aria-label="Uso de la memoria: {ramParts.map((p) => `${p.label} ${bytesText(p.bytes)}`).join(', ')}">
+                {#each ramParts as p (p.key)}
+                  <span class="segp" class:free={!p.color} style="flex: {p.bytes} 1 0; {p.color ? `background: var(${p.color})` : ''}" title="{p.label}: {bytesText(p.bytes)}"></span>
+                {/each}
+              </div>
               <ul class="ram-legend">
-                {#each ramTop as p (p.key)}
-                  <li>
-                    <span></span>
-                    <span class="ellipsis">{p.label}</span>
+                {#each ramParts as p (p.key)}
+                  <li title={p.help || undefined}>
+                    <span class="key" class:free={!p.color} style={p.color ? `background: var(${p.color})` : ""}></span>
+                    <span>{p.label}</span>
                     <span class="num">{bytesText(p.bytes)}</span>
                     <span class="num meta">{pctText((p.bytes / m.ram_total) * 100)}</span>
                   </li>
                 {/each}
               </ul>
+              {#if ramTop.length}
+                <h3 class="section-label top-label">Los que más usan</h3>
+                <ul class="ram-legend">
+                  {#each ramTop as p (p.key)}
+                    <li>
+                      <span></span>
+                      <span class="ellipsis">{p.label}</span>
+                      <span class="num">{bytesText(p.bytes)}</span>
+                      <span class="num meta">{pctText((p.bytes / m.ram_total) * 100)}</span>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+              {#if commit}
+                <p class="muted commit" title="Memoria que los programas reservaron y Windows garantiza (RAM más archivo de paginación). Si llega al límite, los programas no pueden pedir más.">
+                  Commit: {bytesText(commit.used)}{commit.limit ? ` de ${bytesText(commit.limit)}` : ""}
+                </p>
+              {/if}
+            {:else}
+              <p class="muted">El host no informa el desglose de la memoria.</p>
             {/if}
-            {#if commit}
-              <p class="muted commit" title="Memoria que los programas reservaron y Windows garantiza (RAM más archivo de paginación). Si llega al límite, los programas no pueden pedir más.">
-                Commit: {bytesText(commit.used)}{commit.limit ? ` de ${bytesText(commit.limit)}` : ""}
-              </p>
-            {/if}
-          {:else}
-            <p class="muted">El host no informa el desglose de la memoria.</p>
-          {/if}
-        </div>
-      </section>
+          </div>
+        </section>
+        {#if m?.gpu}{@render disksPanel()}{/if}
+      </div>
     </div>
-
-    {#if m?.gpu}
-      {@const g = m.gpu}
-      <section class="panel gap">
-        <div class="panel-head"><h2>GPU</h2><span class="sub">{g.name}</span></div>
-        <div class="panel-body gpu">
-          <div><span class="ml">Uso</span><span class="num mv">{pctText(g.util)}</span><Meter value={g.util} label="Uso de la GPU" height={4} /></div>
-          <div><span class="ml">Memoria</span><span class="num mv">{bytesText(g.mem_used)} <span class="meta">de {bytesText(g.mem_total)}</span></span><Meter value={g.mem_used} max={g.mem_total} label="Memoria de la GPU" height={4} /></div>
-          <div><span class="ml">Temp</span><span class="num mv">{join(temp(g.temp_c))}</span></div>
-          <div><span class="ml">Potencia</span><span class="num mv">{join(watts(g.power_w))}</span></div>
-          {#if g.fan_pct != null}<div><span class="ml">Fan</span><span class="num mv">{pctText(g.fan_pct)}</span></div>{/if}
-        </div>
-      </section>
-    {/if}
 
     <section class="panel gap">
       <div class="panel-head">
@@ -426,28 +462,6 @@
       </section>
     {/if}
 
-    <div class="gap">
-      <section class="panel">
-        <div class="panel-head"><h2>Discos</h2></div>
-        <div class="table-wrap">
-          <table class="data">
-            <thead><tr><th>Montaje</th><th>Uso</th><th class="r">Libre</th><th class="r">Read</th><th class="r">Write</th></tr></thead>
-            <tbody>
-              {#each detail.disks as d (d.mount)}
-                <tr>
-                  <td><span class="mono">{d.mount}</span> <span class="meta">{d.dev} · {d.fs}</span></td>
-                  <td class="use"><Meter value={d.used} max={d.total} label="Uso de {d.mount}" height={5} /><span class="num">{pctText(d.total ? (d.used / d.total) * 100 : 0)}</span></td>
-                  <td class="r">{bytesText(d.total - d.used)}</td>
-                  <td class="r">{rateText(d.read)}</td>
-                  <td class="r">{rateText(d.write)}</td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-    </div>
 
     {#if sensorGroups.length}
       <section class="panel gap">
@@ -528,9 +542,18 @@
   }
   .two {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
     gap: 12px;
-    align-items: start;
+  }
+  .col {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .col > :global(:last-child) {
+    flex: 1;
   }
   .sensors {
     display: grid;
@@ -727,5 +750,24 @@
   }
   .tone {
     width: 70px;
+  }
+  /* En una columna angosta el disco y el sistema de archivos quedan en el tooltip. */
+  @container (max-width: 560px) {
+    .dmeta {
+      display: none;
+    }
+  }
+  @container (max-width: 460px) {
+    .disks td,
+    .disks th {
+      padding-left: 6px;
+      padding-right: 6px;
+    }
+    .disks .use {
+      min-width: 0;
+    }
+    .disks .use :global(.meter) {
+      display: none;
+    }
   }
 </style>

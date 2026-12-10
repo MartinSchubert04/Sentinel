@@ -8,7 +8,9 @@
 //   - los mensajes de Sentinel (el logger del server, source "sentinel").
 //
 // Ingest no bloquea: filtra (nivel mínimo, unidades ignoradas, tope de líneas por segundo
-// por equipo) y encola; lo que no entra se descarta y se cuenta. Una goroutine escribe la
+// por equipo) y encola; lo que no entra se descarta y se cuenta. Los renglones de un container
+// que continúan al anterior (stack traces, JSON con sangría) se pegan a esa entrada, que queda
+// multilínea (multiline.go). Una goroutine escribe la
 // cola una vez por segundo en una sola transacción. La misma línea (equipo + unidad +
 // mensaje sin lo que cambia: números, fechas, IPs:puerto, ids; ver dedupe.go) repetida dentro de la ventana de dedupe se guarda
 // una vez, con un contador (repeat) y la hora de la última (last_ts).
@@ -62,9 +64,10 @@ type Module struct {
 
 	mu      sync.Mutex
 	queue   []core.LogLine
-	buckets map[string]*bucket // por equipo, para el tope de líneas por segundo
-	dropped map[string]int64   // por equipo: descartadas por el tope
-	full    int64              // descartadas porque la cola estaba llena
+	open    map[string]*openEntry // por container: la última entrada en la cola (multiline.go)
+	buckets map[string]*bucket    // por equipo, para el tope de líneas por segundo
+	dropped map[string]int64      // por equipo: descartadas por el tope
+	full    int64                 // descartadas porque la cola estaba llena
 	kick    chan struct{}
 
 	// Solo los usa el escritor.

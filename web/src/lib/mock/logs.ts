@@ -60,6 +60,12 @@ const GENS: Gen[] = [
     ["error", "Zigbee2MQTT:error Publish 'set' 'state' to 'enchufe_tele' failed: 'Error: Timeout'"],
     ["debug", "Zigbee2MQTT:debug Received Zigbee message from 'sensor_cocina', type 'attributeReport'"],
   ] },
+  // Salidas multilínea de un container de Node, ya juntadas por el server (internal/logs/multiline.go).
+  { host: "server", source: "docker", unit: "postulador", w: 2, msgs: [
+    ["error", "Error: connect ECONNREFUSED 192.0.2.5:5432\n    at TCPConnectWrap.afterConnect [as oncomplete] (node:net:1555:16)\n    at Pool.connect (/app/node_modules/pg-pool/index.js:45:11)\n    at async main (/app/src/index.js:12:3)"],
+    ["info", "err: {\n  \"message\": \"fetch failed\",\n  \"stack\": [\n    \"TypeError: fetch failed\",\n    \"    at node:internal/deps/undici/undici:13502:13\"\n  ]\n}"],
+    ["info", "postulación enviada: 3 avisos nuevos"],
+  ] },
   { host: "hub", source: "journald", unit: "NetworkManager.service", w: 1, msgs: [["info", "device (wlan0): state change: activated -> deactivating"]] },
   { host: "main", source: "journald", unit: "sentinel-agent.service", w: 1, msgs: [
     ["info", "agente main: empujando a https://sentinel.example.ts.net cada 10s"],

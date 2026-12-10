@@ -81,9 +81,13 @@ func dockerLine(host, name, image string, ts int64, stderr bool, msg string) cor
 }
 
 // guessLevel busca el nivel al principio de un mensaje que no lo trae aparte: level=error,
-// "level":"warn", [ERROR], WARNING... Sin nada reconocible es info.
+// "level":"warn", [ERROR], WARNING, "Error: ..." o "TypeError: ..." al principio... Sin nada
+// reconocible es info.
 func guessLevel(msg string) string {
 	head := msg[:min(len(msg), 160)]
+	if errorHead(head) {
+		return "error"
+	}
 	low := strings.ToLower(head)
 	for _, key := range []string{"level=", `"level":"`, "lvl=", `"severity":"`, "level: "} {
 		if i := strings.Index(low, key); i >= 0 {
@@ -112,6 +116,14 @@ func guessLevel(msg string) string {
 		i += len(w)
 	}
 	return "info"
+}
+
+// errorHead: el mensaje empieza con "Error:", "TypeError:", "Uncaught Error:" o
+// "AlgoException:" (como imprimen Node y Java un error sin logger).
+func errorHead(s string) bool {
+	s = strings.TrimPrefix(strings.TrimLeft(s, " \t"), "Uncaught ")
+	w := word(s)
+	return len(w) < len(s) && s[len(w)] == ':' && (strings.HasSuffix(w, "Error") || strings.HasSuffix(w, "Exception"))
 }
 
 func word(s string) string {

@@ -157,6 +157,11 @@ func TestRecordHistorySummary(t *testing.T) {
 	if err != nil || len(pts) == 0 || pts[0].W != 60 || pts[0].Cost == nil || *pts[0].GPUW != 10 {
 		t.Fatalf("history %+v %v", pts, err)
 	}
+	// 15m: un punto por minuto, para arrancar el gráfico en vivo.
+	m.now = func() time.Time { return now.Add(3 * time.Minute) }
+	if pts, err := m.history(context.Background(), "", "15m"); err != nil || len(pts) != 2 || pts[0].W != 60 || pts[1].T-pts[0].T != 60 {
+		t.Errorf("15m: %+v %v", pts, err)
+	}
 	for _, r := range []string{"7d", "30d", "12m"} {
 		if pts, err := m.history(context.Background(), "server", r); err != nil || len(pts) != 1 {
 			t.Errorf("%s: %+v %v", r, pts, err)

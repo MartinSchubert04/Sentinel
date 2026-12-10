@@ -150,7 +150,7 @@
             <span class="name ellipsis">{a.name}</span>
             {#if a.url}<ExternalLink size={12} class="ext" />{/if}
           </div>
-          <span class="desc ellipsis">{a.desc || "Sin descripción"}</span>
+          <span class="desc" title={a.desc || undefined}>{a.desc || "Sin descripción"}</span>
           <div class="foot">
             <StateBadge tone={st.tone} label={st.label} />
             <span class="meta ellipsis" title={portList(a).length > 1 ? `Ports: ${portList(a).join(", ")}` : undefined}>{KIND[a.kind] ?? a.kind}{a.ports.length ? ` · ${ports(a)}` : ""}</span>
@@ -294,9 +294,18 @@
     flex: none;
     color: var(--text-3);
   }
+  /* Hasta dos renglones: las descripciones son cortas (5 palabras) pero en tarjetas angostas no
+     entran en uno. */
   .desc {
     font-size: 12.5px;
+    line-height: 1.35;
     color: var(--text-2);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
   }
   .foot {
     display: flex;

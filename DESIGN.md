@@ -85,6 +85,8 @@ diría un sysadmin argentino).
 | Dispositivos (pestaña, columna) | Devices / Device | Red |
 | Puerto / Puertos abiertos / Escanear puertos | Port / Open ports / Port scan | Red, Apps |
 | Apariencia (pestaña) / Tema | Theme | Settings, paleta ("Theme: Nord") |
+| Toda la casa (suma de los enchufes) | Total medido | Energía (selector, "Ahora", total de "Por equipo"); toda la casa es la factura |
+| No responde (dispositivo de HA) | Offline | Hogar |
 
 ## 2. Colores y roles
 
@@ -224,7 +226,7 @@ números con formato es-AR (coma decimal, punto de miles) desde `lib/format.ts`.
   tooltip, y el mismo texto abajo del campo (el tooltip nunca es el único lugar). Chip
   "Requiere reinicio" si `Restart`. Un punto de acento marca los cambios sin guardar. Los
   secretos son de solo escritura: "Guardado. Escribí para reemplazar."
-- **Tarjeta de app**: logo de 36 px (o la inicial), nombre, descripción de un renglón,
+- **Tarjeta de app**: logo de 36 px (o la inicial), nombre, descripción de hasta dos renglones,
   estado, tipo y puertos. Toda la tarjeta es el link (se abre en otra pestaña); el lápiz
   queda por encima y siempre visible en bajo contraste. Sin link: misma tarjeta, sin
   acción, con la razón en el tooltip.
@@ -259,7 +261,10 @@ Como Neovim: el árbol a la izquierda, las ventanas al medio, la statusline abaj
   en vivo (punto verde "live", azul "connecting…", y el bloque entero en rojo con el punto
   parpadeando si se cortó: "reconnecting…"). El modo sale de `NAV`: las secciones nuevas aparecen solas.
 - **URLs**: hash (`#/energia/facturas`, `#/hosts/hub`, `#/settings/power`). Cada vista y
-  cada host tiene su link; el server sirve siempre `index.html`.
+  cada host tiene su link; el server sirve siempre `index.html`. Los alias obvios
+  (`#/facturas`, `#/alerts`, `#/settings/theme`, `#/equipos/…`) se reescriben a la ruta real
+  (`lib/router.svelte.ts`). Al cambiar de ruta el contenido arranca arriba y Atrás vuelve al
+  scroll que tenía (`lib/scroll.ts`).
 
 ## 5b. Movimiento
 

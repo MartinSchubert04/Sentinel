@@ -248,7 +248,13 @@ function summary(): HomeSummary {
       since: Math.min(...es.map((e) => e.last_changed)),
     })),
     unavailable_count: ents.filter((e) => e.state === "unavailable").length,
-    integrations_failed: [{ domain: "camaras_nvr", name: "Cámaras NVR", title: "NVR", state: "setup_retry", reason: "No se pudo conectar con 192.0.2.40" }],
+    // Una integración con varias config entries caídas y además sus entidades sin dato: en
+    // "Necesita atención" tiene que salir un solo renglón.
+    integrations_failed: [
+      { domain: "camaras_nvr", name: "Cámaras NVR", title: "NVR", state: "setup_retry", reason: "No se pudo conectar con 192.0.2.40" },
+      { domain: "camaras_nvr", name: "Cámaras NVR", title: "Cámara patio", state: "setup_retry", reason: "No se pudo conectar con 192.0.2.41" },
+      { domain: "camaras_nvr", name: "Cámaras NVR", title: "Cámara frente", state: "setup_retry", reason: "No se pudo conectar con 192.0.2.42" },
+    ],
     last_event: recent[0] ?? null,
     recent: recent.slice(0, 10),
     battery_low: 20,

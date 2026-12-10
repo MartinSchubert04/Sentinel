@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Energía: consumo en vivo e historia (24 h, 7 d, 30 d, 12 m) de la casa o de un equipo,
-  // con su costo, y la tabla por equipo.
+  // Energía: consumo en vivo e historia (24 h, 7 d, 30 d, 12 m) de lo que miden los enchufes
+  // (todos juntos o uno), con su costo, y la tabla por equipo. No es el consumo de toda la casa:
+  // ese sale de la factura (Resumen y Facturas).
   import { Plug, Table2, ChartLine } from "@lucide/svelte";
   import PageHeader from "../components/PageHeader.svelte";
   import StatTile from "../components/StatTile.svelte";
@@ -29,10 +30,16 @@
   const history = resource(() => (range === "live" ? Promise.resolve(null) : get<PowerHistory>(`/api/power/history?device=${encodeURIComponent(device)}&range=${range}`)), {
     every: 120_000,
   });
+  // En vivo: los últimos 15 minutos guardados (uno por minuto) para no arrancar vacío; lo que
+  // llega por el stream sigue desde ahí.
+  const seed = resource(() => (range === "live" ? get<PowerHistory>(`/api/power/history?device=${encodeURIComponent(device)}&range=15m`) : Promise.resolve(null)));
+
+  /** Lo que miden los enchufes, todos juntos: no es toda la casa (eso es la factura). */
+  const ALL = "Total medido";
 
 
   const meta = $derived(devices.data ?? power.meta);
-  const options = $derived([{ value: "", label: "Toda la casa" }, ...meta.map((d) => ({ value: d.id, label: d.name, hint: d.host_id ? `Enchufe del host ${d.host_id}` : "Enchufe" }))]);
+  const options = $derived([{ value: "", label: ALL, hint: "La suma de los enchufes" }, ...meta.map((d) => ({ value: d.id, label: d.name, hint: d.host_id ? `Enchufe del host ${d.host_id}` : "Enchufe" }))]);
   const sel = $derived(meta.find((d) => d.id === device));
   const liveDev = $derived(power.devices.find((d) => d.id === device));
   const nowW = $derived(device ? (liveDev && liveDev.state === "ok" ? liveDev.w : null) : power.totalW);
@@ -47,7 +54,14 @@
 
   const chart = $derived.by(() => {
     if (range === "live") {
-      const h = power.hist[device] ?? [];
+      const live = power.hist[device] ?? [];
+      const first = live.length ? live[0].t : Infinity;
+      const cut = (live.length ? live[live.length - 1].t : Date.now()) - 15 * 60_000;
+      // Los minutos guardados van en el medio de su minuto; solo los de antes del primer dato en vivo.
+      const old = (seed.data?.device === device ? seed.data.points : [])
+        .map((p) => ({ t: pointMs(p) + 30_000, w: p.w, cpu: device ? (p.cpu_w ?? null) : null, gpu: device ? (p.gpu_w ?? null) : null }))
+        .filter((p) => p.t < first - 5_000 && p.t >= cut);
+      const h = [...old, ...live];
       const hasBd = h.some((p) => p.cpu != null);
       return {
         x: h.map((p) => p.t),
@@ -125,7 +139,7 @@
   }
 </script>
 
-<PageHeader title="Energía" sub="Consumo de la casa y de cada equipo, con su costo.">
+<PageHeader title="Energía" sub="Lo que miden los enchufes, en total y por equipo, con su costo. El consumo de toda la casa sale de la factura.">
   <div class="dev"><Select bind:value={device} {options} label="Equipo o enchufe" /></div>
   <Seg
     bind:value={range}
@@ -151,32 +165,33 @@
       value={power.ready ? watts(nowW) : null}
       loading={!power.ready && !stale}
       {stale}
-      sub={sel && liveDev && liveDev.state !== "ok" ? deviceStatus(liveDev.state).label : device ? sel?.name : "Toda la casa"}
+      sub={sel && liveDev && liveDev.state !== "ok" ? deviceStatus(liveDev.state).label : device ? sel?.name : `${ALL} (${meta.length} ${meta.length === 1 ? "enchufe" : "enchufes"})`}
+      help={device ? undefined : "La suma de lo que miden los enchufes ahora. No es el consumo de toda la casa: ese sale de la factura."}
     />
     <StatTile label="Hoy" value={today ? kwh(today.kwh) : null} loading={summary.loading} sub={today ? moneyText(today.cost) : undefined} help="Desde las 0 h. El costo usa el precio marginal de la última factura." />
     <StatTile label="Este mes" value={monthAmt ? kwh(monthAmt.kwh) : null} loading={summary.loading} sub={monthAmt ? moneyText(monthAmt.cost) : undefined} />
     {#if !device}
       <StatTile
         label="Proyección del mes"
-        help="Lo consumido hasta hoy llevado a los días que tiene el mes."
+        help="Lo que midieron los enchufes hasta hoy, llevado a los días que tiene el mes. No es la próxima factura: esa incluye toda la casa, cargos fijos e impuestos (Resumen y Facturas)."
         value={summary.data ? (summary.data.forecast.cost != null ? money(summary.data.forecast.cost) : kwh(summary.data.forecast.kwh)) : null}
         prefix={summary.data?.forecast.cost != null}
         loading={summary.loading}
-        sub={summary.data ? (summary.data.forecast.cost != null ? join(kwh(summary.data.forecast.kwh)) : "Sin precio: falta cargar una factura") : undefined}
+        sub={summary.data ? (summary.data.forecast.cost != null ? `${join(kwh(summary.data.forecast.kwh))} · solo lo medido` : "Sin precio: falta cargar una factura") : undefined}
       />
     {:else}
       <StatTile
         label="Parte del consumo del mes"
         value={monthAmt && summary.data ? { v: num(summary.data.month.total.kwh ? (monthAmt.kwh / summary.data.month.total.kwh) * 100 : 0), u: "%" } : null}
         loading={summary.loading}
-        sub={summary.data ? `de ${join(kwh(summary.data.month.total.kwh))} de la casa` : undefined}
+        sub={summary.data ? `de ${join(kwh(summary.data.month.total.kwh))} medidos` : undefined}
       />
     {/if}
   </div>
 
   <section class="panel chart-panel">
     <div class="panel-head">
-      <h2>{isBars ? "Energía" : "Potencia"} · {sel?.name ?? "Toda la casa"}</h2>
+      <h2>{isBars ? "Energía" : "Potencia"} · {sel?.name ?? ALL}</h2>
       <span class="sub">{rangeLabel[range]}</span>
       <span class="grow"></span>
       {#if rangeTotal}
@@ -192,12 +207,12 @@
       {#if history.error && range !== "live"}
         <div class="gap"><Banner text="No se pudo cargar la historia: {history.error}" retry={history.reload} /></div>
       {/if}
-      {#if range !== "live" && history.loading}
+      {#if (range !== "live" && history.loading) || (range === "live" && seed.loading && chart.x.length < 2)}
         <span class="skeleton" style="height: 260px"></span>
       {:else if chart.x.length < 2}
         <Empty
           title={range === "live" ? "Juntando datos" : "Sin datos en este rango"}
-          text={range === "live" ? "El gráfico en vivo arranca cuando abrís la página y guarda los últimos 15 minutos. Llega un dato cada pocos segundos." : "Todavía no hay mediciones guardadas para este equipo en este rango."}
+          text={range === "live" ? "No hay mediciones de los últimos 15 minutos. Llega un dato cada pocos segundos." : "Todavía no hay mediciones guardadas para este equipo en este rango."}
         />
       {:else if showTable && range !== "live"}
         <div class="table-wrap" style="max-height: 320px">
@@ -213,7 +228,7 @@
       {:else}
         <div class:busy={history.busy && range !== "live"}>
           <TimeChart
-            label="{isBars ? 'Energía' : 'Potencia'} de {sel?.name ?? 'toda la casa'}: {rangeLabel[range]}"
+            label="{isBars ? 'Energía' : 'Potencia'} de {sel?.name ?? 'los enchufes, sumados'}: {rangeLabel[range]}"
             x={chart.x}
             {ys}
             {series}
@@ -275,7 +290,7 @@
           {#if summary.data}
             <tfoot>
               <tr>
-                <td colspan="3">Toda la casa</td>
+                <td colspan="3" title="La suma de los enchufes. El consumo de toda la casa sale de la factura.">{ALL}</td>
                 <td class="r">{join(kwh(summary.data.today.total.kwh))}</td>
                 <td class="r">{moneyText(summary.data.today.total.cost)}</td>
                 <td class="r">{join(kwh(summary.data.month.total.kwh))}</td>

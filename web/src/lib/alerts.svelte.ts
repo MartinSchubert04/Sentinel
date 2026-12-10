@@ -61,5 +61,46 @@ export function stateLabel(a: Alert, now = Date.now()): string {
   return "Firing";
 }
 
+// ---------- alertas guardadas antes del glosario (v1.1.0) ----------
+// El historial guarda el título y el valor como estaban al disparar: los de antes de v1.1.0
+// tienen los textos viejos en castellano ("detenida", "Equipo X desconectado"). Se muestran
+// con el término de ahora cuando se puede derivar sin dudas.
+const LEGACY_TEXT: Record<string, string> = {
+  detenida: "stopped",
+  detenido: "stopped",
+  "reiniciándose": "restarting",
+  "con errores": "unhealthy",
+  andando: "running",
+  "en pausa": "paused",
+  "sin respuesta": "no contesta",
+};
+const LEGACY_RULE: Record<string, string> = {
+  "Equipo desconectado": "Host offline",
+  "Temperatura alta": "Temp alta",
+  "App o contenedor parado": "App o container parado",
+  "Enchufe sin respuesta": "Enchufe offline",
+  "Home Assistant desconectado": "Home Assistant offline",
+};
+const LEGACY_TITLE: [RegExp, string][] = [
+  [/^Equipo (.+) desconectado$/, "Host $1 offline"],
+  [/^Enchufe (.+) sin respuesta$/, "Enchufe $1 offline"],
+  [/^Contenedor (.+) de (.+) parado$/, "Container $1 de $2 parado"],
+  [/^Home Assistant desconectado$/, "Home Assistant offline"],
+  [/^Temperatura alta en (.+)$/, "Temp alta en $1"],
+];
+
+export function normalizeLegacy(a: Alert): Alert {
+  const text = LEGACY_TEXT[a.text] ?? a.text;
+  const rule_name = LEGACY_RULE[a.rule_name] ?? a.rule_name;
+  let title = a.title;
+  for (const [re, to] of LEGACY_TITLE)
+    if (re.test(title)) {
+      title = title.replace(re, to);
+      break;
+    }
+  const link = a.link?.replace(/^#\/equipos\b/, "#/hosts");
+  return text === a.text && title === a.title && rule_name === a.rule_name && link === a.link ? a : { ...a, text, title, rule_name, link };
+}
+
 /** "#/hosts/hub" → partes para el link de la UI (los links ya vienen con #). */
 export const alertHref = (a: Alert) => a.link || "#/alertas";

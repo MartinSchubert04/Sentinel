@@ -352,6 +352,10 @@ func TestGuessLevel(t *testing.T) {
 		"todo bien, sin errores":          "info",
 		"Error al leer":                   "info", // "Error" con mayúscula inicial es texto, no nivel
 		"DEBUG mqtt conectado":            "debug",
+		"Error: connect ECONNREFUSED":     "error",
+		"TypeError: x is not a function":  "error",
+		"Uncaught Error: nope":            "error",
+		"ERROR al guardar":                "error",
 	} {
 		if got := guessLevel(msg); got != want {
 			t.Errorf("%q: %s, quería %s", msg, got, want)

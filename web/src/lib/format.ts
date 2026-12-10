@@ -151,3 +151,22 @@ export function pointMs(p: { t?: number; l?: string }): number {
   const [y, m, d] = p.l.split("-").map(Number);
   return new Date(y, (m || 1) - 1, d || 1).getTime();
 }
+
+/** El modelo de la CPU sin lo que sobra: "Intel(R) Core(TM) i5-10400F CPU @ 2.90GHz" →
+ *  "i5-10400F", "AMD Ryzen 7 5800X 8-Core Processor" → "Ryzen 7 5800X",
+ *  "ARMv8 Processor rev 1 (v8l)" → "ARMv8". El nombre completo va en el tooltip. */
+export function shortCpu(name: string): string {
+  const s = name
+    .replace(/\((R|TM|tm|r)\)|[®™]/g, "")
+    .replace(/@.*$/, "")
+    .replace(/\b\d+(st|nd|rd|th) Gen\b/gi, "")
+    .replace(/\bwith Radeon.*$|\bw\/ Radeon.*$/i, "")
+    .replace(/\b\d+-Core\b/gi, "")
+    .replace(/\bProcessor\b.*$/i, "")
+    .replace(/\b(CPU|APU)\b/g, "")
+    .replace(/^\s*(Intel|AMD|Apple|Qualcomm|Broadcom)\b/i, "")
+    .replace(/\bCore\b(?=\s+(i\d|Ultra)\b)/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return s || name.trim();
+}

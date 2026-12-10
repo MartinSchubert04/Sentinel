@@ -148,7 +148,7 @@
     }
     q = next;
     const base = href("logs");
-    history.replaceState(null, "", next ? `${base}?q=${encodeURIComponent(next)}` : base);
+    history.replaceState(history.state, "", next ? `${base}?q=${encodeURIComponent(next)}` : base);
   }
 
   function onfilter(key: string, value: string) {

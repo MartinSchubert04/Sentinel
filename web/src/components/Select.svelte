@@ -20,6 +20,7 @@
     id,
     label,
     compact = false,
+    action = false,
   }: {
     value: T;
     options: Option<T>[];
@@ -30,6 +31,9 @@
     /** Nombre accesible si no hay <label for>. */
     label?: string;
     compact?: boolean;
+    /** Menú de acciones ("Mute…"): se ve como un botón secundario (.btn.sm), con el
+     *  placeholder en el color del texto, no apagado como un campo vacío. */
+    action?: boolean;
   } = $props();
 
   let open = $state(false);
@@ -128,6 +132,7 @@
   type="button"
   class="select-trigger"
   class:compact
+  class:action
   class:open
   class:placeholder={!selected}
   {disabled}
@@ -208,6 +213,21 @@
   }
   .select-trigger:hover {
     border-color: var(--line-strong);
+  }
+  .select-trigger.action {
+    width: auto;
+    height: 24px;
+    gap: 4px;
+    padding: 0 6px 0 8px;
+    font-size: 11.5px;
+    font-weight: 550;
+    color: var(--text);
+  }
+  .select-trigger.action:hover {
+    background: var(--sel);
+  }
+  .action.placeholder .label {
+    color: var(--text);
   }
   .select-trigger.open,
   .select-trigger:focus-visible {
