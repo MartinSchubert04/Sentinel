@@ -272,6 +272,24 @@
      "exclude": "Integraciones (dominio o nombre)"
     },
     "active": 0
+   },
+   {
+    "id": "security_crit",
+    "kind": "security_crit",
+    "enabled": true,
+    "severity": "crit",
+    "threshold": 0,
+    "for": 0,
+    "exclude": [],
+    "title": "Hallazgo de seguridad crit nuevo",
+    "meta": {
+     "kind": "security_crit",
+     "title": "Hallazgo de seguridad crit nuevo",
+     "help": "Un chequeo de Seguridad encontró algo crit que no estaba (no avisa por los accepted). Se resuelve cuando el hallazgo se resuelve o se acepta.",
+     "source": "security",
+     "threshold": false
+    },
+    "active": 0
    }
   ],
   "temp_warn": 80

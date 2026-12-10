@@ -748,3 +748,25 @@ func TestRender(t *testing.T) {
 		t.Fatal("formato es-AR")
 	}
 }
+
+// "Hallazgo de seguridad crit nuevo": dispara por los crit open de security.findings y se
+// resuelve cuando el hallazgo deja de estar open (resuelto o accepted).
+func TestSecurityCrit(t *testing.T) {
+	h := newHarness(t)
+	h.set("alerts.resolve_after", 0)
+	h.event("security.findings", map[string]any{"scan_at": 1, "open": []map[string]any{
+		{"id": "abc", "check": "ts_funnel", "host": "tailnet", "severity": "crit", "title": "Funnel prendido"},
+		{"id": "def", "check": "ssh", "host": "server", "severity": "warn", "title": "SSH acepta contraseñas"},
+	}})
+	h.m.evaluate()
+	a := h.active()
+	if len(a) != 1 || a[0].Title != "Funnel prendido" || a[0].Severity != "crit" || !strings.Contains(a[0].Link, "f=abc") {
+		t.Fatalf("alertas: %+v", a)
+	}
+	h.advance(time.Minute)
+	h.event("security.findings", map[string]any{"scan_at": 2, "open": []map[string]any{}})
+	h.m.evaluate()
+	if a := h.active(); len(a) != 0 {
+		t.Fatalf("no se resolvió: %+v", a)
+	}
+}

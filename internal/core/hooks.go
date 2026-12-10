@@ -29,6 +29,18 @@ var Hooks struct {
 	// HAExtra (billing): bloques `rest:` que se suman al package de Home Assistant de un
 	// equipo (la tarifa). Las rutas son relativas a la dirección de Sentinel.
 	HAExtra func() []HARest
+	// AgentSecurity (security): hosts lo llama en cada push de un agente remoto con lo que
+	// trajo en AgentPayload.Security (nil si no trajo nada) y pone lo que devuelve en
+	// AgentResponse.Security (si hay que pedirle los hechos de seguridad).
+	AgentSecurity func(id string, facts *SecurityFacts) bool
+	// HomeSecurity (home): versión de Home Assistant, updates disponibles (update.*),
+	// integraciones caídas y si el usuario del token es admin. nil si home no está.
+	HomeSecurity func() HomeFacts
+	// NetScanPorts (net): escanea los puertos de un equipo de la red (nmap -F), como el botón
+	// de Red. Error si ya hay un escaneo corriendo, si no hay nmap o si el equipo no existe.
+	NetScanPorts func(ctx context.Context, deviceID string) error
+	// Listen (server): las direcciones ip:puerto donde escucha Sentinel.
+	Listen func() []string
 }
 
 // PowerAvg es la potencia promedio de un período: la del enchufe y, si el equipo la informó,

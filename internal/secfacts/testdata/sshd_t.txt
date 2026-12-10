@@ -1,0 +1,10 @@
+port 22
+port 2222
+addressfamily any
+listenaddress [::]:22
+passwordauthentication yes
+permitrootlogin without-password
+kbdinteractiveauthentication no
+pubkeyauthentication yes
+permitemptypasswords no
+usepam yes

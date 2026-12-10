@@ -1,0 +1,6 @@
+Listing...
+openssl/jammy-updates,jammy-security 3.0.2-0ubuntu1.15 amd64 [upgradable from: 3.0.2-0ubuntu1.14]
+libssl3/jammy-updates,jammy-security 3.0.2-0ubuntu1.15 amd64 [upgradable from: 3.0.2-0ubuntu1.14]
+curl/jammy-updates 7.81.0-1ubuntu1.17 amd64 [upgradable from: 7.81.0-1ubuntu1.16]
+docker-ce/jammy 5:27.3.1-1~ubuntu.22.04~jammy amd64 [upgradable from: 5:27.3.0-1~ubuntu.22.04~jammy]
+tzdata/stable-security 2024a-0+deb12u1 all [upgradable from: 2023c-5]

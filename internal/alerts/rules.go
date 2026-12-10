@@ -30,7 +30,7 @@ type kindDef struct {
 	Kind        string  `json:"kind"`
 	Title       string  `json:"title"`
 	Help        string  `json:"help"`
-	Source      string  `json:"source"` // hosts | power | apps | home | billing | logs
+	Source      string  `json:"source"` // hosts | power | apps | home | billing | security | logs
 	Unit        string  `json:"unit,omitempty"`
 	Threshold   bool    `json:"threshold"` // tiene umbral editable
 	Min         float64 `json:"min,omitempty"`
@@ -102,6 +102,10 @@ var kinds = []kindDef{
 	{Kind: "ha_integrations", Title: "Integración de HA caída", Source: "home", Exclude: "Integraciones (dominio o nombre)",
 		Help:        "Una integración de Home Assistant no arrancó (error al configurar, reintentando...) durante \"For\".",
 		defaultRule: def("ha_integrations", "warn", true, 0, 5*minute)},
+	{Kind: "security_crit", Title: "Hallazgo de seguridad crit nuevo", Source: "security", Exclude: "Hallazgos (host, título o check, con *)",
+		Help: "Un chequeo de Seguridad encontró algo crit que no estaba (no avisa por los accepted). Se resuelve cuando el " +
+			"hallazgo se resuelve o se acepta.",
+		defaultRule: def("security_crit", "crit", true, 0, 0)},
 	{Kind: logsKind, Title: "Patrón en logs", Source: "logs", Unit: "líneas", Threshold: true, Min: 0, Max: 1000000,
 		Hysteresis: "Se resuelve cuando la cantidad en la ventana vuelve a estar en el umbral o debajo.", hyst: fixed(0),
 		Help: "Cuenta las líneas nuevas que encuentra una búsqueda de Logs (misma sintaxis, por ejemplo " +
@@ -529,6 +533,21 @@ func (w *world) conds(r Rule, env evalEnv) (out []cond, ready bool) {
 			c.Limit = "tope " + fmtNum(*sub.CapKWh, 0) + " kWh"
 		}
 		return []cond{c}, true
+
+	case "security":
+		if w.security == nil {
+			return nil, false
+		}
+		for _, f := range w.security.Open {
+			if f.Severity != "crit" || r.excluded(f.Host, f.Title, f.Check) {
+				continue
+			}
+			link := "#/seguridad?f=" + url.QueryEscape(f.ID)
+			out = append(out, cond{Key: key(f.ID), Subject: f.Host, Title: f.Title, Link: link,
+				Text: "crit en " + f.Host, On: true})
+		}
+		// Los que no aparecen se resolvieron o se aceptaron: el motor los resuelve.
+		return out, true
 
 	case "logs":
 		lc := w.logs[r.ID]

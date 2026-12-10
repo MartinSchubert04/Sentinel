@@ -29,6 +29,8 @@ type world struct {
 
 	subsidy *subsidySnap
 
+	security *securitySnap
+
 	logs map[string]*logCounter // regla de logs -> contador
 }
 
@@ -120,6 +122,18 @@ type homeHealth struct {
 	BatteryLow float64 `json:"battery_low"`
 }
 
+// securitySnap es el topic security.findings: los hallazgos open.
+type securitySnap struct {
+	ScanAt int64 `json:"scan_at"`
+	Open   []struct {
+		ID       string `json:"id"`
+		Check    string `json:"check"`
+		Host     string `json:"host"`
+		Severity string `json:"severity"`
+		Title    string `json:"title"`
+	} `json:"open"`
+}
+
 type subsidySnap struct {
 	From         string  `json:"from"`
 	To           string  `json:"to"`
@@ -169,6 +183,11 @@ func (w *world) take(topic string, raw []byte, now time.Time) {
 		if json.Unmarshal(raw, &h) == nil {
 			w.home = &h
 			w.updateBaseline()
+		}
+	case topic == "security.findings":
+		var s securitySnap
+		if json.Unmarshal(raw, &s) == nil {
+			w.security = &s
 		}
 	case topic == "billing.subsidy":
 		var s subsidySnap

@@ -1,0 +1,10 @@
+{
+  "BackendState": "Running",
+  "Self": {"HostName": "server", "DNSName": "server.example.ts.net.", "OS": "linux", "KeyExpiry": "2026-12-12T00:00:00Z", "Online": true},
+  "Peer": {
+    "nodekey:a": {"HostName": "hub", "DNSName": "hub.example.ts.net.", "OS": "linux", "KeyExpiry": "2026-12-20T00:00:00Z", "Online": true},
+    "nodekey:b": {"HostName": "laptop", "DNSName": "laptop.example.ts.net.", "OS": "windows", "KeyExpiry": "2026-11-01T00:00:00Z", "Expired": true},
+    "nodekey:c": {"HostName": "phone", "DNSName": "phone.example.ts.net.", "OS": "android"},
+    "nodekey:d": {"HostName": "amigo-nas", "DNSName": "amigo-nas.example.ts.net.", "OS": "linux", "ShareeNode": true, "KeyExpiry": "2026-12-11T00:00:00Z"}
+  }
+}

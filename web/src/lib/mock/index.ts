@@ -13,6 +13,7 @@ import { homeEntity, homeHandle, homeTick } from "./home";
 import { netHandle, netLoop } from "./net";
 import * as L from "./logs";
 import { alertsActive, alertsHandle } from "./alerts";
+import { securityHandle, securityLoop } from "./security";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -730,6 +731,8 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
 
   const al = alertsHandle(method, p, q, body, D.settings, () => publish("alerts.active", alertsActive()));
   if (al) return json(al.body, al.status);
+  const sec = securityHandle(method, p, q, body, D.settings, publish);
+  if (sec) return json(sec.body, sec.status);
   const h = homeHandle(p, q);
   if (h) return json(h.body, h.status);
   const n = await netHandle(method, p, q, body);
@@ -774,6 +777,7 @@ export function install() {
   setInterval(homeLoop, 3000);
   netLoop(publish, watching);
   publish("alerts.active", alertsActive());
+  securityLoop(publish, D.settings);
   setInterval(() => publish("alerts.active", alertsActive()), 15_000);
   L.tailLoop(
     () => [...sources].filter((s) => s.readyState === 1).flatMap((s) => s.topics),

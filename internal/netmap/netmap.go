@@ -217,6 +217,8 @@ func New(env core.Env) core.Module {
 	if env.Settings != nil && env.Settings.OnChange != nil {
 		env.Settings.OnChange("net.", m.onSetting)
 	}
+	// Seguridad: "Escanear puertos de toda la LAN" usa el mismo escaneo a pedido.
+	core.Hooks.NetScanPorts = func(ctx context.Context, id string) error { _, err := m.scanPorts(ctx, id); return err }
 	return m
 }
 

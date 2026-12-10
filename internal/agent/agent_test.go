@@ -53,7 +53,7 @@ func TestEncodeMatchesStd(t *testing.T) {
 	p.Logs = []core.LogLine{{TS: 1, Host: "hub", Source: "journald", Level: "info", Msg: "hola"}}
 	for _, withOptional := range []bool{true, false} {
 		if !withOptional {
-			p.Metrics.TempC, p.Metrics.CPUW, p.Metrics.GPU, p.Metrics.FanRPM, p.Detail, p.Logs = nil, nil, nil, nil, nil, nil
+			p.Metrics.TempC, p.Metrics.CPUW, p.Metrics.GPU, p.Metrics.FanRPM, p.Detail, p.Logs, p.Security = nil, nil, nil, nil, nil, nil, nil
 		}
 		mine, err := appendPayload(nil, &p)
 		if err != nil {
@@ -75,7 +75,7 @@ func TestEncodeAllocs(t *testing.T) {
 	var p core.AgentPayload
 	n := 0.0
 	fill(reflect.ValueOf(&p).Elem(), &n)
-	p.Detail, p.Logs = nil, nil
+	p.Detail, p.Logs, p.Security = nil, nil, nil
 	buf := make([]byte, 0, 4096)
 	if a := testing.AllocsPerRun(100, func() { buf, _ = appendPayload(buf[:0], &p) }); a != 0 {
 		t.Fatalf("appendPayload asigna %v veces", a)
@@ -86,7 +86,7 @@ func BenchmarkEncodeHand(b *testing.B) {
 	var p core.AgentPayload
 	n := 0.0
 	fill(reflect.ValueOf(&p).Elem(), &n)
-	p.Detail, p.Logs = nil, nil
+	p.Detail, p.Logs, p.Security = nil, nil, nil
 	buf := make([]byte, 0, 4096)
 	b.ReportAllocs()
 	for b.Loop() {
@@ -98,7 +98,7 @@ func BenchmarkEncodeStd(b *testing.B) {
 	var p core.AgentPayload
 	n := 0.0
 	fill(reflect.ValueOf(&p).Elem(), &n)
-	p.Detail, p.Logs = nil, nil
+	p.Detail, p.Logs, p.Security = nil, nil, nil
 	b.ReportAllocs()
 	for b.Loop() {
 		json.Marshal(&p)
@@ -360,5 +360,48 @@ func TestGuessLevel(t *testing.T) {
 		if got := guessLevel(msg); got != want {
 			t.Errorf("%q: %s, quería %s", msg, got, want)
 		}
+	}
+}
+
+// El server pide la seguridad: el agente la junta aparte, la manda una vez y, si el push falla,
+// la vuelve a mandar en el siguiente.
+func TestSecurityFacts(t *testing.T) {
+	l := newLoop("hub", 2*time.Second, sysinfo.Options{})
+	defer l.close()
+	release := make(chan struct{})
+	l.sec.collect = func(ctx context.Context) *core.SecurityFacts {
+		<-release
+		return &core.SecurityFacts{OS: "linux", SSH: &core.SSHFacts{PasswordAuth: "no"}}
+	}
+	if p := l.build(); p.Security != nil {
+		t.Fatal("mandó seguridad sin que la pidan")
+	}
+	l.apply(core.AgentResponse{Interval: 10, Security: true})
+	if p := l.build(); p.Security != nil {
+		t.Fatal("no esperó a que termine de juntar")
+	}
+	close(release)
+	var p *core.AgentPayload
+	for i := 0; i < 100; i++ {
+		if p = l.build(); p.Security != nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if p.Security == nil || p.Security.SSH.PasswordAuth != "no" {
+		t.Fatalf("no llegó la seguridad: %+v", p.Security)
+	}
+	// push fallido: se reintenta lo mismo
+	if p = l.build(); p.Security == nil {
+		t.Fatal("se perdió la seguridad después de un push fallido")
+	}
+	b, err := appendPayload(nil, p)
+	if err != nil || !strings.Contains(string(b), `"security":{`) {
+		t.Fatalf("JSON sin security: %s %v", b, err)
+	}
+	l.delivered()
+	l.apply(core.AgentResponse{Interval: 10})
+	if p = l.build(); p.Security != nil {
+		t.Fatal("la volvió a mandar después de entregarla")
 	}
 }

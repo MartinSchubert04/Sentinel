@@ -1,0 +1,19 @@
+{
+  "Id": "aaaa",
+  "Name": "/db",
+  "Image": "sha256:1111",
+  "State": {"Status": "running", "Health": {"Status": "unhealthy"}},
+  "Config": {"Image": "postgres:latest", "User": "", "Labels": {"com.docker.compose.project": "app", "com.docker.compose.project.working_dir": "/srv/app"}},
+  "HostConfig": {
+    "Privileged": true,
+    "NetworkMode": "app_default",
+    "CapAdd": ["CAP_SYS_ADMIN", "NET_BIND_SERVICE"],
+    "RestartPolicy": {"Name": ""},
+    "PortBindings": {"5432/tcp": [{"HostIp": "", "HostPort": "5432"}]}
+  },
+  "Mounts": [
+    {"Source": "/var/run/docker.sock", "Destination": "/var/run/docker.sock", "RW": false},
+    {"Source": "/srv/app/data", "Destination": "/var/lib/postgresql/data", "RW": true}
+  ],
+  "NetworkSettings": {"Ports": {"5432/tcp": [{"HostIp": "0.0.0.0", "HostPort": "5432"}, {"HostIp": "::", "HostPort": "5432"}], "8080/tcp": null}}
+}

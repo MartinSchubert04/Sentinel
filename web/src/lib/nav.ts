@@ -1,6 +1,6 @@
 // Secciones de la sidebar y de la paleta (Ctrl+K). Cada una aparece si el server tiene su
 // módulo (/api/core/info → modules).
-import { LayoutDashboard, Zap, Server, LayoutGrid, House, Network, ScrollText, Bell, Settings, ReceiptText } from "@lucide/svelte";
+import { LayoutDashboard, Zap, Server, LayoutGrid, House, Network, ScrollText, Bell, Settings, ReceiptText, Shield } from "@lucide/svelte";
 import type { Component } from "svelte";
 
 export interface NavItem {
@@ -22,6 +22,7 @@ export const NAV: NavItem[] = [
   { id: "red", label: "Red", icon: Network, path: ["red"], module: "net" },
   { id: "apps", label: "Apps", icon: LayoutGrid, path: ["apps"], module: "apps" },
   { id: "logs", label: "Logs", icon: ScrollText, path: ["logs"], module: "logs" },
+  { id: "seguridad", label: "Seguridad", icon: Shield, path: ["seguridad"], module: "security" },
   { id: "alertas", label: "Alertas", icon: Bell, path: ["alertas"], module: "alerts" },
 ];
 
@@ -37,6 +38,7 @@ export const SETTINGS_TABS: { id: string; label: string; module?: string }[] = [
   { id: "net", label: "Red", module: "net" },
   { id: "apps", label: "Apps", module: "apps" },
   { id: "logs", label: "Logs", module: "logs" },
+  { id: "security", label: "Seguridad", module: "security" },
   { id: "alerts", label: "Alertas", module: "alerts" },
   { id: "apariencia", label: "Theme" },
   { id: "datos", label: "Datos" },

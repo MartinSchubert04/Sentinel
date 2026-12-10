@@ -45,6 +45,8 @@ internal/logs/         ingesta (journald y Docker de cada equipo, Sentinel) + FT
 internal/home/         Hogar: Home Assistant por WebSocket, solo lectura                     (v0.4)
 internal/alerts/       alertas: reglas sobre los topics de los otros módulos, avisos (HA, ntfy, webhook, WhatsApp, Telegram)
 internal/netmap/       Red (módulo net): inventario de equipos, tipo, mapa, DNS por equipo, conexiones del server (v0.5)
+internal/security/     Seguridad: chequeos de solo lectura → hallazgos (score, accept, resolved)
+internal/secfacts/     lo que lee Seguridad de un equipo (Linux, Windows, Docker); lo usan el server y el agente
 web/                   Svelte; `npm run build` deja web/dist, que embebe internal/server
 deploy/                Dockerfile de build, sentinel.service, install.sh, ejemplos
 ```
@@ -295,7 +297,8 @@ firing\|silenced\|acknowledged\|resolved}`. `Rule`: `{id, kind, name?, enabled, 
 threshold, for (s), window? (s), query?, exclude: []}`.
 
 **Qué escucha.** Solo topics baratos, que los módulos publican igual: `hosts.live.` y
-`hosts.removed`, `power.live`, `apps.states`, `home.health`, `billing.subsidy` y un
+`hosts.removed`, `power.live`, `apps.states`, `home.health`, `billing.subsidy`,
+`security.findings` (regla "Hallazgo de seguridad crit nuevo", prendida, se puede apagar) y un
 `logs.tail.<búsqueda>.` por regla de logs (el filtro se aplica en memoria a lo que entra). No
 se suscribe a `hosts.detail` (haría que los agentes manden el detalle), `apps.stats`,
 `home.states` ni `home.entity`. Evalúa cada `alerts.interval` y, con un segundo de espera,
@@ -314,6 +317,80 @@ se manda después; las críticas pasan si `quiet_crit`). El link es `alerts.base
 `https://<nombre de Tailscale>` (`core.Hooks.TailnetHost`). Historia en `alerts_history` (borra
 lo resuelto de más de `alerts.history_days` y, si falta lugar, lo más viejo resuelto).
 
+### security (Seguridad)
+Solo mira: no cambia nada en ningún equipo. Corre al arrancar (1 minuto después), cada
+`security.every` (6 h) y con "Escanear ahora". Lo caro (puertos de toda la LAN, CVEs) solo a
+pedido.
+
+| Método y ruta | Qué |
+|---|---|
+| GET `/api/security/summary` | `Summary`: `{score, grade, how, counts: {ok, info, warn, crit}, accepted, checks, last_scan: {started, ended, trigger, took_ms} \| null, next_at?, running, every, lan_scan: {available, running, done, total, started?, ended?, error?}, cve: {tool, running, last_at?, error?}, agents_pending}` |
+| GET `/api/security/findings?severity=&category=&host=&state=open\|accepted\|resolved\|all` | `[Finding]`: `severity` es mínima; sin `state`, todos |
+| GET `/api/security/checks` | `[Check]`: todo lo que se mira, también lo que está bien |
+| POST `/api/security/scan` | sin cuerpo: escaneo normal; `{lan_ports: true}`: puertos de toda la LAN; `{cves: true}`: CVEs de las imágenes. 202 con el resumen; 503 si falta nmap o trivy/grype |
+| POST `/api/security/findings/{id}/accept` | `{reason}` (obligatorio, hasta 300 caracteres) → el hallazgo; 400 sin motivo, 404 si no existe |
+| POST `/api/security/findings/{id}/unaccept` | → el hallazgo |
+| topic `security.summary` | el resumen, cuando cambia (escaneo, accept, progreso de la LAN) |
+| topic `security.findings` | `{scan_at, open: [{id, check, category, host, severity, title, link}]}`: lo escucha Alertas |
+
+`Finding`: `{id, check, category: server\|docker\|net\|tailscale\|home\|sentinel\|agents, host,
+resource, severity: info\|warn\|crit, title, detail, fix, command?, link?, first_seen,
+last_seen, state: open\|accepted\|resolved, resolved_at?, accepted_at?, accepted_reason?}`. El
+id es estable (hash de check, host y recurso): si algo se arregla queda resolved y, si vuelve,
+se reabre con la primera vez de antes (y sigue accepted si lo estaba). `Check`: `{id, title,
+source, category, host, result: ok\|info\|warn\|crit\|skip\|error, note, ran_at, open}`. Un
+chequeo que no se pudo hacer (skip o error) no toca los hallazgos que había.
+
+**Score**: `100 − 25·crit − 8·warn − min(info, 10)` contando los open (los accepted no
+cuentan); A desde 90, B desde 75, C desde 60, D desde 40, F debajo.
+
+**Tablas**: `security_findings` (borra los resueltos de más de `security.history_days` y, si
+falta lugar, los resueltos más viejos), `security_checks`, `security_facts` (el último informe
+de cada agente) y `security_kv`. Settings: `security.every`, `security.image_max_age_days`
+(90), `security.new_device_days` (7), `security.key_expiry_days` (14), `security.history_days`
+(90).
+
+**De dónde sale cada cosa.** El server corre como root con `ProtectSystem=strict`, así que lee
+lo mismo que un admin pero no escribe. Los agentes juntan lo mismo (`internal/secfacts`) y lo
+mandan en el push; el agente de Linux corre con `DynamicUser`, así que lo que necesita root
+(`/etc/shadow`, `nft`, `iptables`) queda en skip y se dice por qué.
+
+| Check | Categoría | Qué marca | Fuente |
+|---|---|---|---|
+| `listen` | Server/Agentes | puertos en todas las interfaces o en la LAN: crit telnet y la API de Docker sin TLS, warn FTP/VNC/RDP/SMB y bases de datos, info MQTT y UPnP; el resto junto como info. Localhost, Tailscale y docker0 no cuentan | `ss -Htulpn` (sin ss, `/proc/net/tcp*`); Windows: `Get-NetTCPConnection` |
+| `ssh` | Server/Agentes | `PasswordAuthentication yes` y `KbdInteractive` (warn), `PermitRootLogin yes` (warn; crit si además acepta contraseñas), `PermitEmptyPasswords` (crit) | `sshd -T` o `sshd_config` + `sshd_config.d` (Include, gana el primero) |
+| `firewall` | Server/Agentes | sin firewall o con entrada abierta (warn) | `ufw.conf`, `nft list ruleset`, `iptables -S INPUT`; Windows: `Get-NetFirewallProfile` |
+| `intrusion` | Server | SSH expuesto sin fail2ban ni CrowdSec (info) | `/proc/*/comm`, socket de fail2ban |
+| `updates` | Server/Agentes | de seguridad pendientes (warn), otras (info), sin unattended-upgrades (info), reinicio pendiente (warn) | `apt list --upgradable` (sin `apt update`), update-notifier, `apt.conf.d`, `/var/run/reboot-required`; Windows: claves RebootRequired |
+| `kernel` | Server/Agentes | hay un kernel más nuevo instalado que el que corre | `/proc/sys/kernel/osrelease` y `/boot/vmlinuz-*` |
+| `users` | Server/Agentes | otro usuario con UID 0 (crit), usuario con shell y contraseña vacía (crit). Nunca se lee ni se guarda un hash: solo si el campo está vacío | `/etc/passwd`, `/etc/shadow` |
+| `files` | Server/Agentes | `secrets.json` de Sentinel legible por el grupo u otros, `.env` de un proyecto de compose legible por otros (warn). Solo permisos y ruta, nunca el contenido | `stat` |
+| `disk` | Server/Agentes | disco raíz ≥ 90 % (warn) o ≥ 97 % (crit) | `hosts.live` |
+| `time` | Server/Agentes | hora sin sincronizar (warn) | timesyncd, `timedatectl`, `chronyc` |
+| `defender` | Agentes (Windows) | Defender apagado, sin tiempo real o firmas de más de 7 días | `Get-MpComputerStatus` |
+| `docker_privileged` | Docker | `privileged` (warn) | API de Docker (solo GET, por el socket) |
+| `docker_sock` | Docker | docker.sock montado sin socket-proxy (warn; `:ro` no alcanza) | Mounts |
+| `docker_net` | Docker | `network_mode: host` (info), `cap_add` peligrosas (warn) | HostConfig |
+| `docker_root` | Docker | containers que corren como root (info, uno solo para todos) | Config.User |
+| `docker_images` | Docker | `:latest` de más de `security.image_max_age_days` (info) | `/images/json` |
+| `docker_health` | Docker | unhealthy (warn), sin restart policy (info) | State.Health, RestartPolicy |
+| `docker_ports` | Docker | bases de datos y paneles de admin publicados en 0.0.0.0 (warn) | puertos publicados |
+| `docker_cves` / `cve_tool` | Docker | CVEs críticas (crit) o altas (warn) por imagen, a pedido; sin trivy ni grype, un info con cómo instalarlo (Sentinel no lo instala) | `trivy image` o `grype` |
+| `net_ports` | Red | puertos riesgosos del último escaneo de cada equipo: la misma tabla que `listen` (SMB en una PC o un NAS, info), HTTP sin TLS (info) | topic `net.devices` |
+| `net_new` / `net_unknown` | Red | equipos vistos por primera vez en `security.new_device_days`, equipos sin nombre ni fabricante ni tipo (info) | `net.devices` |
+| `net_scan` | Red | cuántos equipos tienen escaneo de puertos; "Escanear puertos de toda la LAN" corre `nmap -F` de a un equipo, con 2 s entre equipos (`core.Hooks.NetScanPorts`) | `net.devices`, Red |
+| `net_router` | Red | siempre skip: desde adentro de la LAN no se puede saber si la admin del router se ve desde internet | — |
+| `ts_keys` | Tailscale | llaves vencidas o que vencen en `security.key_expiry_days` (warn; la del server en menos de 3 días, crit) | `tailscale status --json` |
+| `ts_shared` | Tailscale | nodos compartidos desde otro tailnet (info) | `ShareeNode` |
+| `ts_funnel` / `ts_serve` | Tailscale | Funnel prendido (crit); lo que publica serve (nota) | `tailscale serve status --json` |
+| `ha_version` / `ha_updates` | Home Assistant | update de Core (warn), otros updates (info) | módulo Hogar (`core.Hooks.HomeSecurity`) |
+| `ha_integrations` | Home Assistant | integraciones con error (info) | config entries |
+| `ha_users` | Home Assistant | el token de Sentinel es de un admin (warn) | `auth/current_user` |
+| `sentinel_listen` / `sentinel_login` | Sentinel | escucha fuera de localhost, docker0 y Tailscale (info) y, como no tiene login, warn | `--listen` (`core.Hooks.Listen`) |
+| `sentinel_hosts` | Sentinel | `*` o IPs públicas en `core.allowed_hosts` (warn) | setting |
+| `sentinel_agents` | Sentinel | agentes con versión vieja (info; otra major o minor, warn) | `hosts.live` |
+| `agent_report` | Agentes | el agente no manda el informe de seguridad: "actualizalo" (info) | push del agente |
+
 ### compat
 `GET /api/live` con el formato de consumo-pc (lo leen sensores REST de Home Assistant). Para
 equipos nuevos, mejor `/api/hosts/{id}/ha` y su package.
@@ -327,12 +404,20 @@ el equipo en Settings → Hosts), cuerpo JSON (gzip si `Content-Encoding: gzip`)
 { "id": "hub", "hostname": "...", "os": "linux", "arch": "arm64", "version": "0.2.0",
   "ts": 1765000000, "metrics": { ...resumen: cpu, ram, temp, red, disco, carga... },
   "detail": { ...solo si el server lo pidió: núcleos, procesos, discos, sensores... },
-  "logs": [ core.LogLine ... ] }
+  "logs": [ core.LogLine ... ],
+  "security": { ...solo si el server lo pidió: core.SecurityFacts... } }
 ```
 
-Respuesta: `{ "interval": 10, "detail": false, "logs": true }`. El server le dice al agente
+Respuesta: `{ "interval": 10, "detail": false, "logs": true, "security": false }`. El server le dice al agente
 cada cuánto mandar y si hace falta el detalle (solo cuando alguien mira ese equipo en la UI):
 así el agente casi no hace nada la mayor parte del tiempo.
+
+`security` (opcional, desde v1.2) pide el informe de seguridad (`core.SecurityFacts`: puertos,
+sshd, firewall, updates, usuarios sin hashes, permisos de archivos, Defender en Windows). El
+server lo pide cuando no tiene uno de menos de `security.every` o hubo un "Escanear ahora"; el
+agente lo junta en segundo plano (en Windows tarda unos 20 s) y lo manda en el push siguiente.
+Un agente viejo ignora el campo y no manda nada: después de 3 pedidos y 5 minutos aparece el
+hallazgo "el agente no informa seguridad, actualizalo".
 
 `logs` sigue al setting `hosts.logs` (prendido por defecto). Con logs, el agente lee
 `journalctl -f -o json` (sigue desde el último cursor aceptado) y, cada 5 s como mucho, los

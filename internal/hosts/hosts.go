@@ -288,11 +288,17 @@ func (m *Module) acceptFrom(p core.AgentPayload, addr string) core.AgentResponse
 		// Home Assistant lo leyó hace poco: el detalle cada tanto, sin apurar al agente.
 		detail = m.haWants(p.ID)
 	}
-	return core.AgentResponse{
+	resp := core.AgentResponse{
 		Interval: iv,
 		Detail:   detail,
 		Logs:     store.Bool(m.env.Settings, "hosts.logs", true),
 	}
+	// Seguridad: el módulo security decide cuándo pedir los hechos y los recibe (el server
+	// mismo los junta en proceso, sin pasar por acá).
+	if sec := core.Hooks.AgentSecurity; sec != nil && p.ID != LocalID {
+		resp.Security = sec(p.ID, p.Security)
+	}
+	return resp
 }
 
 // Summary es lo que va en GET /api/hosts y en el topic hosts.live.<id>.

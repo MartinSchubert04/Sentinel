@@ -71,7 +71,7 @@
     { value: "warn", label: "Warn" },
     { value: "crit", label: "Crit" },
   ];
-  const SOURCE_MODULE: Record<string, string> = { hosts: "hosts", power: "power", apps: "apps", home: "home", billing: "billing", logs: "logs" };
+  const SOURCE_MODULE: Record<string, string> = { hosts: "hosts", power: "power", apps: "apps", home: "home", billing: "billing", security: "security", logs: "logs" };
 
   function addLogRule() {
     const base = doc.data!.logs_rule;

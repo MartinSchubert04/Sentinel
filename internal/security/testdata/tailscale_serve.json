@@ -1,0 +1,5 @@
+{
+  "TCP": {"443": {"HTTPS": true}},
+  "Web": {"server.example.ts.net:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8787"}}}},
+  "AllowFunnel": {"server.example.ts.net:443": true}
+}

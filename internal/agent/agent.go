@@ -12,7 +12,8 @@
 //     los logs, mientras hosts.logs está activo): journald con journalctl y los contenedores
 //     de Docker por su socket, cada 5 s como mucho (ver docker.go).
 //   - Cliente HTTP/1.1 mínimo con keep-alive en vez de net/http.
-//   - Sin goroutines propias salvo la que lee journalctl mientras se piden logs.
+//   - Sin goroutines propias salvo la que lee journalctl mientras se piden logs y la que junta
+//     los hechos de seguridad cuando el server los pide (cada security.every, unos segundos).
 //   - GOMAXPROCS=1 y la memoria del detalle devuelta al sistema apenas se manda.
 //   - Si el server no responde: reintentos con espera creciente, el detalle se deja de medir
 //     y los logs se cortan (se retoman desde el cursor de journald), así no crece la memoria.
@@ -33,6 +34,7 @@ import (
 	"time"
 
 	"github.com/MartinSchubert04/sentinel/internal/core"
+	"github.com/MartinSchubert04/sentinel/internal/secfacts"
 	"github.com/MartinSchubert04/sentinel/internal/sysinfo"
 )
 
@@ -199,6 +201,47 @@ type loop struct {
 	pending  []core.LogLine // logs mandados y todavía no confirmados
 	freeOS   bool           // devolver la memoria después de cada detalle (solo en modo agente)
 	logsErr  string         // último error al arrancar los logs (para no repetirlo)
+	sec      secJob         // hechos de seguridad pedidos por el server
+}
+
+// secJob junta los hechos de seguridad en otra goroutine (tardan unos segundos: apt list,
+// PowerShell) para no atrasar los pushes; van en el primer push después de que terminan.
+type secJob struct {
+	running bool
+	done    chan *core.SecurityFacts
+	ready   *core.SecurityFacts // listos, esperando a que el server confirme el push
+	collect func(context.Context) *core.SecurityFacts
+}
+
+func (j *secJob) start() {
+	if j.running || j.ready != nil {
+		return
+	}
+	j.running = true
+	if j.done == nil {
+		j.done = make(chan *core.SecurityFacts, 1)
+	}
+	collect := j.collect
+	if collect == nil {
+		collect = func(ctx context.Context) *core.SecurityFacts { return secfacts.Collect(ctx, secfacts.Options{}) }
+	}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+		defer cancel()
+		j.done <- collect(ctx)
+	}()
+}
+
+// take devuelve los hechos si ya están (sin esperar).
+func (j *secJob) take() *core.SecurityFacts {
+	if j.running {
+		select {
+		case f := <-j.done:
+			j.running, j.ready = false, f
+		default:
+		}
+	}
+	return j.ready
 }
 
 func newLoop(id string, interval time.Duration, opts sysinfo.Options) *loop {
@@ -225,6 +268,7 @@ func (l *loop) build() *core.AgentPayload {
 	if l.detail {
 		p.Detail = l.r.Detail()
 	}
+	p.Security = l.sec.take()
 	p.Logs = nil
 	if l.logs {
 		if !l.tail.running() && len(l.pending) == 0 { // journalctl terminó solo: se retoma del cursor
@@ -242,6 +286,9 @@ func (l *loop) build() *core.AgentPayload {
 
 // delivered: el server aceptó el push.
 func (l *loop) delivered() {
+	if l.p.Security != nil {
+		l.sec.ready = nil // el server ya los tiene
+	}
 	if len(l.pending) > 0 {
 		l.tail.commit()
 		clear(l.pending) // que el GC suelte los strings
@@ -256,6 +303,9 @@ func (l *loop) apply(r core.AgentResponse) {
 	}
 	l.detail = r.Detail
 	l.setLogs(r.Logs)
+	if r.Security {
+		l.sec.start()
+	}
 }
 
 func (l *loop) setLogs(on bool) {

@@ -870,7 +870,7 @@ export interface AlertKind {
   kind: string;
   title: string;
   help: string;
-  source: "hosts" | "power" | "apps" | "home" | "billing" | "logs";
+  source: "hosts" | "power" | "apps" | "home" | "billing" | "security" | "logs";
   unit?: string;
   threshold: boolean;
   min?: number;
@@ -1205,4 +1205,84 @@ export interface NetMapEdge {
 export interface NetMap {
   nodes: NetMapNode[];
   edges: NetMapEdge[];
+}
+
+// ---------- seguridad (internal/security) ----------
+
+export type SecSeverity = "ok" | "info" | "warn" | "crit";
+export type SecCategory = "server" | "docker" | "net" | "tailscale" | "home" | "sentinel" | "agents";
+export type SecState = "open" | "resolved" | "accepted";
+
+/** Un hallazgo de un chequeo (GET /api/security/findings). */
+export interface SecurityFinding {
+  /** Estable: hash de check|host|resource. */
+  id: string;
+  /** Id del chequeo ("ssh", "docker_sock", "ts_funnel"). */
+  check: string;
+  category: SecCategory;
+  /** Id del host ("server", "hub") o del recurso (equipo de la red, "tailnet", "home-assistant", "sentinel"). */
+  host: string;
+  /** "tcp/22", nombre del container, "" si es del host entero. */
+  resource: string;
+  /** En la práctica info | warn | crit (ok vive en Checks). */
+  severity: SecSeverity;
+  title: string;
+  detail: string;
+  fix: string;
+  /** Comando copiable (puede tener varias líneas). */
+  command?: string;
+  /** Ruta de la UI relacionada ("#/hosts/hub", "#/red"). */
+  link?: string;
+  first_seen: number;
+  last_seen: number;
+  state: SecState;
+  resolved_at?: number;
+  accepted_at?: number;
+  accepted_reason?: string;
+}
+
+/** Lo que se miró, con su resultado (GET /api/security/checks). */
+export interface SecurityCheck {
+  id: string;
+  category: SecCategory;
+  host: string;
+  /** "SSH (sshd)" */
+  title: string;
+  /** De dónde sale el dato. */
+  source: string;
+  /** skip = no aplica o no se pudo mirar sin cambiar nada. */
+  result: SecSeverity | "skip" | "error";
+  note?: string;
+  /** Hallazgos abiertos de ese check en ese host. */
+  open: number;
+  /** ms, 0 si nunca. */
+  ran_at: number;
+}
+
+/** GET /api/security/summary y el topic security.summary. */
+export interface SecuritySummary {
+  /** 0..100: 100 − 25×crit − 8×warn − min(info, 10), solo hallazgos open. */
+  score: number;
+  grade: "A" | "B" | "C" | "D" | "F";
+  /** Cómo se calcula, en castellano. */
+  how: string;
+  /** ok = checks en ok; info/warn/crit = hallazgos open (sin los accepted). */
+  counts: { ok: number; info: number; warn: number; crit: number };
+  accepted: number;
+  checks: number;
+  last_scan: { started: number; ended: number; took_ms: number; trigger: "start" | "timer" | "manual" } | null;
+  next_at: number | null;
+  running: boolean;
+  /** Segundos entre escaneos. */
+  every: number;
+  lan_scan: { available: boolean; running: boolean; done: number; total: number; started?: number; ended?: number; error?: string };
+  cve: { tool: "trivy" | "grype" | ""; running: boolean; last_at?: number; error?: string };
+  /** Agentes a los que se les pidió el informe y todavía no lo mandaron. */
+  agents_pending: number;
+}
+
+/** Topic security.findings: los abiertos después de cada escaneo (lo usan las alertas). */
+export interface SecurityFindingsEvent {
+  scan_at: number;
+  open: Pick<SecurityFinding, "id" | "check" | "category" | "host" | "severity" | "title" | "link">[];
 }

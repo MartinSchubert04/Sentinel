@@ -13,6 +13,8 @@
 //   - home.health (cada 30 s, solo si cambió): conexión con HA, entidades no disponibles,
 //     batería baja e integraciones caídas. No home.states, que manda cada cambio de estado.
 //   - billing.subsidy (cada 10 minutos): la proyección del tope del subsidio.
+//   - security.findings (al terminar cada escaneo de Seguridad o al aceptar un hallazgo): los
+//     hallazgos open, para "Hallazgo de seguridad crit nuevo".
 //   - logs.tail.<filtro>. de cada regla de logs: el módulo logs revisa en memoria las líneas
 //     nuevas contra ese filtro, una vez por segundo; sin reglas de logs no se arma nada.
 //
@@ -106,7 +108,7 @@ func (m *Module) resolveAfter() time.Duration {
 }
 
 // topics que escucha el motor (ver el comentario del paquete).
-var topics = []string{"hosts.live.", "hosts.removed", "power.live", "apps.states", "home.health", "billing.subsidy"}
+var topics = []string{"hosts.live.", "hosts.removed", "power.live", "apps.states", "home.health", "billing.subsidy", "security.findings"}
 
 // Start escucha el Bus, evalúa y avisa hasta que se cancela ctx.
 func (m *Module) Start(ctx context.Context) error {

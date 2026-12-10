@@ -17,6 +17,7 @@
   import { route } from "./lib/router.svelte";
   import { startPower } from "./lib/live.svelte";
   import { startAlerts } from "./lib/alerts.svelte";
+  import { startSecurity } from "./lib/security.svelte";
   import { installTooltips } from "./lib/tooltip";
   import { confirmState } from "./lib/confirm.svelte";
   import { NAV } from "./lib/nav";
@@ -35,6 +36,7 @@
   $effect(() => {
     if (has("power")) startPower();
     if (has("alerts")) startAlerts();
+    if (has("security")) startSecurity();
   });
 
   // Las vistas pesadas (gráficos, tablas largas) se cargan aparte, la primera vez que se abren:
@@ -47,6 +49,7 @@
     hogar: () => import("./views/Home.svelte"),
     red: () => import("./views/Net.svelte"),
     alertas: () => import("./views/Alerts.svelte"),
+    seguridad: () => import("./views/Security.svelte"),
     settings: () => import("./views/Settings.svelte"),
   };
   let loaded = $state<Record<string, Component<any>>>({});
@@ -76,6 +79,7 @@
     if (a === "logs" && has("logs")) return { v: "logs" };
     if (a === "red" && has("net")) return { v: "red", tab: b, id: route.parts[2] };
     if (a === "alertas" && has("alerts")) return { v: "alertas", tab: b };
+    if (a === "seguridad" && has("security")) return { v: "seguridad", tab: b };
     if (a === "settings") return { v: "settings", tab: b };
     const later = NAV.find((n) => n.path[0] === a && ["hogar", "red", "logs", "alertas"].includes(n.id));
     if (later) return { v: "later", label: later.label };
@@ -86,7 +90,7 @@
 
   // Título de la pestaña del navegador según la vista.
   $effect(() => {
-    const names: Record<string, string> = { resumen: "Resumen", energia: "Energía", facturas: "Facturas", hosts: "Hosts", host: "Host", apps: "Apps", logs: "Logs", hogar: "Hogar", red: "Red", alertas: "Alertas", settings: "Settings" };
+    const names: Record<string, string> = { resumen: "Resumen", energia: "Energía", facturas: "Facturas", hosts: "Hosts", host: "Host", apps: "Apps", logs: "Logs", hogar: "Hogar", red: "Red", alertas: "Alertas", seguridad: "Seguridad", settings: "Settings" };
     document.title = `${names[view.v] ?? "Sentinel"} · Sentinel`;
   });
 </script>

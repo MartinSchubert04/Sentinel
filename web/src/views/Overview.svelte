@@ -118,6 +118,9 @@
 {#if has("alerts")}
   <div class="row">{#await import("./alerts/AttentionCard.svelte") then { default: AttentionCard }}<AttentionCard />{/await}</div>
 {/if}
+{#if has("security")}
+  <div class="row">{#await import("./security/OverviewCard.svelte") then { default: SecurityCard }}<SecurityCard />{/await}</div>
+{/if}
 
 {#if summary.error && !summary.data}
   <div class="gap"><Banner text="No se pudo cargar el consumo: {summary.error}" retry={summary.reload} /></div>

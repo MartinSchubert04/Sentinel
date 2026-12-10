@@ -34,6 +34,13 @@ func appendPayload(b []byte, p *core.AgentPayload) ([]byte, error) {
 		}
 		b = append(append(b, `,"detail":`...), j...)
 	}
+	if p.Security != nil {
+		j, err := json.Marshal(p.Security)
+		if err != nil {
+			return b, err
+		}
+		b = append(append(b, `,"security":`...), j...)
+	}
 	if len(p.Logs) > 0 {
 		j, err := json.Marshal(p.Logs)
 		if err != nil {

@@ -90,6 +90,8 @@ func newWithDB(cfg Config, db *sql.DB) (*Server, error) {
 	s.ts = &tailscale{}
 	ts := s.ts
 	core.Hooks.TailnetHost = func() string { return ts.get().Host }
+	listen := slices.Clone(cfg.Listen)
+	core.Hooks.Listen = func() []string { return listen }
 	s.compat = newLiveCompat(s.bus)
 	s.addSections(coreSections())
 	return s, nil

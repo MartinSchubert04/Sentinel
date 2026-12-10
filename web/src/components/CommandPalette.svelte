@@ -2,12 +2,13 @@
   // Búsqueda con Ctrl+K: salta a secciones, hosts, apps y pestañas de Settings. Se ve como
   // Telescope (o el QuickOpen de Ethereon): una ventana para escribir con "> " y la cuenta,
   // otra con los resultados, cada una con su título sobre el borde.
-  import { Server, LayoutGrid, Settings, ExternalLink, CornerDownLeft, Palette } from "@lucide/svelte";
+  import { Server, LayoutGrid, Settings, ExternalLink, CornerDownLeft, Palette, Shield, ShieldCheck, RefreshCw } from "@lucide/svelte";
   import { onMount, tick as svelteTick } from "svelte";
   import { app, has } from "../lib/app.svelte";
   import { get } from "../lib/api";
   import { NAV, SETTINGS_TABS } from "../lib/nav";
   import { THEMES, theme, setTheme } from "../lib/theme.svelte";
+  import { scanSecurity, security } from "../lib/security.svelte";
   import { go } from "../lib/router.svelte";
   import { fadeQuick, pop } from "../lib/motion";
   import type { App, HostSummary } from "../lib/types";
@@ -32,6 +33,7 @@
     facturas: "luz tarifa precio factura proyeccion subsidio",
     hosts: "equipos pc server hub cpu ram temperatura temp",
     apps: "servicios docker contenedores containers links",
+    seguridad: "security hallazgos findings vulnerabilidades cve puertos ssh firewall score",
   };
 
   let q = $state("");
@@ -66,6 +68,23 @@
       keys: "configuracion ajustes opciones",
       run: () => go("settings"),
     },
+    ...(has("security")
+      ? [
+          { key: "sec-checks", group: "Secciones", label: "Seguridad: Checks", icon: ShieldCheck, keys: "security chequeos lo que se miro", run: () => go("seguridad", "checks") },
+          {
+            key: "sec-scan",
+            group: "Secciones",
+            label: "Seguridad: Escanear ahora",
+            hint: security.data?.running ? "Ya está escaneando" : "Corre todos los checks",
+            icon: security.data?.running ? Shield : RefreshCw,
+            keys: "security scan escanear",
+            run: () => {
+              if (!security.data?.running) scanSecurity();
+              go("seguridad");
+            },
+          },
+        ]
+      : []),
     ...hosts.map((h) => ({
       key: "host-" + h.id,
       group: "Hosts",

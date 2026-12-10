@@ -14,6 +14,9 @@ type AgentPayload struct {
 	Metrics  HostMetrics `json:"metrics"`
 	Detail   *HostDetail `json:"detail,omitempty"` // solo si el server lo pidió
 	Logs     []LogLine   `json:"logs,omitempty"`
+	// Security: hechos de seguridad (security.go), solo si el server los pidió. Un agente
+	// viejo no lo manda.
+	Security *SecurityFacts `json:"security,omitempty"`
 }
 
 // AgentResponse le dice al agente cómo seguir.
@@ -21,6 +24,9 @@ type AgentResponse struct {
 	Interval int  `json:"interval"` // segundos hasta el próximo push
 	Detail   bool `json:"detail"`   // mandar HostDetail (alguien mira el equipo en la UI)
 	Logs     bool `json:"logs"`     // mandar logs
+	// Security: juntar y mandar los hechos de seguridad en el próximo push (cada
+	// security.every o con un escaneo a pedido). Un server viejo no lo manda.
+	Security bool `json:"security,omitempty"`
 }
 
 // HostMetrics es el resumen barato que va en cada push. Punteros nil = no se puede medir.

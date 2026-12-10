@@ -163,6 +163,7 @@ func New(env core.Env) core.Module {
 	}
 	core.Hooks.HomeNotify = m.Notify
 	core.Hooks.HomeNotifyServices = m.NotifyServices
+	core.Hooks.HomeSecurity = m.SecurityFacts
 	return m
 }
 
