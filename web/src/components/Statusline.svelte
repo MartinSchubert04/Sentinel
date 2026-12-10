@@ -1,39 +1,69 @@
 <script lang="ts">
-  // Línea de estado fija abajo (24 px, mono): stream, latencia (si se mide), último dato, host, versión.
+  // Statusline al estilo lualine (22 px, mono), sin glifos de Nerd Font: bloques de color.
+  //   a: el "modo", la vista actual en mayúsculas sobre el acento (RESUMEN, EQUIPOS…)
+  //   b: la ruta (~/equipos/hub)
+  //   c: latencia del stream (si se mide) y hora del último dato
+  //   x, y: host y versión del server
+  //   z: el estado en vivo (rojo y parpadeando si se cortó)
   import { app } from "../lib/app.svelte";
   import { stream } from "../lib/stream.svelte";
   import { tick } from "../lib/now.svelte";
   import { ago, clock } from "../lib/format";
+  import { route } from "../lib/router.svelte";
+  import { NAV, SETTINGS } from "../lib/nav";
 
   // tailnet.host ya es el nombre completo de Tailscale (equipo.tailnet.ts.net).
-  const host = $derived(app.info ? (app.info.tailnet?.host || app.info.hostname) : "—");
+  const host = $derived(app.info ? app.info.tailnet?.host || app.info.hostname : "—");
   const status = $derived(
     stream.status === "live"
-      ? { cls: "ok", text: "En vivo" }
+      ? { cls: "ok", text: "en vivo" }
       : stream.status === "connecting"
-        ? { cls: "info", text: "Conectando…" }
-        : { cls: "crit", text: "Reconectando…" },
+        ? { cls: "info", text: "conectando…" }
+        : { cls: "crit", text: "reconectando…" },
   );
   const lastTitle = $derived(stream.lastTs ? `Último dato recibido ${ago(stream.lastTs, tick.now)}` : "Todavía no llegó ningún dato");
   // La versión del server ya puede traer la "v" (v0.1.2): no se agrega dos veces.
   const version = $derived(app.info?.version ? (app.info.version.startsWith("v") ? app.info.version : `v${app.info.version}`) : "—");
   const late = $derived(stream.lastTs > 0 && tick.now - stream.lastTs > 30_000);
+
+  /** La sección de la ruta: la de NAV con el camino más largo que coincide. Así las secciones
+   *  nuevas aparecen solas, sin tocar este archivo. */
+  const mode = $derived.by(() => {
+    const p = route.parts;
+    if (p[0] === SETTINGS.path[0]) return SETTINGS.label;
+    let best: { label: string; len: number } | null = null;
+    for (const n of NAV) {
+      if (n.path.length > p.length || !n.path.every((s, i) => p[i] === s)) continue;
+      if (!best || n.path.length > best.len) best = { label: n.label, len: n.path.length };
+    }
+    if (best && (best.len > 0 || p.length === 0)) return best.label;
+    return p[0] ?? "Sentinel";
+  });
+  const path = $derived(route.parts.length ? `~/${route.parts.join("/")}` : "~");
 </script>
 
 <footer class="statusline" aria-label="Estado de la conexión">
-  <span class="seg" title={stream.status === "reconnecting" && stream.downSince ? `Sin conexión con el server ${ago(stream.downSince, tick.now)}` : "Conexión en vivo con el server (SSE)"}>
-    <span class="dot {status.cls}"></span>{status.text}
-  </span>
-  <!-- La latencia solo si se pudo medir (en la misma máquina da 0 y no dice nada). -->
-  {#if stream.latency != null && stream.latency >= 1}
-    <span class="seg" title="Demora entre que el server publica un dato y que llega acá">lat {stream.latency} ms</span>
-  {/if}
-  <span class="seg" class:late title={lastTitle}>
-    últ {stream.lastTs ? clock(stream.lastTs) : "—"}{#if late}&nbsp;· {ago(stream.lastTs, tick.now)}{/if}
+  <span class="seg a" title="Sección actual">{mode.toUpperCase()}</span>
+  <span class="seg b ellipsis" title="Ruta de esta vista">{path}</span>
+  <span class="seg c">
+    <!-- La latencia solo si se pudo medir (en la misma máquina da 0 y no dice nada). -->
+    {#if stream.latency != null && stream.latency >= 1}
+      <span title="Demora entre que el server publica un dato y que llega acá">lat {stream.latency} ms</span>
+      <span class="sep" aria-hidden="true">│</span>
+    {/if}
+    <span class:late title={lastTitle}>
+      últ {stream.lastTs ? clock(stream.lastTs) : "—"}{#if late}&nbsp;· {ago(stream.lastTs, tick.now)}{/if}
+    </span>
   </span>
   <span class="grow"></span>
-  <span class="seg" title="Server de Sentinel">{host}</span>
-  <span class="seg" title="Versión de Sentinel">{version}</span>
+  <span class="seg x ellipsis" title="Server de Sentinel">{host}</span>
+  <span class="seg y" title="Versión de Sentinel">{version}</span>
+  <span
+    class="seg z {status.cls}"
+    title={stream.status === "reconnecting" && stream.downSince ? `Sin conexión con el server ${ago(stream.downSince, tick.now)}` : "Conexión en vivo con el server (SSE)"}
+  >
+    <span class="dot"></span>{status.text}
+  </span>
 </footer>
 
 <style>
@@ -44,8 +74,9 @@
     flex: none;
     font-family: var(--mono);
     font-size: 11.5px;
+    line-height: var(--statusline-h);
     color: var(--text-2);
-    background: var(--sidebar);
+    background: var(--surface-1);
     border-top: 1px solid var(--line);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -56,27 +87,64 @@
     align-items: center;
     gap: 6px;
     padding: 0 10px;
-    border-right: 1px solid var(--line);
+    min-width: 0;
+  }
+  .a {
+    flex: none;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .b,
+  .y {
+    flex: none;
+    background: var(--surface-3);
+    color: var(--text);
+  }
+  .b {
+    max-width: 30vw;
+    display: block;
+  }
+  .c {
+    flex: none;
+  }
+  .x {
+    display: block;
+    flex: 0 1 auto;
+  }
+  .sep {
+    color: var(--line-strong);
   }
   .grow {
     flex: 1;
   }
-  .grow + .seg {
+  .z {
+    flex: none;
+    background: var(--surface-3);
+    color: var(--text);
     border-left: 1px solid var(--line);
+    font-weight: 600;
   }
   .dot {
     width: 7px;
     height: 7px;
     border-radius: 50%;
+    flex: none;
   }
-  .dot.ok {
+  .z.ok .dot {
     background: var(--ok);
   }
-  .dot.info {
+  .z.info .dot {
     background: var(--info);
   }
-  .dot.crit {
+  /* Cortado: el bloque entero en rojo, como un modo de error. */
+  .z.crit {
     background: var(--crit);
+    color: var(--bg);
+  }
+  .z.crit .dot {
+    background: var(--bg);
     animation: blink 1.2s steps(2) infinite;
   }
   .late {
@@ -85,6 +153,12 @@
   @keyframes blink {
     50% {
       opacity: 0.3;
+    }
+  }
+  @media (max-width: 640px) {
+    .b,
+    .x {
+      display: none;
     }
   }
 </style>

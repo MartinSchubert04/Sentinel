@@ -381,7 +381,7 @@
         <button class="sort" class:on={procSort === "rss"} onclick={() => (procSort = "rss")} aria-pressed={procSort === "rss"}>RAM <ArrowDownUp size={11} /></button>
       </div>
       {#if procs.length}
-        <VirtualList items={procs} key={(p) => p.pid} rowHeight={30} height={300}>
+        <VirtualList items={procs} key={(p) => p.pid} rowHeight={24} height={300}>
           {#snippet row(p)}
             <div class="proc" role="row">
               <span class="num meta">{p.pid}</span>
@@ -607,10 +607,10 @@
     border-radius: 2px;
   }
   .segp:first-child {
-    border-radius: 999px 2px 2px 999px;
+    border-radius: 1px;
   }
   .segp:last-child {
-    border-radius: 2px 999px 999px 2px;
+    border-radius: 1px;
   }
   .segp.free,
   .key.free {
@@ -673,21 +673,23 @@
     grid-template-columns: 70px minmax(120px, 1.4fr) minmax(80px, 1fr) 80px 90px;
     gap: 10px;
     align-items: center;
-    padding: 0 14px;
-    font-size: 13px;
+    padding: 0 12px;
+    font-size: 12px;
   }
+  /* Como table.data: renglones de buffer, la fila del mouse como la CursorLine. */
   .proc {
     height: 100%;
-    border-bottom: 1px solid var(--line);
   }
   .proc:hover {
-    background: var(--hover);
+    background: var(--sel);
   }
   .proc-head {
-    height: 32px;
-    font-size: 12px;
-    font-weight: 550;
-    color: var(--text-2);
+    height: 28px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-3);
     border-bottom: 1px solid var(--line);
   }
   .sort {
@@ -695,8 +697,10 @@
     align-items: center;
     justify-content: flex-end;
     gap: 4px;
-    color: var(--text-2);
-    font-weight: 550;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
   }
   .sort.on {
     color: var(--text);

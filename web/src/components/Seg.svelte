@@ -41,8 +41,8 @@
   /* Como el Seg de Ethereon: la opción elegida es una pastilla de panel con borde. */
   .seg {
     display: inline-flex;
-    height: 30px;
-    padding: 3px;
+    height: 28px;
+    padding: 2px;
     gap: 2px;
     background: var(--surface-3);
     border: 1px solid var(--line);
@@ -51,7 +51,7 @@
   button {
     padding: 0 10px;
     border-radius: calc(var(--radius-sm) - 2px);
-    font-size: 12.5px;
+    font-size: 12px;
     font-weight: 550;
     color: var(--text-2);
     white-space: nowrap;
@@ -66,9 +66,7 @@
   button[aria-checked="true"] {
     color: var(--text);
     background: var(--surface-1);
-    box-shadow:
-      0 0 0 1px var(--line-strong),
-      0 2px 8px -2px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 0 0 1px var(--line-strong);
   }
   button:focus-visible {
     outline-offset: 0;

@@ -204,8 +204,8 @@
 <style>
   .layout {
     display: grid;
-    grid-template-columns: 180px minmax(0, 1fr);
-    gap: 20px;
+    grid-template-columns: 170px minmax(0, 1fr);
+    gap: 14px;
     align-items: start;
   }
   @media (max-width: 760px) {
@@ -218,12 +218,16 @@
       position: static !important;
     }
   }
+  /* Pestañas como un árbol chico, con el mismo activo que la sidebar. */
   .tabs {
     position: sticky;
     top: 0;
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    padding: 4px 0;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--sidebar);
   }
   .tab {
     position: relative;
@@ -231,12 +235,10 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    height: 32px;
+    height: 26px;
     padding: 0 10px 0 12px;
-    border-radius: var(--radius-sm);
     color: var(--text-2);
     text-decoration: none;
-    font-weight: 520;
     white-space: nowrap;
   }
   .tab:hover {
@@ -247,6 +249,7 @@
   .tab[aria-selected="true"] {
     background: var(--sel);
     color: var(--text);
+    font-weight: 600;
     box-shadow: inset 2px 0 0 var(--accent);
   }
   .dot {
@@ -266,7 +269,7 @@
   }
   .fields {
     grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-    gap: 18px 24px;
+    gap: 14px 20px;
   }
   .gap {
     margin-bottom: 12px;
@@ -276,7 +279,7 @@
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    padding: 8px 14px;
+    padding: 6px 12px;
     border-top: 1px solid var(--line);
   }
   .actions .meta {

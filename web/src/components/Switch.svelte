@@ -80,7 +80,7 @@
     outline: none;
   }
   .switch-row:focus-visible .track {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
+    box-shadow: 0 0 0 2px var(--ring);
   }
   .text {
     color: var(--text);

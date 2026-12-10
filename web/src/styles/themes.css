@@ -3,52 +3,49 @@
   Para sumar uno: copiar un bloque, cambiar el nombre en [data-theme] y agregarlo a THEMES
   en src/lib/theme.svelte.ts. El que se usa se elige en Settings → Apariencia (localStorage).
 
-  El de siempre ("ethereon") es el tema default de Ethereon: grises fríos casi neutros y un
-  solo acento menta. El color se usa con intención: acento, estados, series de gráficos.
+  El de siempre ("neovim") es el tema Neovim de Ethereon: negro casi puro, grises neutros y
+  un solo blanco para lo importante. El acento de todos los temas es su blanco; se puede
+  cambiar en Settings → Apariencia (lib/accent.svelte.ts lo escribe en <html> y le gana al
+  del tema). El color se usa con intención: estados, series de gráficos, acento elegido.
 
-  --bg, --bg-image        fondo de la ventana (con un brillo menta leve arriba a la derecha)
-  --sidebar               la barra de la izquierda y la de abajo
-  --surface-1             paneles y tarjetas
+  --bg, --bg-image        fondo de la ventana (el buffer)
+  --sidebar               el árbol de la izquierda
+  --surface-1             paneles (ventanas, splits)
   --surface-2             lo que flota (menús, cajones, paleta, diálogos), con --pop-shadow
-  --surface-3             campos, botones y el ítem elegido
-  --sel                   fondo del elemento elegido (ítem de lista, fila activa)
+  --surface-3             campos, botones, segmento "b" de la statusline
+  --sel                   CursorLine: fila con cursor, ítem activo
   --hover                 fondo al pasar el mouse
-  --line, --line-strong   bordes de 1 px: separación y controles / hover
+  --line, --line-strong   bordes de 1 px: separación (WinSeparator) y controles / hover
   --control               contorno de casillas e interruptores: >= 3:1 con --surface-3
   --text, --text-2        texto principal y secundario
   --text-3                SOLO metadatos (unidades, "hace 2 min", placeholders): 3:1 nomás
-  --accent, --accent-ink  menta: foco, selección, marca; texto encima del acento
+  --accent-white          el blanco del tema: el acento por defecto
+  --accent, --accent-ink  acento (foco, activo, selección, botón principal); texto encima
   --ok, --warn, --crit, --info, --off   estados (siempre con ícono y palabra al lado)
   --s1..--s7, --s-other   series categóricas, en este orden y sin reciclar (DESIGN.md §2)
   --grid                  líneas de grilla de los gráficos
 */
 
-:root,
-[data-theme="ethereon"] {
-  color-scheme: dark;
-  --bg: #0d0f14;
-  --bg-image: radial-gradient(70% 50% at 100% 0%, rgba(110, 231, 183, 0.05), transparent 70%);
-  --sidebar: #11141a;
-  --surface-1: #161a21;
-  --surface-2: #11141a;
-  --surface-3: #1c212a;
-  --sel: #1c212a;
-  --hover: rgba(255, 255, 255, 0.045);
-  --line: #242a35;
-  --line-strong: #323a48;
-  --control: #646f82;
-  --text: #e7e9ee;
-  --text-2: #9aa3b2;
-  --text-3: #687183;
-  --accent: #6ee7b7;
-  --accent-ink: #052419;
-  --ok: #6ee7b7;
-  --warn: #fbbf24;
-  --crit: #f87171;
-  --info: #60a5fa;
-  --off: #7d8696;
-  --grid: #1f242d;
-  --pop-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+/* Lo que no cambia con el tema: letra, radios, medidas y derivados del acento. */
+:root {
+  --mono: "JetBrains Mono Variable", "Cascadia Mono", ui-monospace, Consolas, monospace;
+  --sans: "Inter Variable", system-ui, "Segoe UI", sans-serif;
+  /* Como en el tema Neovim de Ethereon, la interfaz es mono; --sans queda para leer
+     textos largos (ayudas, descripciones, avisos). */
+  --font: var(--mono);
+
+  --radius: 3px;
+  --radius-sm: 2px;
+
+  --sidebar-w: 216px;
+  --sidebar-w-collapsed: 44px;
+  --statusline-h: 22px;
+
+  --accent: var(--accent-white);
+  --accent-hover: color-mix(in oklab, var(--accent) 86%, #fff);
+  --accent-muted: color-mix(in srgb, var(--accent) 14%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 60%, var(--line-strong));
+  --ring: color-mix(in srgb, var(--accent) 18%, transparent);
 
   /* Series: tonos en la banda de luminosidad para fondo oscuro (OKLCH L 0.60–0.70,
      C >= 0.115), validados con la skill dataviz contra --surface-1 y --surface-3 de cada
@@ -60,51 +57,71 @@
   --s5: #c1953f; /* ocre */
   --s6: #b7617e; /* rosa viejo */
   --s7: #14a7bf; /* celeste */
-  --s-other: #7d8696;
-
-  --radius: 10px;
-  --radius-sm: 7px;
-  --font: "Inter Variable", system-ui, "Segoe UI", sans-serif;
-  --mono: "Geist Mono Variable", ui-monospace, Consolas, monospace;
-
-  --sidebar-w: 208px;
-  --sidebar-w-collapsed: 52px;
-  --statusline-h: 24px;
 }
 
-/* Neovim (de Ethereon): grises neutros casi negros; el acento sigue siendo menta. */
+/* Neovim (de Ethereon): negro casi puro, grises neutros, el blanco para lo importante. */
+:root,
 [data-theme="neovim"] {
+  color-scheme: dark;
   --bg: #0c0c0c;
   --bg-image: none;
-  --sidebar: #0c0c0c;
-  --surface-1: #131313;
-  --surface-2: #101010;
+  --sidebar: #0f0f0f;
+  --surface-1: #121212;
+  --surface-2: #141414;
   --surface-3: #1b1b1b;
-  --sel: #1b1b1b;
-  --hover: rgba(255, 255, 255, 0.05);
+  --sel: #1f1f1f;
+  --hover: rgba(255, 255, 255, 0.045);
   --line: #262626;
   --line-strong: #3a3a3a;
   --control: #6a6a6a;
   --text: #d4d4d4;
   --text-2: #9a9a9a;
   --text-3: #6a6a6a;
+  --accent-white: #e4e4e4;
+  --accent-ink: #0c0c0c;
   --ok: #98c379;
   --warn: #d9bc6e;
   --crit: #e06c75;
   --info: #7aa2c8;
   --off: #7a7a7a;
   --s-other: #7a7a7a;
-  --grid: #1d1d1d;
+  --grid: #1c1c1c;
   --pop-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
-  --radius: 6px;
-  --radius-sm: 4px;
+}
+
+/* Ethereon: el tema default de Ethereon, grises fríos. */
+[data-theme="ethereon"] {
+  --bg: #0d0f14;
+  --bg-image: radial-gradient(70% 50% at 100% 0%, rgba(110, 231, 183, 0.04), transparent 70%);
+  --sidebar: #11141a;
+  --surface-1: #151920;
+  --surface-2: #11141a;
+  --surface-3: #1c212a;
+  --sel: #1e232d;
+  --hover: rgba(255, 255, 255, 0.045);
+  --line: #242a35;
+  --line-strong: #323a48;
+  --control: #646f82;
+  --text: #e7e9ee;
+  --text-2: #9aa3b2;
+  --text-3: #687183;
+  --accent-white: #eef0f4;
+  --accent-ink: #0d0f14;
+  --ok: #6ee7b7;
+  --warn: #fbbf24;
+  --crit: #f87171;
+  --info: #60a5fa;
+  --off: #7d8696;
+  --s-other: #7d8696;
+  --grid: #1f242d;
+  --pop-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
 }
 
 /* Tokyo Night: el tema de las primeras versiones de Sentinel. */
 [data-theme="tokyo"] {
   --bg: #0d0f14;
   --bg-image: none;
-  --sidebar: #12151c;
+  --sidebar: #10131a;
   --surface-1: #12151c;
   --surface-2: #171b24;
   --surface-3: #1b202b;
@@ -116,8 +133,8 @@
   --text: #c0caf5;
   --text-2: #8a93a8;
   --text-3: #565f89;
-  --accent: #6ee7b7;
-  --accent-ink: #062a1d;
+  --accent-white: #d5dcfa;
+  --accent-ink: #0d0f14;
   --ok: #9ece6a;
   --warn: #e0af68;
   --crit: #f7768e;
@@ -126,15 +143,13 @@
   --s-other: #6b7290;
   --grid: #1f2431;
   --pop-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
-  --radius: 6px;
-  --radius-sm: 4px;
 }
 
 /* Nord (paleta de Ethereon). */
 [data-theme="nord"] {
   --bg: #242933;
   --bg-image: none;
-  --sidebar: #2b303b;
+  --sidebar: #272c36;
   --surface-1: #2e3440;
   --surface-2: #2b303b;
   --surface-3: #3b4252;
@@ -146,8 +161,8 @@
   --text: #eceff4;
   --text-2: #b4bccb;
   --text-3: #8d95a6;
-  --accent: #88c0d0;
-  --accent-ink: #1d2128;
+  --accent-white: #eceff4;
+  --accent-ink: #242933;
   --ok: #a3be8c;
   --warn: #ebcb8b;
   --crit: #e0838b; /* #bf616a aclarado: como texto no llegaba a 4.5:1 */
@@ -163,7 +178,7 @@
 [data-theme="catppuccin"] {
   --bg: #11111b;
   --bg-image: none;
-  --sidebar: #181825;
+  --sidebar: #161622;
   --surface-1: #1e1e2e;
   --surface-2: #181825;
   --surface-3: #313244;
@@ -175,7 +190,7 @@
   --text: #cdd6f4;
   --text-2: #a6adc8;
   --text-3: #7f849c;
-  --accent: #cba6f7;
+  --accent-white: #dfe5f9;
   --accent-ink: #11111b;
   --ok: #a6e3a1;
   --warn: #f9e2af;

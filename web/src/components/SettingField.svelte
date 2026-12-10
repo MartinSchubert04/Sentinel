@@ -310,7 +310,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 5px;
-    min-height: 34px;
+    min-height: 30px;
     padding: 4px 6px;
     background: var(--surface-3);
     border: 1px solid var(--line);
@@ -320,8 +320,8 @@
     border-color: var(--line-strong);
   }
   .chips-input:focus-within {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+    border-color: var(--accent-line);
+    box-shadow: 0 0 0 2px var(--ring);
   }
   .chips-input.invalid {
     border-color: var(--crit);

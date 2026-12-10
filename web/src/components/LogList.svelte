@@ -168,6 +168,7 @@
   }
   .line.open {
     background: var(--surface-2);
+    box-shadow: inset 2px 0 0 var(--accent);
   }
   .row {
     display: grid;
@@ -179,16 +180,19 @@
     text-align: left;
     background: none;
     border: 0;
-    border-bottom: 1px solid var(--line);
+    /* Renglones de buffer: sin línea visible (transparente para no cambiar el alto), la
+       del mouse o con foco resaltada como la CursorLine. */
+    border-bottom: 1px solid transparent;
     color: var(--text);
     cursor: pointer;
   }
   .row:hover {
-    background: var(--hover);
+    background: var(--sel);
   }
   .row:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: -2px;
+    outline: none;
+    background: var(--sel);
+    box-shadow: inset 2px 0 0 var(--accent);
   }
   .ts,
   .host,
@@ -224,7 +228,7 @@
   }
   .rep {
     padding: 0 6px;
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     background: var(--surface-3);
     border: 1px solid var(--line-strong);
     color: var(--text-2);

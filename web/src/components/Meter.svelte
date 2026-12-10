@@ -34,13 +34,13 @@
     position: relative;
     width: 100%;
     background: var(--surface-3);
-    border-radius: 999px;
+    border-radius: 1px;
     overflow: hidden;
   }
   .fill {
     position: absolute;
     inset: 0 auto 0 0;
-    border-radius: 999px;
+    border-radius: 1px;
     transition: width 0.3s ease;
   }
   .ok {

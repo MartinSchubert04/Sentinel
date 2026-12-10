@@ -464,7 +464,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 14px 150px minmax(160px, max-content) minmax(0, 1fr);
+    grid-template-columns: 14px 190px minmax(160px, max-content) minmax(0, 1fr);
     align-items: center;
     gap: 12px;
     padding: 6px 14px;
@@ -518,10 +518,10 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 28px;
-    padding: 0 11px;
+    height: 26px;
+    padding: 0 10px;
     border: 1px solid var(--line);
-    border-radius: 999px;
+    border-radius: var(--radius-sm);
     color: var(--text-2);
     text-decoration: none;
     font-size: 13px;

@@ -1,4 +1,10 @@
-/* Piezas comunes. Solo usan variables de themes.css: ningún color fijo acá. */
+/* Piezas comunes. Solo usan variables de themes.css: ningún color fijo acá.
+
+   El lenguaje es el del tema Neovim de Ethereon: todo en mono y compacto, paneles como
+   ventanas de un split (borde de 1 px, radio chico, sin sombra), filas como renglones de un
+   buffer con la del cursor resaltada (CursorLine) y el acento (blanco por defecto) solo
+   para lo activo, el foco y el botón principal. La sans (--sans) queda para los textos
+   largos: párrafos, ayudas, tooltips. */
 
 * {
   box-sizing: border-box;
@@ -12,10 +18,10 @@ body {
   background-attachment: fixed;
   color: var(--text);
   font-family: var(--font);
-  font-size: 13.5px;
-  line-height: 1.45;
+  font-size: 12.5px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  font-feature-settings: "cv11", "ss01";
+  font-variant-ligatures: none;
 }
 
 #app {
@@ -28,16 +34,24 @@ h3,
 h4 {
   margin: 0;
   font-weight: 600;
-  letter-spacing: -0.005em;
+  letter-spacing: 0;
 }
 
 p {
   margin: 0;
+  font-family: var(--sans);
+}
+
+/* Prosa: textos de más de un renglón, en la sans para que se lean bien. */
+.prose {
+  font-family: var(--sans);
+  font-size: 13px;
 }
 
 a {
   color: var(--accent);
   text-decoration: none;
+  text-underline-offset: 3px;
 }
 a:hover {
   text-decoration: underline;
@@ -53,12 +67,23 @@ button {
 }
 
 :focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 75%, transparent);
-  outline-offset: 2px;
+  outline: 1px solid var(--accent);
+  outline-offset: 1px;
 }
 
 ::selection {
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+kbd {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1;
+  padding: 2px 5px;
+  color: var(--text-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
 }
 
 /* ---------- campos ---------- */
@@ -71,20 +96,20 @@ textarea {
   background: var(--surface-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
-  padding: 0 11px;
+  padding: 0 9px;
   outline: none;
   width: 100%;
   transition:
-    border-color 0.15s,
-    box-shadow 0.15s,
-    background 0.15s;
+    border-color 0.12s,
+    box-shadow 0.12s,
+    background 0.12s;
 }
 input,
 select {
-  height: 34px;
+  height: 30px;
 }
 textarea {
-  padding: 8px 11px;
+  padding: 6px 9px;
   resize: vertical;
   min-height: 70px;
 }
@@ -99,14 +124,13 @@ textarea::placeholder {
 input:focus-visible,
 textarea:focus-visible {
   outline: none;
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 2px var(--ring);
 }
 input[aria-invalid="true"] {
   border-color: var(--crit);
 }
 input[type="number"] {
-  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
 input[type="number"]::-webkit-inner-spin-button {
@@ -115,24 +139,29 @@ input[type="number"]::-webkit-inner-spin-button {
 input[type="checkbox"] {
   appearance: none;
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   padding: 0;
   margin: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   border: 1px solid var(--control);
   background: var(--surface-3) center / 0 no-repeat;
   cursor: pointer;
   transition:
-    background-color 0.15s,
-    border-color 0.15s,
+    background-color 0.12s,
+    border-color 0.12s,
     background-size 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 input[type="checkbox"]:checked {
   background-color: var(--accent);
   border-color: var(--accent);
-  background-size: 12px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23062a1d' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  background-size: 11px;
+  background-image: var(--check);
+}
+input[type="color"] {
+  padding: 2px;
+  width: 30px;
+  cursor: pointer;
 }
 
 /* Campo con ícono (buscadores): el marco es del contenedor y se ilumina entero con el foco. */
@@ -140,16 +169,16 @@ input[type="checkbox"]:checked {
   display: flex;
   align-items: center;
   gap: 7px;
-  height: 34px;
-  padding: 0 11px;
+  height: 30px;
+  padding: 0 9px;
   min-width: 0;
   color: var(--text-3);
   background: var(--surface-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   transition:
-    border-color 0.15s,
-    box-shadow 0.15s;
+    border-color 0.12s,
+    box-shadow 0.12s;
 }
 .inbox:hover {
   border-color: var(--line-strong);
@@ -165,8 +194,8 @@ input[type="checkbox"]:checked {
   padding: 0;
 }
 .inbox:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 2px var(--ring);
   color: var(--text-2);
 }
 
@@ -174,22 +203,24 @@ input[type="checkbox"]:checked {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
   min-width: 0;
 }
 .field > .label {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 550;
   color: var(--text-2);
 }
 .field .hint {
+  font-family: var(--sans);
   font-size: 12px;
   color: var(--text-2);
 }
 .field .error {
+  font-family: var(--sans);
   font-size: 12px;
   color: var(--crit);
   display: flex;
@@ -203,45 +234,67 @@ input[type="checkbox"]:checked {
 .form-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 14px 16px;
+  gap: 12px 16px;
 }
 
 /* ---------- superficies ---------- */
 
+/* Panel = una ventana de un split de Neovim: borde de 1 px, sin sombra, radio chico. */
 .panel {
   background: var(--surface-1);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   min-width: 0;
 }
+/* Encabezado de panel, como el winbar: renglón compacto con título, cuenta tenue y
+   acciones a la derecha. */
 .panel-head {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  padding: 8px 14px;
+  min-height: 32px;
+  padding: 4px 6px 4px 12px;
   border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-3) 40%, var(--surface-1));
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.panel-head > svg:first-child,
+.panel-head > .ic:first-child {
+  flex: none;
+  color: var(--text-3);
 }
 .panel-head h2,
 .panel-head h3 {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12.5px;
+  font-weight: 650;
 }
 .panel-head .sub {
+  color: var(--text-3);
+  font-size: 11.5px;
+}
+.panel-head p.sub {
+  font-family: var(--sans);
   color: var(--text-2);
   font-size: 12px;
 }
 .panel-head .grow {
   flex: 1;
 }
+.panel-head .btn.ghost {
+  color: var(--text-2);
+}
+.panel-head .btn.ghost:hover {
+  color: var(--text);
+}
 .panel-body {
-  padding: 14px;
+  padding: 12px;
 }
 
+/* Etiqueta de sección (Ethereon .section-title): mayúsculas chicas y apagadas. */
 .section-label {
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--text-2);
 }
@@ -252,67 +305,50 @@ input[type="checkbox"]:checked {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  height: 32px;
-  padding: 0 13px;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
   border-radius: var(--radius-sm);
   background: var(--surface-3);
   border: 1px solid var(--line);
+  color: var(--text);
   font-weight: 550;
-  font-size: 13px;
+  font-size: 12px;
   white-space: nowrap;
+  text-decoration: none;
   position: relative;
   transition:
-    background 0.15s,
-    border-color 0.15s,
-    color 0.15s,
-    box-shadow 0.2s,
-    filter 0.15s,
-    transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+    background 0.12s,
+    border-color 0.12s,
+    color 0.12s,
+    filter 0.12s,
+    transform 0.12s;
 }
-/* Como en Ethereon: al pasar el mouse sube un pixel; al apretar se hunde rápido. */
 .btn:hover {
-  background: var(--hover);
+  background: var(--sel);
   border-color: var(--line-strong);
-  transform: translateY(-1px);
-  box-shadow: 0 6px 16px -10px rgba(0, 0, 0, 0.6);
+  text-decoration: none;
 }
+/* Como en Ethereon: al apretar se hunde rápido. */
 .btn:active {
-  transform: translateY(0) scale(0.97);
+  transform: scale(0.97);
   transition-duration: 0.06s;
-  box-shadow: none;
 }
 .btn.primary {
   background: var(--accent);
   color: var(--accent-ink);
-  border-color: transparent;
-  overflow: hidden;
-  box-shadow: 0 4px 18px -8px color-mix(in srgb, var(--accent) 70%, transparent);
+  border-color: var(--accent);
 }
 .btn.primary:hover {
-  background: var(--accent);
-  filter: brightness(1.08);
-  box-shadow: 0 8px 24px -8px color-mix(in srgb, var(--accent) 80%, transparent);
-}
-/* Brillo que cruza el botón principal al pasar el mouse. */
-.btn.primary::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%);
-  transform: translateX(-120%);
-  pointer-events: none;
-}
-.btn.primary:hover::after {
-  transform: translateX(120%);
-  transition: transform 0.6s ease;
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
 }
 .btn.danger {
   color: var(--crit);
 }
 .btn.danger.solid {
   background: var(--crit);
-  color: #1a0a0e;
+  color: var(--bg);
   border-color: transparent;
 }
 .btn.ghost {
@@ -321,37 +357,35 @@ input[type="checkbox"]:checked {
 }
 .btn.ghost:hover {
   background: var(--hover);
-  box-shadow: none;
 }
 .btn.sm {
-  height: 26px;
-  padding: 0 9px;
-  font-size: 12.5px;
+  height: 24px;
+  padding: 0 8px;
+  font-size: 11.5px;
 }
 .btn:disabled {
   opacity: 0.45;
   pointer-events: none;
 }
-/* El principal deshabilitado no se ve verde: pasa a botón común apagado. */
+/* El principal deshabilitado no se ve encendido: pasa a botón común apagado. */
 .btn.primary:disabled {
   opacity: 1;
   background: var(--surface-3);
   color: var(--text-3);
   border-color: var(--line);
-  box-shadow: none;
 }
 
 .icon-btn {
   display: inline-grid;
   place-items: center;
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: var(--radius-sm);
   color: var(--text-2);
   transition:
-    background 0.15s,
-    color 0.15s,
+    background 0.12s,
+    color 0.12s,
     transform 0.12s;
 }
 .icon-btn:hover {
@@ -372,7 +406,7 @@ input[type="checkbox"]:checked {
 code,
 pre {
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 12px;
 }
 .num {
   font-family: var(--mono);
@@ -380,15 +414,15 @@ pre {
 }
 code {
   background: var(--surface-3);
-  padding: 1px 5px;
-  border-radius: 4px;
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
 }
 .muted {
   color: var(--text-2);
 }
 .meta {
   color: var(--text-3);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 .ellipsis {
   overflow: hidden;
@@ -408,13 +442,16 @@ code {
 
 /* ---------- tablas ---------- */
 
+/* Tabla como un buffer: renglones bajos sin líneas, la fila con el mouse (o con .cursor /
+   aria-selected) resaltada como la CursorLine. .zebra suma rayado sutil. */
 .table-wrap {
   overflow: auto;
 }
 table.data {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 table.data th {
   position: sticky;
@@ -422,36 +459,43 @@ table.data th {
   z-index: 1;
   background: var(--surface-1);
   text-align: left;
-  font-weight: 550;
-  font-size: 12px;
-  color: var(--text-2);
-  padding: 7px 12px;
+  font-weight: 500;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  padding: 6px 10px 5px;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
 }
 table.data td {
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--line);
+  padding: 4px 10px;
   white-space: nowrap;
 }
-table.data tr:last-child td {
-  border-bottom: 0;
+table.data tbody tr:first-child td {
+  padding-top: 6px;
 }
-table.data tbody tr:hover td {
-  background: var(--hover);
+table.data.zebra tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--surface-3) 35%, transparent);
+}
+table.data tbody tr:hover td,
+table.data tbody tr.cursor td,
+table.data tbody tr[aria-selected="true"] td {
+  background: var(--sel);
+}
+table.data tbody tr.cursor td:first-child,
+table.data tbody tr[aria-selected="true"] td:first-child {
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 table.data .r {
   text-align: right;
   font-family: var(--mono);
   font-variant-numeric: tabular-nums;
 }
-table.data th.r {
-  font-family: var(--font);
-}
 table.data tfoot td {
-  font-weight: 600;
-  border-top: 1px solid var(--line-strong);
-  border-bottom: 0;
+  font-weight: 650;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
 }
 
 /* ---------- chips ---------- */
@@ -460,11 +504,11 @@ table.data tfoot td {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 550;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 500;
   color: var(--text-2);
   background: var(--surface-3);
   border: 1px solid var(--line);
@@ -487,6 +531,10 @@ table.data tfoot td {
   color: var(--info);
   border-color: color-mix(in srgb, var(--info) 40%, transparent);
 }
+.chip.accent {
+  color: var(--accent);
+  border-color: var(--accent-line);
+}
 
 /* ---------- carga ---------- */
 
@@ -508,7 +556,8 @@ table.data tfoot td {
   position: fixed;
   z-index: 200;
   max-width: 320px;
-  padding: 6px 9px;
+  padding: 5px 8px;
+  font-family: var(--sans);
   font-size: 12px;
   line-height: 1.45;
   color: var(--text);
@@ -530,17 +579,17 @@ table.data tfoot td {
 /* ---------- scroll ---------- */
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-thumb {
   background: color-mix(in srgb, var(--text) 14%, transparent);
-  border-radius: 10px;
-  border: 3px solid transparent;
+  border-radius: 0;
+  border: 2px solid transparent;
   background-clip: padding-box;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background-color: color-mix(in srgb, var(--text) 24%, transparent);
+  background-color: color-mix(in srgb, var(--text) 26%, transparent);
 }
 ::-webkit-scrollbar-track,
 ::-webkit-scrollbar-corner {

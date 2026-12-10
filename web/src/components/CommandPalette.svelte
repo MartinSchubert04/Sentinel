@@ -1,6 +1,8 @@
 <script lang="ts">
-  // Búsqueda con Ctrl+K: salta a secciones, equipos, apps y pestañas de Settings.
-  import { Search, Server, LayoutGrid, Settings, ExternalLink, CornerDownLeft, Palette } from "@lucide/svelte";
+  // Búsqueda con Ctrl+K: salta a secciones, equipos, apps y pestañas de Settings. Se ve como
+  // Telescope (o el QuickOpen de Ethereon): una ventana para escribir con "> " y la cuenta,
+  // otra con los resultados, cada una con su título sobre el borde.
+  import { Server, LayoutGrid, Settings, ExternalLink, CornerDownLeft, Palette } from "@lucide/svelte";
   import { onMount, tick as svelteTick } from "svelte";
   import { app, has } from "../lib/app.svelte";
   import { get } from "../lib/api";
@@ -143,46 +145,53 @@
 
 <div class="scrim" role="presentation" onclick={close} transition:fadeQuick></div>
 <div class="palette" role="dialog" aria-modal="true" aria-label="Buscar" transition:pop>
-  <div class="bar">
-    <Search size={16} />
+  <div class="win prompt">
+    <span class="title">Buscar</span>
+    <span class="caret" aria-hidden="true">&gt;</span>
     <input
       bind:this={input}
       bind:value={q}
       oninput={() => (active = 0)}
       onkeydown={onKey}
-      placeholder="Ir a una sección, un equipo o una app…"
+      placeholder="sección, equipo o app…"
       role="combobox"
       aria-expanded="true"
       aria-controls="palette-list"
       aria-activedescendant={shown[active] ? `pi-${shown[active].key}` : undefined}
     />
-    <kbd>Esc</kbd>
+    <span class="count">{shown.length}/{all.length}</span>
   </div>
-  <div class="list" id="palette-list" role="listbox" bind:this={listEl}>
-    {#each shown as it, i (it.key)}
-      {#if i === 0 || shown[i - 1].group !== it.group}
-        <div class="group" role="presentation">{it.group}</div>
-      {/if}
-      <div
-        id="pi-{it.key}"
-        class="opt"
-        class:active={i === active}
-        role="option"
-        tabindex="-1"
-        aria-selected={i === active}
-        data-i={i}
-        onpointermove={() => (active = i)}
-        onclick={() => run(it)}
-        onkeydown={() => {}}
-      >
-        <span class="ic"><it.icon size={15} /></span>
-        <span class="label ellipsis">{it.label}</span>
-        {#if it.hint}<span class="hint ellipsis">{it.hint}</span>{/if}
-        {#if i === active}<span class="enter"><CornerDownLeft size={13} />{it.external ? "Abrir" : "Ir"}</span>{/if}
-      </div>
-    {:else}
-      <div class="none">No hay nada que se llame "{q}".</div>
-    {/each}
+  <div class="win results">
+    <span class="title">Resultados</span>
+    <div class="list" id="palette-list" role="listbox" bind:this={listEl}>
+      {#each shown as it, i (it.key)}
+        {#if i === 0 || shown[i - 1].group !== it.group}
+          <div class="group" role="presentation">{it.group}</div>
+        {/if}
+        <div
+          id="pi-{it.key}"
+          class="opt"
+          class:active={i === active}
+          role="option"
+          tabindex="-1"
+          aria-selected={i === active}
+          data-i={i}
+          onpointermove={() => (active = i)}
+          onclick={() => run(it)}
+          onkeydown={() => {}}
+        >
+          <span class="ic"><it.icon size={14} /></span>
+          <span class="label ellipsis">{it.label}</span>
+          {#if it.hint}<span class="hint ellipsis">{it.hint}</span>{/if}
+          {#if i === active}<span class="enter"><CornerDownLeft size={12} />{it.external ? "abrir" : "ir"}</span>{/if}
+        </div>
+      {:else}
+        <div class="none"><span class="tilde" aria-hidden="true">~</span>No hay nada que se llame "{q}".</div>
+      {/each}
+    </div>
+    <div class="keys" aria-hidden="true">
+      <span><kbd>↑</kbd><kbd>↓</kbd> moverse</span><span><kbd>Enter</kbd> ir</span><span><kbd>Esc</kbd> cerrar</span>
+    </div>
   </div>
 </div>
 
@@ -191,76 +200,103 @@
     position: fixed;
     inset: 0;
     z-index: 80;
-    background: rgba(5, 6, 9, 0.55);
+    background: rgba(0, 0, 0, 0.5);
   }
   .palette {
     position: fixed;
     z-index: 81;
     top: 12vh;
     left: 50%;
-    width: min(560px, calc(100vw - 24px));
+    width: min(600px, calc(100vw - 24px));
     translate: -50% 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 72vh;
+    font-family: var(--mono);
+  }
+  /* Ventana con el título sobre el borde, como las de Telescope. */
+  .win {
+    position: relative;
     background: var(--surface-2);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius);
     box-shadow: var(--pop-shadow);
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    max-height: 70vh;
   }
-  .bar {
+  .title {
+    position: absolute;
+    top: -8px;
+    left: 10px;
+    padding: 0 5px;
+    font-size: 11px;
+    line-height: 14px;
+    font-weight: 600;
+    color: var(--text-2);
+    background: var(--surface-2);
+  }
+  .prompt {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     padding: 0 12px;
-    color: var(--text-2);
-    border-bottom: 1px solid var(--line);
+    border-color: var(--accent-line);
   }
-  .bar input,
-  .bar input:focus-visible {
-    height: 46px;
+  .prompt .title {
+    color: var(--accent);
+  }
+  .caret {
+    color: var(--accent);
+    font-weight: 700;
+  }
+  .prompt input,
+  .prompt input:focus-visible {
+    height: 40px;
     border: 0;
     background: none;
     box-shadow: none;
     outline: none;
     padding: 0;
-    font-size: 14px;
+    font-size: 13px;
   }
-  kbd {
-    font-family: var(--mono);
-    font-size: 10.5px;
-    padding: 1px 5px;
-    border: 1px solid var(--line-strong);
-    border-radius: 3px;
+  .count {
+    flex: none;
+    font-size: 11px;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .results {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
   }
   .list {
     overflow: auto;
-    padding: 4px 6px 8px;
+    padding: 8px 0 6px;
   }
   .group {
-    padding: 8px 8px 4px;
-    font-size: 11px;
+    padding: 6px 12px 2px;
+    font-size: 10.5px;
     font-weight: 600;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
-    color: var(--text-2);
+    color: var(--text-3);
   }
   .opt {
     display: flex;
     align-items: center;
-    gap: 10px;
-    height: 34px;
-    padding: 0 8px;
-    border-radius: var(--radius-sm);
+    gap: 9px;
+    height: 26px;
+    padding: 0 12px;
     cursor: pointer;
+    font-size: 12.5px;
   }
   .opt.active {
     background: var(--sel);
+    box-shadow: inset 2px 0 0 var(--accent);
   }
   .ic {
     display: grid;
-    color: var(--text-2);
+    color: var(--text-3);
   }
   .opt.active .ic {
     color: var(--accent);
@@ -271,19 +307,40 @@
   }
   .hint {
     flex: 1;
-    color: var(--text-2);
-    font-size: 12px;
+    color: var(--text-3);
+    font-size: 11.5px;
   }
   .enter {
     display: flex;
     align-items: center;
     gap: 4px;
     margin-left: auto;
-    font-size: 11.5px;
+    font-size: 11px;
     color: var(--text-2);
   }
   .none {
-    padding: 16px;
+    padding: 8px 12px;
     color: var(--text-2);
+  }
+  .tilde {
+    color: var(--text-3);
+    margin-right: 10px;
+  }
+  .keys {
+    display: flex;
+    justify-content: flex-end;
+    gap: 14px;
+    padding: 5px 12px;
+    border-top: 1px solid var(--line);
+    font-size: 11px;
+    color: var(--text-3);
+  }
+  .keys span {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .keys kbd:last-of-type {
+    margin-right: 3px;
   }
 </style>

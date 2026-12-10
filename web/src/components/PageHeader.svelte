@@ -14,29 +14,31 @@
 </header>
 
 <style>
+  /* Encabezado de página compacto: título mono y subtítulo en la sans (es una frase). */
   .page-head {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
     flex-wrap: wrap;
-    gap: 10px 16px;
-    margin-bottom: 16px;
+    gap: 8px 16px;
+    margin-bottom: 12px;
   }
   .titles {
     min-width: 0;
   }
   h1 {
-    font-size: 19px;
-    font-weight: 650;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
   }
   .sub {
     color: var(--text-2);
-    font-size: 13px;
-    margin-top: 2px;
+    font-size: 12.5px;
+    margin-top: 1px;
   }
   .back {
     display: inline-block;
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--text-2);
     margin-bottom: 2px;
   }
@@ -46,7 +48,7 @@
   .tools {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
   }
 </style>

@@ -35,7 +35,7 @@
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-sm);
     box-shadow: var(--pop-shadow);
-    font-size: 13px;
+    font-size: 12px;
   }
   .ok :global(svg) {
     color: var(--ok);

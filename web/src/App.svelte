@@ -135,12 +135,12 @@
   .page {
     max-width: 1480px;
     margin: 0 auto;
-    padding: 20px 24px 32px;
+    padding: 14px 16px 24px;
     animation: rise 0.16s ease-out;
   }
   @media (max-width: 760px) {
     .page {
-      padding: 14px 12px 24px;
+      padding: 10px 10px 20px;
     }
   }
   @keyframes rise {

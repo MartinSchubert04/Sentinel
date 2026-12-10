@@ -1,13 +1,18 @@
 <script lang="ts">
-  // Sidebar colapsable: ícono + etiqueta; colapsada quedan los íconos en el mismo lugar.
-  // El botón de achicar es solo un ícono: a la derecha de Settings, o debajo si está
-  // achicada. El ítem activo lleva fondo, ícono en acento y aria-current; expandida, además
-  // una línea de acento en el borde izquierdo.
+  // Sidebar como el árbol de archivos de Neovim (NvimTree, el NetTree de Ethereon): renglones
+  // compactos en mono, hijos colgados con una guía, cuentas chicas a la derecha
+  // (lib/navcounts.svelte.ts) y el activo como en Ethereon: fondo de CursorLine, línea de
+  // acento pegada al borde izquierdo, ícono en acento y aria-current. Achicada quedan los
+  // íconos en el mismo lugar. El botón de achicar es solo un ícono, al lado de Settings.
   import { PanelLeftClose, PanelLeftOpen, Search } from "@lucide/svelte";
   import Logo from "./Logo.svelte";
   import { app, has, toggleSidebar } from "../lib/app.svelte";
+  import { get } from "../lib/api";
   import { NAV, SETTINGS, type NavItem } from "../lib/nav";
+  import { navCounts, setNavCount } from "../lib/navcounts.svelte";
+  import { appHasProblem } from "../lib/status";
   import { href, route } from "../lib/router.svelte";
+  import type { App, HostSummary } from "../lib/types";
 
   const items = $derived(NAV.filter((n) => !n.module || has(n.module)));
   // En pantallas angostas la barra queda siempre achicada (y sin botón para expandirla).
@@ -26,32 +31,72 @@
     if (n.id === "energia") return p[0] === "energia" && p[1] !== "facturas";
     return n.path.every((s, i) => p[i] === s);
   }
+
+  /** El último hijo de un padre lleva └ en vez de ├. */
+  function lastChild(i: number): boolean {
+    const n = items[i];
+    return !!n.parent && items[i + 1]?.parent !== n.parent;
+  }
+
+  // Cuentas de Equipos y Apps: un pedido liviano al abrir y cada minuto.
+  async function counts() {
+    if (has("hosts"))
+      get<HostSummary[]>("/api/hosts")
+        .then((h) => {
+          const on = h.filter((x) => x.online).length;
+          setNavCount("equipos", { text: `${on}/${h.length}`, tone: on < h.length ? "crit" : undefined, title: `${on} de ${h.length} en línea` });
+        })
+        .catch(() => {});
+    if (has("apps"))
+      get<App[]>("/api/apps")
+        .then((a) => {
+          const shown = a.filter((x) => !x.hidden);
+          const bad = shown.filter((x) => appHasProblem(x.state)).length;
+          setNavCount(
+            "apps",
+            bad ? { text: `${bad}!`, tone: "warn", title: `${bad} con problemas de ${shown.length}` } : { text: String(shown.length), title: `${shown.length} andando` },
+          );
+        })
+        .catch(() => {});
+  }
+  $effect(() => {
+    if (!app.info) return;
+    counts();
+    const t = setInterval(counts, 60_000);
+    return () => clearInterval(t);
+  });
 </script>
 
 <nav class="sidebar" class:collapsed aria-label="Secciones">
   <a class="brand" href={href()} title={collapsed ? "Sentinel" : undefined}>
-    <span class="logo"><Logo size={26} /></span>
-    <span class="name">Sentinel</span>
+    <span class="logo"><Logo size={20} /></span>
+    <span class="name">sentinel</span>
+    <span class="host ellipsis">{app.info?.hostname ?? ""}</span>
   </a>
 
   <button class="item search" onclick={() => (app.paletteOpen = true)} title={collapsed ? "Buscar (Ctrl+K)" : undefined}>
-    <span class="ic"><Search size={16} /></span>
-    <span class="lbl">Buscar</span>
+    <span class="ic"><Search size={14} /></span>
+    <span class="lbl">Buscar…</span>
     <kbd>Ctrl K</kbd>
   </button>
 
+  <div class="tree-label">Secciones</div>
   <ul>
-    {#each items as n (n.id)}
+    {#each items as n, i (n.id)}
+      {@const c = navCounts[n.id]}
       <li>
         <a
           class="item"
           class:child={!!n.parent}
+          class:last={lastChild(i)}
           href={href(...n.path)}
           aria-current={active(n) ? "page" : undefined}
           title={collapsed ? n.label : undefined}
         >
-          <span class="ic"><n.icon size={n.parent ? 15 : 16} strokeWidth={1.8} /></span>
+          {#if n.parent}<span class="guide" aria-hidden="true"></span>{/if}
+          <span class="ic"><n.icon size={14} strokeWidth={1.8} /></span>
           <span class="lbl">{n.label}</span>
+          {#if c}<span class="count {c.tone ?? ''}" title={c.title}>{c.text}</span>{/if}
         </a>
       </li>
     {/each}
@@ -59,12 +104,12 @@
 
   <div class="bottom">
     <a class="item" href={href(...SETTINGS.path)} aria-current={route.parts[0] === "settings" ? "page" : undefined} title={collapsed ? SETTINGS.label : undefined}>
-      <span class="ic"><SETTINGS.icon size={16} strokeWidth={1.8} /></span>
+      <span class="ic"><SETTINGS.icon size={14} strokeWidth={1.8} /></span>
       <span class="lbl">{SETTINGS.label}</span>
     </a>
     {#if !narrow}
       <button class="icon-btn toggle" onclick={toggleSidebar} title={collapsed ? "Expandir barra" : "Achicar barra"} aria-label={collapsed ? "Expandir barra" : "Achicar barra"} aria-expanded={!collapsed}>
-        {#if collapsed}<PanelLeftOpen size={16} strokeWidth={1.8} />{:else}<PanelLeftClose size={16} strokeWidth={1.8} />{/if}
+        {#if collapsed}<PanelLeftOpen size={14} strokeWidth={1.8} />{:else}<PanelLeftClose size={14} strokeWidth={1.8} />{/if}
       </button>
     {/if}
   </div>
@@ -76,124 +121,165 @@
     flex-direction: column;
     width: var(--sidebar-w);
     flex: none;
-    padding: 10px 8px;
-    gap: 2px;
+    padding: 0 0 6px;
     background: var(--sidebar);
     border-right: 1px solid var(--line);
     overflow: hidden auto;
     transition: width 0.16s ease;
+    font-size: 12.5px;
   }
   .sidebar.collapsed {
     width: var(--sidebar-w-collapsed);
   }
   ul {
     list-style: none;
-    margin: 6px 0 0;
+    margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 1px;
   }
+  /* Arriba, como la raíz del árbol: marca, nombre y el host del server. */
   .brand {
     display: flex;
     align-items: center;
-    gap: 9px;
+    gap: 8px;
     height: 36px;
-    padding: 0 4px 0 5px;
-    margin-bottom: 8px;
-    color: var(--accent);
+    padding: 0 10px 0 12px;
+    border-bottom: 1px solid var(--line);
+    color: var(--text);
     text-decoration: none;
+    flex: none;
+  }
+  .brand:hover {
+    text-decoration: none;
+    background: var(--hover);
   }
   .brand .name {
-    color: var(--text);
-    font-weight: 650;
-    font-size: 14.5px;
-    letter-spacing: 0.01em;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .brand .host {
+    margin-left: auto;
+    min-width: 0;
+    font-size: 11px;
+    color: var(--text-3);
   }
   .logo {
     display: grid;
     flex: none;
   }
+  .tree-label {
+    padding: 10px 12px 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-3);
+  }
   .item {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
-    height: 32px;
-    padding: 0 8px 0 10px;
-    border-radius: var(--radius-sm);
+    height: 26px;
+    padding: 0 10px 0 12px;
     color: var(--text-2);
+    text-align: left;
     text-decoration: none;
-    font-size: 13px;
-    font-weight: 520;
     white-space: nowrap;
     transition:
-      background 0.12s,
-      color 0.12s;
+      background 0.1s,
+      color 0.1s;
   }
   .item:hover {
     background: var(--hover);
     color: var(--text);
     text-decoration: none;
   }
-  /* Elegido: como en Ethereon, fondo de campo y una línea de acento pegada al borde. */
+  /* Activo: como en Ethereon, fondo (aquí la CursorLine) y una línea de acento en el borde. */
   .item[aria-current="page"] {
     background: var(--sel);
     color: var(--text);
+    font-weight: 600;
     box-shadow: inset 2px 0 0 var(--accent);
-  }
-  .item.child {
-    padding-left: 22px;
-    height: 28px;
-    font-size: 12.5px;
-  }
-  .collapsed .item.child {
-    padding-left: 10px;
-  }
-  .ic {
-    display: grid;
-    place-items: center;
-    width: 16px;
-    flex: none;
   }
   .item[aria-current="page"] .ic {
     color: var(--accent);
   }
+  /* Hijo: colgado con una guía de árbol (├ o └) en el color de las líneas. */
+  .item.child {
+    padding-left: 30px;
+  }
+  .guide {
+    position: absolute;
+    left: 19px;
+    top: 0;
+    bottom: 0;
+    width: 8px;
+    border-left: 1px solid var(--line-strong);
+  }
+  .guide::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 7px;
+    border-top: 1px solid var(--line-strong);
+  }
+  .item.last .guide {
+    bottom: 50%;
+  }
+  .ic {
+    display: grid;
+    place-items: center;
+    width: 14px;
+    flex: none;
+  }
   .lbl {
+    flex: 1;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .collapsed .lbl,
-  .collapsed .name,
-  .collapsed kbd {
-    display: none;
+  .count {
+    flex: none;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .count.warn {
+    color: var(--warn);
+  }
+  .count.crit {
+    color: var(--crit);
+  }
+  .count.ok {
+    color: var(--ok);
   }
   .search {
+    width: auto;
+    margin: 8px 8px 0;
+    height: 28px;
+    padding: 0 6px 0 8px;
     border: 1px solid var(--line);
+    border-radius: var(--radius-sm);
     background: var(--surface-3);
-    margin-bottom: 4px;
+    color: var(--text-3);
   }
-  .collapsed .search {
-    border-color: transparent;
-    background: none;
+  .search:hover {
+    border-color: var(--line-strong);
   }
-  kbd {
+  .search kbd {
     margin-left: auto;
-    font-family: var(--mono);
-    font-size: 10.5px;
-    color: var(--text-2);
-    padding: 1px 5px;
-    border: 1px solid var(--line-strong);
-    border-radius: 4px;
   }
   .bottom {
     margin-top: auto;
-    padding-top: 8px;
+    padding-top: 4px;
     border-top: 1px solid var(--line);
     display: flex;
     align-items: center;
-    gap: 4px;
   }
   .bottom .item {
     flex: 1;
@@ -201,9 +287,35 @@
   }
   .toggle {
     flex: none;
-    width: 32px;
-    height: 32px;
+    margin-right: 6px;
     color: var(--text-3);
+  }
+
+  /* Achicada: solo íconos, en el mismo lugar. */
+  .collapsed .lbl,
+  .collapsed .name,
+  .collapsed .host,
+  .collapsed kbd,
+  .collapsed .count,
+  .collapsed .tree-label,
+  .collapsed .guide {
+    display: none;
+  }
+  .collapsed .brand {
+    padding: 0;
+    justify-content: center;
+  }
+  .collapsed .item,
+  .collapsed .item.child {
+    padding: 0;
+    justify-content: center;
+  }
+  .collapsed .search {
+    margin: 8px 0 6px;
+    width: 100%;
+    border-color: transparent;
+    background: none;
+    border-radius: 0;
   }
   .collapsed .bottom {
     flex-direction: column;
@@ -211,9 +323,7 @@
   }
   .collapsed .toggle {
     width: 100%;
-  }
-  /* Achicada: el elegido es un cuadrado con fondo, sin la línea pegada al ícono. */
-  .collapsed .item[aria-current="page"] {
-    box-shadow: none;
+    margin: 0;
+    border-radius: 0;
   }
 </style>

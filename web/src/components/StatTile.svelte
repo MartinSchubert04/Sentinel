@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Tile de un número: etiqueta chica, valor grande mono tabular con la unidad tenue,
-  // delta con texto y sparkline de 24 px. Skeleton solo en la primera carga; si el dato es
+  // Tile de un número, compacto: etiqueta chica en mayúsculas apagadas, valor mono tabular
+  // con la unidad tenue, delta con texto y sparkline de 20 px. Skeleton solo en la primera carga; si el dato es
   // viejo se atenúa y dice desde cuándo.
   import type { Snippet } from "svelte";
   import type { Parts } from "../lib/format";
@@ -42,7 +42,7 @@
     {#if stale}<span class="meta">{stale}</span>{/if}
   </div>
   {#if loading}
-    <span class="skeleton" style="height: 30px; width: 60%; margin: 4px 0"></span>
+    <span class="skeleton" style="height: 22px; width: 60%; margin: 3px 0"></span>
     <span class="skeleton" style="height: 12px; width: 40%"></span>
   {:else}
     <div class="value" class:stale={!!stale}>
@@ -60,7 +60,7 @@
     {/if}
     {#if children}{@render children()}{/if}
     {#if spark}
-      <div class="sp"><Sparkline values={spark} {threshold} label="Tendencia de {label}" /></div>
+      <div class="sp"><Sparkline values={spark} {threshold} height={20} label="Tendencia de {label}" /></div>
     {/if}
   {/if}
 </svelte:element>
@@ -69,14 +69,15 @@
   .tile {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 12px 14px;
-    min-height: 104px;
+    gap: 1px;
+    padding: 8px 12px 9px;
+    min-height: 0;
     color: inherit;
     text-decoration: none;
   }
   .tile.link:hover {
     border-color: var(--line-strong);
+    background: color-mix(in srgb, var(--sel) 50%, var(--surface-1));
     text-decoration: none;
   }
   .head {
@@ -86,33 +87,39 @@
     gap: 8px;
   }
   .label {
-    font-size: 12px;
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     color: var(--text-2);
-    font-weight: 500;
   }
   .label:global([data-tip]) {
     text-decoration: underline dotted var(--text-3);
     text-underline-offset: 3px;
     cursor: help;
   }
+  .head .meta {
+    font-size: 11px;
+  }
   .value {
     display: flex;
     align-items: baseline;
     font-family: var(--mono);
     font-variant-numeric: tabular-nums;
-    font-size: 26px;
-    font-weight: 500;
+    font-size: 21px;
+    font-weight: 600;
     letter-spacing: -0.02em;
-    line-height: 1.25;
+    line-height: 1.3;
     white-space: nowrap;
   }
   .value .unit {
-    font-size: 14px;
-    margin-left: 5px;
+    font-size: 12px;
+    font-weight: 400;
+    margin-left: 4px;
     letter-spacing: 0;
   }
   .value .unit.pre {
-    margin: 0 5px 0 0;
+    margin: 0 4px 0 0;
   }
   .none {
     color: var(--text-3);
@@ -120,8 +127,8 @@
   .foot {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 10px;
-    font-size: 12px;
+    gap: 2px 10px;
+    font-size: 11.5px;
   }
   .sub {
     color: var(--text-2);
@@ -148,6 +155,6 @@
   }
   .sp {
     margin-top: auto;
-    padding-top: 6px;
+    padding-top: 4px;
   }
 </style>

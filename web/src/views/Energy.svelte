@@ -336,14 +336,14 @@
   .bar {
     flex: 1;
     height: 6px;
-    border-radius: 999px;
+    border-radius: 1px;
     background: var(--surface-3);
     overflow: hidden;
   }
   .bar span {
     display: block;
     height: 100%;
-    border-radius: 999px;
+    border-radius: 1px;
     background: var(--s1);
   }
   .share .num {

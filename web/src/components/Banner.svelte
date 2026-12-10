@@ -31,7 +31,7 @@
     padding: 8px 10px;
     border: 1px solid;
     border-radius: var(--radius-sm);
-    font-size: 13px;
+    font-size: 12.5px;
   }
   .ic {
     display: grid;
@@ -40,6 +40,7 @@
     flex: none;
   }
   .txt {
+    font-family: var(--sans);
     flex: 1;
     min-width: 0;
     align-self: center;

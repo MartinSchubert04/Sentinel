@@ -1,7 +1,7 @@
 {
   "name": "sentinel-web",
   "private": true,
-  "version": "0.4.1",
+  "version": "0.5.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -11,8 +11,8 @@
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
   },
   "dependencies": {
-    "@fontsource-variable/geist-mono": "5.3.1",
     "@fontsource-variable/inter": "5.3.1",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
     "@lucide/svelte": "1.89.0",
     "uplot": "1.6.32"
   },

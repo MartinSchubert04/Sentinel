@@ -217,7 +217,7 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
     gap: 10px;
   }
   .card {
@@ -259,7 +259,7 @@
   .logo img {
     width: 36px;
     height: 36px;
-    border-radius: 8px;
+    border-radius: var(--radius);
     object-fit: contain;
     display: block;
   }
@@ -268,7 +268,7 @@
     place-items: center;
     width: 36px;
     height: 36px;
-    border-radius: 8px;
+    border-radius: var(--radius);
     background: var(--surface-3);
     border: 1px solid var(--line-strong);
     font-weight: 650;

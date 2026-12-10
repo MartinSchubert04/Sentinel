@@ -191,7 +191,7 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    height: 34px;
+    height: 30px;
     padding: 0 9px 0 11px;
     text-align: left;
     background: var(--surface-3);
@@ -212,8 +212,8 @@
   .select-trigger.open,
   .select-trigger:focus-visible {
     outline: none;
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+    border-color: var(--accent-line);
+    box-shadow: 0 0 0 2px var(--ring);
   }
   .label {
     flex: 1;
