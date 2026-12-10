@@ -52,7 +52,11 @@ type Module struct {
 	lastStates string // lo último publicado en apps.states
 	cpuPrev    map[string]cpuSample
 	errs       map[string]string // último error por fuente, para loguear solo los cambios
-	selfCG     string
+
+	// Sentinel mismo: sus puertos no son una app. Se leen una vez en New; los tests los
+	// pisan porque el pid real del binario de test puede coincidir con uno del /proc falso.
+	selfPid int
+	selfCG  string
 }
 
 type cpuSample struct {
@@ -79,7 +83,8 @@ func New(env core.Env) core.Module {
 	}
 	m.listListeners = m.scan.listeners
 	m.readTS = func(ctx context.Context) tsInfo { return readTailscale(ctx, "tailscale") }
-	if cg := m.scan.cgroupOf(os.Getpid()); strings.HasSuffix(cg, ".service") {
+	m.selfPid = os.Getpid()
+	if cg := m.scan.cgroupOf(m.selfPid); strings.HasSuffix(cg, ".service") {
 		m.selfCG = cg
 	}
 
@@ -140,7 +145,7 @@ func (m *Module) Refresh(ctx context.Context) {
 	m.noteErr("proc", err)
 	ts := m.readTS(ctx)
 
-	apps := buildApps(conts, ls, buildOpts{exclude: m.excludeSet(), selfPid: os.Getpid(), selfCgroup: m.selfCG})
+	apps := buildApps(conts, ls, buildOpts{exclude: m.excludeSet(), selfPid: m.selfPid, selfCgroup: m.selfCG})
 	host := ts.DNSName
 	if m.str("apps.link_mode") == "manual" {
 		host = strings.TrimSpace(m.str("apps.link_host"))

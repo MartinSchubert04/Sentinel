@@ -11,8 +11,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -200,7 +203,7 @@ func TestBuildApps(t *testing.T) {
 	s := testScanner(t)
 	ls, _ := s.listeners()
 	ts := fixtureTS(t)
-	opts := buildOpts{exclude: map[string]bool{"sshd": true, "docker-proxy": true}, selfPid: 4242}
+	opts := buildOpts{exclude: map[string]bool{"sshd": true, "docker-proxy": true}, selfPid: testSelfPid}
 	apps := buildApps(fixtureContainers(t), ls, opts)
 	resolveLinks(context.Background(), apps, ts, ts.DNSName, fakeProbe("http://127.0.0.1:1"))
 
@@ -482,16 +485,53 @@ func newTestModule(t *testing.T, db *sql.DB, dataDir string, settings map[string
 	m.listListeners = m.scan.listeners
 	m.listContainers = func(context.Context) ([]container, error) { return fixtureContainers(t), nil }
 	m.readTS = func(context.Context) tsInfo { return fixtureTS(t) }
+	// New guarda el pid y el cgroup reales del proceso para no listarse a sí mismo. Con el
+	// /proc falso eso mete el azar: si el binario de test justo tiene un pid de fakeProc
+	// (pasa en Linux, donde los pids son correlativos), esa app desaparece.
+	m.selfPid, m.selfCG = testSelfPid, ""
 	return m, bus
+}
+
+// appIDs devuelve los ids ordenados, para los mensajes de error.
+func appIDs(list []App) []string {
+	ids := make([]string, 0, len(list))
+	for _, a := range list {
+		ids = append(ids, a.ID)
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+// Sentinel no se lista a sí mismo: ni por pid ni por cgroup.
+func TestRefreshSkipsSelf(t *testing.T) {
+	cases := []struct {
+		pid     int
+		cg, out string
+	}{
+		{1001, "", "svc-coolercontrold"},
+		{3262, "", "svc-iperf3"},
+		{testSelfPid, "/system.slice/glances.service", "svc-glances"},
+	}
+	for _, c := range cases {
+		m, _ := newTestModule(t, nil, t.TempDir(), map[string]any{"apps.icons_online": false})
+		m.prober.do = fakeProbe("")
+		m.selfPid, m.selfCG = c.pid, c.cg
+		m.Refresh(context.Background())
+		all := m.List(true)
+		ids := appIDs(all)
+		if len(all) != 13 || slices.Contains(ids, c.out) {
+			t.Errorf("pid %d cgroup %q: tenía que faltar solo %s, hay %d: %v", c.pid, c.cg, c.out, len(all), ids)
+		}
+	}
 }
 
 func TestModuleEndToEnd(t *testing.T) {
 	// servidor de logos (hace de CDN) y de favicons (hace de app local)
 	png := []byte("\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89")
-	var cdnHits sync.Map
+	var cdnHits sync.Map // ruta → *atomic.Int64 (los logos se bajan en paralelo)
 	cdn := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		n, _ := cdnHits.LoadOrStore(r.URL.Path, new(int))
-		*(n.(*int))++
+		n, _ := cdnHits.LoadOrStore(r.URL.Path, new(atomic.Int64))
+		n.(*atomic.Int64).Add(1)
 		switch r.URL.Path {
 		case "/svg/home-assistant.svg", "/svg/glances.svg":
 			fmt.Fprint(w, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>`)
@@ -547,8 +587,8 @@ func TestModuleEndToEnd(t *testing.T) {
 			t.Errorf("show_services=false pero aparece %s", a.ID)
 		}
 	}
-	if len(get("/api/apps?all=1")) != 14 {
-		t.Errorf("?all=1 tiene que traer las 14")
+	if all := get("/api/apps?all=1"); len(all) != 14 {
+		t.Errorf("?all=1 tiene que traer las 14, trajo %d: %v", len(all), appIDs(all))
 	}
 	byID := map[string]App{}
 	for _, a := range get("/api/apps?all=1") {
@@ -591,8 +631,8 @@ func TestModuleEndToEnd(t *testing.T) {
 
 	// una segunda vuelta no vuelve a bajar los logos
 	m.Refresh(context.Background())
-	if n, _ := cdnHits.Load("/svg/home-assistant.svg"); *(n.(*int)) != 1 {
-		t.Errorf("el logo de HA se pidió %d veces", *(n.(*int)))
+	if n, _ := cdnHits.Load("/svg/home-assistant.svg"); n.(*atomic.Int64).Load() != 1 {
+		t.Errorf("el logo de HA se pidió %d veces", n.(*atomic.Int64).Load())
 	}
 
 	// hubo un apps.list

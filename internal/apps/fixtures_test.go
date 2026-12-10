@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -66,6 +67,9 @@ func readFixture(t *testing.T, name string) []byte {
 	return b
 }
 
+// testSelfPid hace de pid de Sentinel en los tests: no es ninguno de los de fakeProc.
+const testSelfPid = 4242
+
 const hostappID = "eee1000000000000000000000000000000000000000000000000000000000001"
 
 // fakeProc arma un /proc con los procesos de los fixtures proc_net_tcp{,6}.
@@ -93,6 +97,9 @@ func fakeProc(t *testing.T) *memFS {
 		{"77", "bash", "bash", "/user.slice/user-1000.slice/session-1.scope", nil},
 	}
 	for _, x := range procs {
+		if x.pid == strconv.Itoa(testSelfPid) {
+			t.Fatalf("testSelfPid (%d) no puede ser un proceso de fakeProc", testSelfPid)
+		}
 		d := "/proc/" + x.pid
 		m.files[d+"/comm"] = x.comm + "\n"
 		m.files[d+"/cmdline"] = x.cmdline + "\x00"
