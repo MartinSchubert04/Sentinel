@@ -11,7 +11,7 @@
 //   - Detalle y logs solo cuando el server los pide en la respuesta (alguien mira el equipo).
 //   - Cliente HTTP/1.1 mínimo con keep-alive en vez de net/http.
 //   - Sin goroutines propias salvo la que lee journalctl mientras se piden logs.
-//   - GC más agresivo que el default (el heap vivo es de unos cientos de KB).
+//   - GOMAXPROCS=1 y la memoria del detalle devuelta al sistema apenas se manda.
 //   - Si el server no responde: reintentos con espera creciente, el detalle se deja de medir
 //     y los logs se cortan (se retoman desde el cursor de journald), así no crece la memoria.
 package agent
@@ -80,6 +80,7 @@ func Main(args []string) error {
 	opts := sysinfo.Options{PawnIODir: *pawnio}
 	run := func(ctx context.Context) {
 		l := newLoop(*id, *interval, opts)
+		l.freeOS = true
 		defer l.close()
 		defer cl.close()
 		l.run(ctx, cl.push, true)
@@ -95,21 +96,51 @@ func Main(args []string) error {
 }
 
 // RunLocal corre el mismo loop dentro del server, sin HTTP: push recibe cada payload y
-// devuelve lo que contestaría /api/hosts/push. Bloquea hasta que se cancela ctx. No toca la
-// configuración del GC (es la del server).
+// devuelve lo que contestaría /api/hosts/push. El payload que recibe push es una copia: se
+// puede guardar o pasar a otra goroutine. Bloquea hasta que se cancela ctx. No toca el
+// runtime (GOMAXPROCS, GC: son los del server).
 func RunLocal(ctx context.Context, id string, push func(core.AgentPayload) core.AgentResponse) {
 	l := newLoop(id, defaultInterval, sysinfo.Options{})
 	defer l.close()
-	l.run(ctx, func(p *core.AgentPayload) (core.AgentResponse, error) { return push(*p), nil }, false)
+	l.run(ctx, func(p *core.AgentPayload) (core.AgentResponse, error) { return push(clonePayload(p)), nil }, false)
 }
 
-// tuneRuntime ajusta el GC para un proceso chico que vive mucho (solo en modo agente).
-// El heap vivo es de unos cientos de KB: con GOGC=100 el runtime deja crecer hasta 4 MB
-// antes de recolectar. Con 25 el piso baja a 1 MB y el costo extra de CPU es despreciable
-// (ver docs/agent-performance.md). GOGC y GOMEMLIMIT del entorno tienen prioridad.
+// clonePayload copia lo que el loop reutiliza entre ticks: los valores a los que apuntan los
+// campos opcionales de Metrics (son del Reader) y la lista de logs (se recicla).
+func clonePayload(p *core.AgentPayload) core.AgentPayload {
+	c := *p
+	m := &c.Metrics
+	m.TempC, m.CPUW, m.FanRPM = cloneF(m.TempC), cloneF(m.CPUW), cloneF(m.FanRPM)
+	if m.GPU != nil {
+		g := *m.GPU
+		g.FanPct = cloneF(g.FanPct)
+		m.GPU = &g
+	}
+	if p.Logs != nil {
+		c.Logs = append([]core.LogLine(nil), p.Logs...)
+	}
+	return c
+}
+
+func cloneF(f *float64) *float64 {
+	if f == nil {
+		return nil
+	}
+	v := *f
+	return &v
+}
+
+// tuneRuntime ajusta el runtime para un proceso chico que vive mucho (solo en modo agente;
+// las variables de entorno GOMAXPROCS y GOMEMLIMIT tienen prioridad). Medido en el hub, ver
+// docs/agent-performance.md:
+//   - GOMAXPROCS=1: el loop es secuencial; con un solo P hay menos hilos y menos cachés de
+//     memoria por P (−0,3 MB sin detalle, −0,8 MB con detalle) y la CPU no cambia.
+//   - Tope de memoria de 16 MB: red de seguridad para que el GC apriete si un detalle enorme
+//     (miles de procesos) hace crecer el heap. GOGC se deja en 100: bajarlo no cambió nada
+//     medible (el heap vivo es de unos cientos de KB y el GC casi no corre).
 func tuneRuntime() {
-	if os.Getenv("GOGC") == "" {
-		debug.SetGCPercent(25)
+	if os.Getenv("GOMAXPROCS") == "" {
+		runtime.GOMAXPROCS(1)
 	}
 	if os.Getenv("GOMEMLIMIT") == "" {
 		debug.SetMemoryLimit(16 << 20)
@@ -159,13 +190,13 @@ type loop struct {
 	logs     bool // el server pidió logs
 	tail     *logTail
 	pending  []core.LogLine // logs mandados y todavía no confirmados
-	freeOS   bool
-	logsErr  string // último error al arrancar los logs (para no repetirlo)
+	freeOS   bool           // devolver la memoria después de cada detalle (solo en modo agente)
+	logsErr  string         // último error al arrancar los logs (para no repetirlo)
 }
 
 func newLoop(id string, interval time.Duration, opts sysinfo.Options) *loop {
 	host, _ := os.Hostname()
-	l := &loop{r: sysinfo.New(opts), interval: clampInterval(interval), tail: newLogTail(id), freeOS: os.Getenv("SENTINEL_FREEOSMEM") != ""}
+	l := &loop{r: sysinfo.New(opts), interval: clampInterval(interval), tail: newLogTail(id)}
 	l.p = core.AgentPayload{ID: id, Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH, Version: core.Version}
 	return l
 }
@@ -267,7 +298,9 @@ func (l *loop) run(ctx context.Context, push func(*core.AgentPayload) (core.Agen
 		p := l.build()
 		resp, err := push(p)
 		if l.freeOS && p.Detail != nil {
-			debug.FreeOSMemory() // EXPERIMENTO (SENTINEL_FREEOSMEM): ver docs/agent-performance.md
+			// El detalle deja unos MB de basura (procesos, JSON): se devuelven al sistema ya,
+			// en vez de esperar al GC y al scavenger. −1 MB de RSS con detalle por ~1 ms de CPU.
+			debug.FreeOSMemory()
 		}
 		if err != nil {
 			fails++

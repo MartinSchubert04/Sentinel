@@ -295,3 +295,18 @@ func BenchmarkTick(b *testing.B) {
 		})
 	}
 }
+
+func TestClonePayload(t *testing.T) {
+	var p core.AgentPayload
+	n := 0.0
+	fill(reflect.ValueOf(&p).Elem(), &n)
+	p.Logs = []core.LogLine{{Msg: "a"}}
+	c := clonePayload(&p)
+	if !reflect.DeepEqual(c, p) {
+		t.Fatal("la copia difiere")
+	}
+	*p.Metrics.TempC, p.Metrics.GPU.Name, *p.Metrics.GPU.FanPct, p.Logs[0].Msg = -1, "otra", -1, "b"
+	if *c.Metrics.TempC == -1 || c.Metrics.GPU.Name == "otra" || *c.Metrics.GPU.FanPct == -1 || c.Logs[0].Msg == "b" {
+		t.Fatal("la copia comparte memoria con el payload del loop")
+	}
+}
