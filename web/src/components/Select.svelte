@@ -61,6 +61,10 @@
     active = Math.max(0, options.findIndex((o) => o.value === value));
     open = true;
     await tick();
+    // Si la lista no entra a la derecha (el trigger está pegado al borde, como "Mute…" en la
+    // última columna), se alinea por el borde derecho del trigger en vez de salirse de la ventana.
+    const w = list?.offsetWidth ?? 0;
+    if (w && r.left + w > window.innerWidth - 8) pos.left = Math.max(8, Math.min(r.right, window.innerWidth - 8) - w);
     scrollActive();
     (list?.querySelector("input") as HTMLInputElement | null)?.focus();
   }
