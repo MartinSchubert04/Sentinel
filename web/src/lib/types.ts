@@ -820,6 +820,112 @@ export interface LogTailEvent {
   skipped?: number;
 }
 
+// ---------- alertas ----------
+
+export type Severity = "info" | "warn" | "crit";
+export type AlertState = "firing" | "silenced" | "acknowledged" | "resolved";
+
+/** Una alerta abierta o del historial (internal/alerts.Alert). Tiempos en ms. */
+export interface Alert {
+  id: number;
+  key: string;
+  rule: string;
+  rule_name: string;
+  subject: string;
+  severity: Severity;
+  title: string;
+  /** El valor ahora (o el último, si se resolvió). */
+  text: string;
+  /** El umbral. */
+  limit: string;
+  value: number | null;
+  /** Ruta de la UI (#/equipos/hub). */
+  link: string;
+  started: number;
+  ended?: number;
+  acked_at?: number;
+  notified: boolean;
+  silenced_until?: number;
+  silenced_resolve?: boolean;
+  state: AlertState;
+}
+
+/** Topic alerts.active y GET /api/alerts/active. `counts` y `top` cuentan solo las que
+ *  disparan sin silenciar ni reconocer. */
+export interface AlertsActive {
+  alerts: Alert[];
+  counts: Record<Severity, number>;
+  total: number;
+  top: Severity | "";
+}
+
+export interface AlertHistory {
+  items: Alert[];
+  next: number | null;
+}
+
+export interface AlertKind {
+  kind: string;
+  title: string;
+  help: string;
+  source: "hosts" | "power" | "apps" | "home" | "billing" | "logs";
+  unit?: string;
+  threshold: boolean;
+  min?: number;
+  max?: number;
+  /** Qué se puede excluir ("" o ausente = nada). */
+  exclude?: string;
+  hysteresis?: string;
+}
+
+export interface AlertRule {
+  id: string;
+  kind: string;
+  name?: string;
+  enabled: boolean;
+  severity: Severity;
+  threshold: number;
+  /** Segundos que tiene que durar antes de disparar. */
+  for: number;
+  /** Logs: ventana en segundos. */
+  window?: number;
+  query?: string;
+  exclude: string[];
+}
+
+export interface AlertRuleView extends AlertRule {
+  title: string;
+  meta: AlertKind;
+  active: number;
+}
+
+/** GET /api/alerts/rules (y la respuesta del PUT). */
+export interface AlertRules {
+  rules: AlertRuleView[];
+  /** Valores por defecto de una regla de logs nueva. */
+  logs_rule: AlertRule;
+  temp_warn: number;
+}
+
+export interface AlertChannel {
+  id: "ha" | "ntfy" | "webhook" | "waha" | "telegram";
+  label: string;
+  enabled: boolean;
+  /** Qué falta configurar. */
+  missing?: string;
+  min_severity: Severity;
+  quiet?: string;
+  quiet_crit: boolean;
+  last: { ts: number; ok: boolean; error?: string; test?: boolean } | null;
+}
+
+export interface AlertChannels {
+  channels: AlertChannel[];
+  base_url: string;
+  /** Servicios notify.* que ofrece HA (null sin conexión). */
+  ha_services: string[] | null;
+}
+
 // ---------- red (internal/netmap) ----------
 // Tiempos en epoch milisegundos (salvo que diga otra cosa).
 

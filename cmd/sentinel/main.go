@@ -20,6 +20,7 @@ import (
 	"syscall"
 
 	"github.com/MartinSchubert04/sentinel/internal/agent"
+	"github.com/MartinSchubert04/sentinel/internal/alerts"
 	"github.com/MartinSchubert04/sentinel/internal/apps"
 	"github.com/MartinSchubert04/sentinel/internal/billing"
 	"github.com/MartinSchubert04/sentinel/internal/core"
@@ -44,6 +45,7 @@ var modules = []func(core.Env) core.Module{
 	netmap.New,
 	apps.New,
 	logs.New,
+	alerts.New,
 }
 
 // runLocalAgent mide el server mismo en proceso y entra por hosts.Accept con id "server".

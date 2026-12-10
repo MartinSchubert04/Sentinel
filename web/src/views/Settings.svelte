@@ -151,6 +151,7 @@
       <Banner text="No se pudieron cargar los settings: {doc.error}" retry={doc.reload} />
     {:else}
       {#if current === "home" && has("home")}{#await import("./settings/HomeStatus.svelte") then { default: HomeStatusPanel }}<HomeStatusPanel />{/await}{/if}
+      {#if current === "alerts" && has("alerts")}{#await import("./settings/AlertChannels.svelte") then { default: AlertChannelsPanel }}<AlertChannelsPanel dirty={tabDirty("alerts")} />{/await}{/if}
       {#each shown as s (s.id)}
         {@const dirty = sectionDirty(s)}
         <section class="panel">

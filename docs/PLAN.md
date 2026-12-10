@@ -42,6 +42,7 @@ internal/agent/        modo agente: mide poco y barato y empuja al server
 internal/apps/         apps vivas del server: Docker + servicios + tailscale serve → links
 internal/logs/         ingesta (journald y Docker de cada equipo, Sentinel) + FTS5 + búsqueda (v0.3)
 internal/home/         Hogar: Home Assistant por WebSocket, solo lectura                     (v0.4)
+internal/alerts/       alertas: reglas sobre los topics de los otros módulos, avisos (HA, ntfy, webhook, WhatsApp, Telegram)
 internal/netmap/       Red (módulo net): inventario de equipos, tipo, mapa, DNS por equipo, conexiones del server (v0.5)
 web/                   Svelte; `npm run build` deja web/dist, que embebe internal/server
 deploy/                Dockerfile de build, sentinel.service, install.sh, ejemplos
@@ -77,6 +78,7 @@ Tipos de campo de Settings: `duration` se guarda en segundos (número; el PUT ac
 | GET `/api/billing/tariff` | precios de la última factura (`kwh_subsidized`/`kwh_unsubsidized` `{last, avg}`, `fixed_day`, `tax_pct`, `public_lighting`...), `subsidy_cap`, `marginal: {kind, price, final, reason}`, `changes` contra la anterior e `history`; 404 sin facturas |
 | GET `/api/billing/forecast` | período en curso (`from`, `to`, `elapsed_days`), `kwh_to_date`, `kwh_projected`, `subsidy: {cap_kwh, kwh_left, passed, will_pass, cap_date}`, `lines` (fijo, variable con y sin subsidio, impuestos, alumbrado, total), `marginal`, `notes`; 404 sin facturas |
 | topic `billing.changed` | `{id, action: create\|update\|delete}` |
+| topic `billing.subsidy` | `{from, to, kwh_to_date, kwh_projected, subsidy}` (lo mismo que el forecast), cada vez que se recalcula el costo marginal |
 
 `Bill` (`internal/billing/model.go`): período (`from`, `to`, `days`), `kwh`, lecturas, `fixed`
 (`{amount, divisor, tramos: [{days, price_month}]}`), `variable` (`[{subsidized, kwh,
@@ -91,6 +93,7 @@ amount}]`), `adjustments`, `previous_balance`, `subtotal`, `public_lighting`,
 | GET/POST `/api/hosts/agents` · DELETE `/api/hosts/agents/{id}` | agentes `[{id, name, created, last_seen}]`; el alta (`{id, name}`) devuelve además `token`, una sola vez |
 | POST `/api/hosts/push` | ingesta de agentes (ver abajo) |
 | topic `hosts.live.<id>` | el resumen, en cada push |
+| topic `hosts.removed` | `{id}` al borrar un agente (y se olvida su `hosts.live.<id>`) |
 | topic `hosts.detail.<id>` | `HostDetail`; el server se lo pide al agente solo si hay alguien suscripto a ese topic por nombre o por un prefijo de segmento (`Bus.Subscribers`; un stream sin topics no cuenta) o si Home Assistant leyó el equipo hace poco (ver abajo) |
 | GET `/api/hosts/{id}/ha[?fan=<sensor>]` | JSON chato para sensores REST de HA (ver abajo); 404 si el equipo no existe |
 | GET `/api/hosts/{id}/ha-package.yaml?prefix=&url=&scan=&tariff=` | package de HA (`text/yaml`) con los sensores REST de ese equipo y, salvo `tariff=0`, los de la tarifa |
@@ -175,6 +178,7 @@ entity_id) y reiniciar HA. La dirección de `url` tiene que estar en `core.allow
 | PUT `/api/apps/{id}` | override del usuario: name, desc (≤ 5 palabras), icon (slug de dashboard-icons o URL), url, hidden → la app; 400 con `{error, errors}` |
 | POST `/api/apps/refresh` · GET `/api/apps/icon/{id}` | revisar ya · el logo |
 | topic `apps.list` · `apps.stats` | la lista visible cuando cambia · `[{id, cpu, ram, uptime}]` mientras alguien mira |
+| topic `apps.states` | `[{id, name, kind, state, parts?: [{name, state}]}]` de todas (también las ocultas), solo cuando cambia algún estado; `parts` si la app tiene más de un contenedor o servicio |
 
 ### home (Hogar: Home Assistant, solo lectura)
 | GET `/api/home/status` | `{configured, state: unconfigured\|connecting\|connected\|auth_invalid\|error, error?, url, ha_version?, location?, user?: {name, is_admin, is_owner}, since, retry_at?, last_data?, mode: subscribe_entities\|state_changed, missing: [{command, what, reason: unauthorized\|unknown_command\|error, error, admin}], caps: {areas, devices, registry, integrations, history}, entities, tracked}` |
@@ -184,6 +188,7 @@ entity_id) y reiniciar HA. La dirección de `url` tiene que estar en `core.allow
 | GET `/api/home/entity/{id}?range=24h\|7d[&history=0]` | `{entity: Entity + attributes, device?, area?, history: {range, source: sentinel\|ha, step, numeric, points: [{t, v, lo, hi}], states: [{t, s}], error?}}`; 404 si no existe |
 | GET `/api/home/summary` | `{status, entities, hidden, devices, areas, lights, lights_on, low_battery, out_of_range (con `rule`), problems, stale, unavailable: [{domain, name, unavailable, unknown, total, since, entities}], unavailable_count, integrations_failed: [{domain, name, title, state, reason?}], integrations: {dominio: nombre}, recent, last_event, battery_low, stale_hours}` |
 | topic `home.status` | Status, cuando cambia la conexión |
+| topic `home.health` | `{configured, state, since, error?, unavailable: [{id, name, integration?, since}], low_battery: [{id, name, num, since}], integrations_failed: [{domain, name, title, state, reason?}], battery_low}`, cada 30 s y solo si cambió, solo si alguien escucha (tope 500 por lista) |
 | topic `home.states` | `{changed: [Entity], removed: [id]}`, juntados cada 300 ms, solo si alguien escucha |
 | topic `home.entity.<id>` | la entidad con atributos, en cada cambio, solo si alguien escucha |
 | topic `home.trackers` | `[{id, name, state, ip?, mac?, host_name?, source_type?, attrs?, changed}]`: los `device_tracker` con IP o MAC (los clientes de la integración del router), solo si alguien escucha y solo cuando cambia alguno. Lo escucha el módulo net; a home no le agrega trabajo porque los estados ya están en memoria |
@@ -192,7 +197,8 @@ Comandos de HA que usa (ninguno pide administrador): `get_config`, `auth/current
 `config/{area,floor,device,entity}_registry/list`, `entity/source`, `config_entries/get`,
 `manifest/list`, `subscribe_entities` (o `subscribe_events` de `state_changed` + `get_states`),
 `subscribe_events` de `*_registry_updated` y `history/history_during_period`. Si alguno
-falla, va a `missing` y se sigue sin eso. Historia propia (tablas `home_minute`, `home_hour`)
+falla, va a `missing` y se sigue sin eso. La única acción es `call_service` de `notify.*`, para
+los avisos de Alertas (`core.Hooks.HomeNotify`); `get_services` lista esos servicios. Historia propia (tablas `home_minute`, `home_hour`)
 solo de sensores numéricos seguidos (`home.track_classes`, `home.track`, tope 300); el resto
 se le pide a HA al abrir el panel.
 
@@ -266,6 +272,44 @@ las consultas tardan menos de 135 ms: búsqueda sin texto 17–36 ms, palabra co
 histograma 8–80 ms; facetas 4–110 ms. La escritura: unas 17.000 líneas/s en tandas de 5.000.
 En el i5-10400 del server se espera hasta 1,5 veces eso (modernc es SQLite traducido a Go:
 2–3 veces más lento que el de C; por eso las sumas se hacen en Go y no con `GROUP BY`).
+
+### alerts (Alertas)
+| Método y ruta | Qué |
+|---|---|
+| GET `/api/alerts/active` | `{alerts: [Alert], counts: {info, warn, crit}, total, top}`: las abiertas, de la más grave a la menos; `counts` y `top` cuentan solo las disparadas (no silenciadas ni reconocidas) |
+| GET `/api/alerts/history?severity=&rule=&state=open\|resolved&q=&before=&limit=` | `{items: [Alert], next}`: de la más nueva a la más vieja; `severity` es mínima; `next` es el cursor para `before` |
+| GET `/api/alerts/rules` | `{rules: [Rule + {title, meta: {kind, title, help, source, unit, threshold, min, max, exclude, hysteresis}, active}], logs_rule, temp_warn}` |
+| PUT `/api/alerts/rules` | `[Rule]` (la lista entera) → lo mismo que el GET; 400 con `{error, errors: {"<id>.<campo>": msg}}` y no se guarda nada. Las integradas no se pueden borrar; las de logs nuevas van sin `id` |
+| POST `/api/alerts/{id}/silence` | `{minutes}` o `{until_resolved: true}` (los dos vacíos sacan el silencio) → la alerta |
+| POST `/api/alerts/{id}/ack` | `{ack: bool}` → la alerta |
+| GET `/api/alerts/channels` | `{channels: [{id, label, enabled, missing?, min_severity, quiet?, quiet_crit, last: {ts, ok, error?, test?} \| null}], base_url, ha_services}` |
+| POST `/api/alerts/test` | `{channel}` → manda un mensaje de prueba con lo guardado (aunque el canal esté apagado); 502 con el error si falla |
+| topic `alerts.active` | lo mismo que `/api/alerts/active`, cada vez que cambia (siempre, haya o no quien mire) |
+
+`Alert`: `{id, key, rule, rule_name, subject, severity: info\|warn\|crit, title, text, limit,
+value, link, started, ended?, acked_at?, notified, silenced_until?, silenced_resolve?, state:
+firing\|silenced\|acknowledged\|resolved}`. `Rule`: `{id, kind, name?, enabled, severity,
+threshold, for (s), window? (s), query?, exclude: []}`.
+
+**Qué escucha.** Solo topics baratos, que los módulos publican igual: `hosts.live.` y
+`hosts.removed`, `power.live`, `apps.states`, `home.health`, `billing.subsidy` y un
+`logs.tail.<búsqueda>.` por regla de logs (el filtro se aplica en memoria a lo que entra). No
+se suscribe a `hosts.detail` (haría que los agentes manden el detalle), `apps.stats`,
+`home.states` ni `home.entity`. Evalúa cada `alerts.interval` y, con un segundo de espera,
+cuando llega algo. Las reglas de una fuente que todavía no mandó nada no evalúan, y los primeros
+5 minutos no disparan las que dependen de "ya no llega" (equipo desconectado).
+
+**Estados.** Una regla dispara cuando la condición se cumple durante `for`; se resuelve cuando
+está bien (debajo del umbral menos la histéresis de la regla) durante `alerts.resolve_after`.
+Silenciar vale para la clave regla|recurso (1 h, 8 h, 24 h o hasta que se resuelva): no avisa
+pero se ve. Reconocer marca que alguien la vio: no se vuelve a avisar, y sale del contador.
+Al disparar y al resolverse escribe una línea en Logs (fuente `sentinel`, unidad `alerts`).
+
+**Avisos.** Lo que dispara junto (dentro de `alerts.group_wait`) sale en un solo mensaje por
+canal. Cada canal tiene severidad mínima y horario silencioso (lo que dispara en ese horario no
+se manda después; las críticas pasan si `quiet_crit`). El link es `alerts.base_url` o, vacío,
+`https://<nombre de Tailscale>` (`core.Hooks.TailnetHost`). Historia en `alerts_history` (borra
+lo resuelto de más de `alerts.history_days` y, si falta lugar, lo más viejo resuelto).
 
 ### compat
 `GET /api/live` con el formato de consumo-pc (lo leen sensores REST de Home Assistant). Para

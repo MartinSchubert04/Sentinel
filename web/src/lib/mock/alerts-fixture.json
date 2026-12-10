@@ -1,0 +1,718 @@
+{
+ "rules": {
+  "logs_rule": {
+   "id": "",
+   "kind": "logs",
+   "enabled": true,
+   "severity": "warn",
+   "threshold": 10,
+   "for": 0,
+   "window": 300,
+   "exclude": []
+  },
+  "rules": [
+   {
+    "id": "host_offline",
+    "kind": "host_offline",
+    "enabled": true,
+    "severity": "crit",
+    "threshold": 0,
+    "for": 300,
+    "exclude": [],
+    "title": "Equipo desconectado",
+    "meta": {
+     "kind": "host_offline",
+     "title": "Equipo desconectado",
+     "help": "Un equipo (el server o un agente) no manda datos hace más que \"para\". Se cuenta desde el último dato que mandó.",
+     "source": "hosts",
+     "threshold": false,
+     "exclude": "Equipos (id o nombre)"
+    },
+    "active": 0
+   },
+   {
+    "id": "host_cpu",
+    "kind": "host_cpu",
+    "enabled": true,
+    "severity": "warn",
+    "threshold": 90,
+    "for": 600,
+    "exclude": [],
+    "title": "CPU alta",
+    "meta": {
+     "kind": "host_cpu",
+     "title": "CPU alta",
+     "help": "El uso total de CPU de un equipo pasa el umbral durante \"para\".",
+     "source": "hosts",
+     "unit": "%",
+     "threshold": true,
+     "min": 10,
+     "max": 100,
+     "exclude": "Equipos (id o nombre)",
+     "hysteresis": "Se resuelve 10 puntos debajo del umbral."
+    },
+    "active": 0
+   },
+   {
+    "id": "host_temp",
+    "kind": "host_temp",
+    "enabled": true,
+    "severity": "warn",
+    "threshold": 0,
+    "for": 120,
+    "exclude": [],
+    "title": "Temperatura alta",
+    "meta": {
+     "kind": "host_temp",
+     "title": "Temperatura alta",
+     "help": "La temperatura de la CPU o de la GPU de un equipo pasa la \"Temperatura alta\" de Settings → Equipos (hosts.temp_warn) durante \"para\".",
+     "source": "hosts",
+     "unit": "°C",
+     "threshold": false,
+     "exclude": "Equipos (id o nombre)",
+     "hysteresis": "Se resuelve 3 °C debajo del umbral."
+    },
+    "active": 0
+   },
+   {
+    "id": "host_disk",
+    "kind": "host_disk",
+    "enabled": true,
+    "severity": "warn",
+    "threshold": 90,
+    "for": 300,
+    "exclude": [],
+    "title": "Disco casi lleno",
+    "meta": {
+     "kind": "host_disk",
+     "title": "Disco casi lleno",
+     "help": "El sistema de archivos raíz de un equipo está más lleno que el umbral.",
+     "source": "hosts",
+     "unit": "%",
+     "threshold": true,
+     "min": 50,
+     "max": 100,
+     "exclude": "Equipos (id o nombre)",
+     "hysteresis": "Se resuelve 2 puntos debajo del umbral."
+    },
+    "active": 0
+   },
+   {
+    "id": "host_ram",
+    "kind": "host_ram",
+    "enabled": true,
+    "severity": "warn",
+    "threshold": 90,
+    "for": 600,
+    "exclude": [],
+    "title": "RAM alta",
+    "meta": {
+     "kind": "host_ram",
+     "title": "RAM alta",
+     "help": "La RAM usada de un equipo pasa el umbral durante \"para\".",
+     "source": "hosts",
+     "unit": "%",
+     "threshold": true,
+     "min": 10,
+     "max": 100,
+     "exclude": "Equipos (id o nombre)",
+     "hysteresis": "Se resuelve 5 puntos debajo del umbral."
+    },
+    "active": 0
+   },
+   {
+    "id": "app_stopped",
+    "kind": "app_stopped",
+    "enabled": true,
+    "severity": "warn",
+    "threshold": 0,
+    "for": 120,
+    "exclude": [],
+    "title": "App o contenedor parado",
+    "meta": {
+     "kind": "app_stopped",
+     "title": "App o contenedor parado",
+     "help": "Una app o un contenedor que Sentinel vio andando está parado, reiniciándose, con errores o ya no aparece. Las que nunca se vieron andando no avisan; las que desaparecen dejan de avisar a las 24 h.",
+     "source": "apps",
+     "threshold": false,
+     "exclude": "Apps o contenedores (id o nombre)"
+    },
+    "active": 0
+   },
+   {
+    "id": "plug_no_response",
+    "kind": "plug_no_response",
+    "enabled": true,
+    "severity": "warn",
+    "threshold": 0,
+    "for": 300,
+    "exclude": [],
+    "title": "Enchufe sin respuesta",
+    "meta": {
+     "kind": "plug_no_response",
+     "title": "Enchufe sin respuesta",
+     "help": "Un enchufe configurado no contesta por la red durante \"para\".",
+     "source": "power",
+     "threshold": false,
+     "exclude": "Enchufes (id o nombre)"
+    },
+    "active": 0
+   },
+   {
+    "id": "house_power",
+    "kind": "house_power",
+    "enabled": false,
+    "severity": "warn",
+    "threshold": 3000,
+    "for": 600,
+    "exclude": [],
+    "title": "Consumo alto de la casa",
+    "meta": {
+     "kind": "house_power",
+     "title": "Consumo alto de la casa",
+     "help": "La potencia total que miden los enchufes pasa el umbral durante \"para\".",
+     "source": "power",
+     "unit": "W",
+     "threshold": true,
+     "min": 100,
+     "max": 20000,
+     "hysteresis": "Se resuelve un 10 % debajo del umbral."
+    },
+    "active": 0
+   },
+   {
+    "id": "subsidy_cap",
+    "kind": "subsidy_cap",
+    "enabled": true,
+    "severity": "info",
+    "threshold": 0,
+    "for": 0,
+    "exclude": [],
+    "title": "Vas a pasar el tope del subsidio",
+    "meta": {
+     "kind": "subsidy_cap",
+     "title": "Vas a pasar el tope del subsidio",
+     "help": "Según la proyección de la factura en curso (Facturas), el consumo del período pasa el tope del subsidio. Avisa una vez por período, con la fecha estimada.",
+     "source": "billing",
+     "threshold": false
+    },
+    "active": 0
+   },
+   {
+    "id": "ha_offline",
+    "kind": "ha_offline",
+    "enabled": true,
+    "severity": "crit",
+    "threshold": 0,
+    "for": 300,
+    "exclude": [],
+    "title": "Home Assistant desconectado",
+    "meta": {
+     "kind": "ha_offline",
+     "title": "Home Assistant desconectado",
+     "help": "Sentinel no está conectado con Home Assistant (caído, token inválido o sin red) durante \"para\". Solo si Hogar está configurado.",
+     "source": "home",
+     "threshold": false
+    },
+    "active": 0
+   },
+   {
+    "id": "ha_unavailable",
+    "kind": "ha_unavailable",
+    "enabled": true,
+    "severity": "warn",
+    "threshold": 0,
+    "for": 600,
+    "exclude": [],
+    "title": "Entidad de HA no disponible",
+    "meta": {
+     "kind": "ha_unavailable",
+     "title": "Entidad de HA no disponible",
+     "help": "Una entidad de Home Assistant que andaba pasa a \"no disponible\" durante \"para\". Las que ya estaban no disponibles cuando Sentinel se conectó no avisan.",
+     "source": "home",
+     "threshold": false,
+     "exclude": "Entidades (id con *, por ejemplo sensor.patio_*)"
+    },
+    "active": 0
+   },
+   {
+    "id": "ha_battery",
+    "kind": "ha_battery",
+    "enabled": true,
+    "severity": "info",
+    "threshold": 0,
+    "for": 600,
+    "exclude": [],
+    "title": "Batería baja",
+    "meta": {
+     "kind": "ha_battery",
+     "title": "Batería baja",
+     "help": "Un sensor de batería de Home Assistant está debajo de \"Batería baja\" de Settings → Hogar.",
+     "source": "home",
+     "threshold": false,
+     "exclude": "Entidades (id o nombre)"
+    },
+    "active": 0
+   },
+   {
+    "id": "ha_integrations",
+    "kind": "ha_integrations",
+    "enabled": true,
+    "severity": "warn",
+    "threshold": 0,
+    "for": 300,
+    "exclude": [],
+    "title": "Integración de HA caída",
+    "meta": {
+     "kind": "ha_integrations",
+     "title": "Integración de HA caída",
+     "help": "Una integración de Home Assistant no arrancó (error al configurar, reintentando...) durante \"para\".",
+     "source": "home",
+     "threshold": false,
+     "exclude": "Integraciones (dominio o nombre)"
+    },
+    "active": 0
+   }
+  ],
+  "temp_warn": 80
+ },
+ "sections": [
+  {
+   "id": "alerts",
+   "title": "General",
+   "help": "Cómo evalúa y avisa el motor de alertas. Las reglas y sus umbrales se editan en la vista Alertas.",
+   "fields": [
+    {
+     "key": "alerts.interval",
+     "label": "Evaluar cada",
+     "type": "duration",
+     "help": "Cada cuánto se revisan todas las reglas. Además se revisan apenas llega un dato nuevo (como mucho una vez por segundo), así que esto importa sobre todo para el \"para\" de cada regla y para darse cuenta de que algo dejó de mandar datos.",
+     "default": 15,
+     "unit": "s",
+     "min": 5,
+     "max": 300
+    },
+    {
+     "key": "alerts.resolve_after",
+     "label": "Resolver después de",
+     "type": "duration",
+     "help": "Cuánto tiempo tiene que estar bien (debajo del umbral menos el margen de la regla) una alerta antes de marcarla resuelta. Evita que una alerta se abra y se cierre muchas veces cuando el valor anda cerca del umbral. Vale para la próxima evaluación.",
+     "default": 60,
+     "unit": "s",
+     "min": 0,
+     "max": 3600
+    },
+    {
+     "key": "alerts.group_wait",
+     "label": "Juntar avisos durante",
+     "type": "duration",
+     "help": "Después de una alerta nueva se espera este tiempo antes de avisar, para mandar un solo mensaje si disparan varias juntas. Con 0 se avisa enseguida, una por una.",
+     "default": 20,
+     "unit": "s",
+     "min": 0,
+     "max": 600
+    },
+    {
+     "key": "alerts.notify_resolved",
+     "label": "Avisar cuando se resuelven",
+     "type": "bool",
+     "help": "Si está activo, cuando una alerta que se avisó se resuelve llega otro mensaje (\"Resuelta: …\") por los mismos canales.",
+     "default": true
+    },
+    {
+     "key": "alerts.base_url",
+     "label": "Dirección de Sentinel",
+     "type": "url",
+     "help": "Con qué dirección arman los mensajes el link a la pantalla de Sentinel (por ejemplo https://sentinel.example.ts.net). Vacío: https:// más el nombre de Tailscale del server, que Sentinel lee solo; sin Tailscale, los mensajes van sin link."
+    },
+    {
+     "key": "alerts.history_days",
+     "label": "Días de historial",
+     "type": "number",
+     "help": "Cuántos días se guardan las alertas resueltas. Las más viejas se borran en la limpieza de cada hora; si la base llega a su tope, se borran antes las más viejas.",
+     "default": 90,
+     "unit": "días",
+     "min": 7,
+     "max": 730
+    }
+   ]
+  },
+  {
+   "id": "alerts.ha",
+   "title": "Home Assistant (notify)",
+   "help": "Manda cada aviso a servicios notify.* de Home Assistant (la app del celular, por ejemplo), con el token de Settings → Hogar.",
+   "fields": [
+    {
+     "key": "alerts.ha.enabled",
+     "label": "Avisar por Home Assistant",
+     "type": "bool",
+     "help": "Si está activo, las alertas que disparan (y las que se resuelven, según Settings → Alertas → General) se mandan por este canal. Apagado no se manda nada, pero el botón Probar sigue andando.",
+     "default": false
+    },
+    {
+     "key": "alerts.ha.services",
+     "label": "Servicios de notify",
+     "type": "list",
+     "help": "Nombres de los servicios de notify de Home Assistant, sin \"notify.\" (por ejemplo mobile_app_telefono). Los que ofrece tu HA aparecen arriba, en Canales. Se usa la conexión de Settings → Hogar: si HA está desconectado, el aviso falla. Alcanza con un usuario sin administrador."
+    },
+    {
+     "key": "alerts.ha.min_severity",
+     "label": "Severidad mínima",
+     "type": "select",
+     "help": "Desde qué severidad se avisa por este canal. La severidad de cada regla se elige en la vista Alertas → Reglas. Vale para el próximo aviso.",
+     "default": "warn",
+     "options": [
+      {
+       "value": "info",
+       "label": "Todas (info, aviso y crítica)"
+      },
+      {
+       "value": "warn",
+       "label": "Avisos y críticas"
+      },
+      {
+       "value": "crit",
+       "label": "Solo críticas"
+      }
+     ]
+    },
+    {
+     "key": "alerts.ha.quiet_from",
+     "label": "Silencio desde",
+     "type": "number",
+     "help": "Hora (0 a 23, hora del server) en que empieza el horario silencioso de este canal: en ese horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a \"Silencio hasta\", no hay horario silencioso. Por ejemplo, 0 y 8: de 0 a 8 h.",
+     "default": 0,
+     "unit": "h",
+     "min": 0,
+     "max": 23
+    },
+    {
+     "key": "alerts.ha.quiet_to",
+     "label": "Silencio hasta",
+     "type": "number",
+     "help": "Hora (0 a 23) en que termina el horario silencioso: a esa hora en punto ya se avisa. Lo que disparó durante el silencio no se manda después.",
+     "default": 0,
+     "unit": "h",
+     "min": 0,
+     "max": 23
+    },
+    {
+     "key": "alerts.ha.quiet_crit",
+     "label": "Las críticas avisan igual",
+     "type": "bool",
+     "help": "Si está activo, las alertas críticas se mandan también durante el horario silencioso.",
+     "default": true
+    }
+   ]
+  },
+  {
+   "id": "alerts.ntfy",
+   "title": "ntfy",
+   "help": "Manda cada aviso a un topic de ntfy (ntfy.sh o uno propio).",
+   "fields": [
+    {
+     "key": "alerts.ntfy.enabled",
+     "label": "Avisar por ntfy",
+     "type": "bool",
+     "help": "Si está activo, las alertas que disparan (y las que se resuelven, según Settings → Alertas → General) se mandan por este canal. Apagado no se manda nada, pero el botón Probar sigue andando.",
+     "default": false
+    },
+    {
+     "key": "alerts.ntfy.url",
+     "label": "URL del topic",
+     "type": "url",
+     "help": "La dirección completa del topic, por ejemplo https://ntfy.sh/mi-topic-secreto. Ojo: en ntfy.sh cualquiera que sepa el nombre del topic lee los mensajes; usá un nombre difícil o un server propio con token."
+    },
+    {
+     "key": "alerts.ntfy.token",
+     "label": "Token",
+     "type": "secret",
+     "help": "Token de acceso de ntfy (tk_…), si el topic lo pide. Va como Authorization: Bearer. Vacío: sin token."
+    },
+    {
+     "key": "alerts.ntfy.min_severity",
+     "label": "Severidad mínima",
+     "type": "select",
+     "help": "Desde qué severidad se avisa por este canal. La severidad de cada regla se elige en la vista Alertas → Reglas. Vale para el próximo aviso.",
+     "default": "warn",
+     "options": [
+      {
+       "value": "info",
+       "label": "Todas (info, aviso y crítica)"
+      },
+      {
+       "value": "warn",
+       "label": "Avisos y críticas"
+      },
+      {
+       "value": "crit",
+       "label": "Solo críticas"
+      }
+     ]
+    },
+    {
+     "key": "alerts.ntfy.quiet_from",
+     "label": "Silencio desde",
+     "type": "number",
+     "help": "Hora (0 a 23, hora del server) en que empieza el horario silencioso de este canal: en ese horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a \"Silencio hasta\", no hay horario silencioso. Por ejemplo, 0 y 8: de 0 a 8 h.",
+     "default": 0,
+     "unit": "h",
+     "min": 0,
+     "max": 23
+    },
+    {
+     "key": "alerts.ntfy.quiet_to",
+     "label": "Silencio hasta",
+     "type": "number",
+     "help": "Hora (0 a 23) en que termina el horario silencioso: a esa hora en punto ya se avisa. Lo que disparó durante el silencio no se manda después.",
+     "default": 0,
+     "unit": "h",
+     "min": 0,
+     "max": 23
+    },
+    {
+     "key": "alerts.ntfy.quiet_crit",
+     "label": "Las críticas avisan igual",
+     "type": "bool",
+     "help": "Si está activo, las alertas críticas se mandan también durante el horario silencioso.",
+     "default": true
+    }
+   ]
+  },
+  {
+   "id": "alerts.webhook",
+   "title": "Webhook",
+   "help": "Manda cada aviso como POST con JSON a una URL: {title, text, link, severity, test, alerts: [...]}.",
+   "fields": [
+    {
+     "key": "alerts.webhook.enabled",
+     "label": "Avisar por webhook",
+     "type": "bool",
+     "help": "Si está activo, las alertas que disparan (y las que se resuelven, según Settings → Alertas → General) se mandan por este canal. Apagado no se manda nada, pero el botón Probar sigue andando.",
+     "default": false
+    },
+    {
+     "key": "alerts.webhook.url",
+     "label": "URL",
+     "type": "url",
+     "help": "A dónde se hace el POST. Tiene que contestar 2xx; si no, el aviso cuenta como fallido (se ve en Canales)."
+    },
+    {
+     "key": "alerts.webhook.token",
+     "label": "Token",
+     "type": "secret",
+     "help": "Si está, va en el header Authorization: Bearer <token>, para que el que recibe pueda comprobar que el aviso viene de Sentinel."
+    },
+    {
+     "key": "alerts.webhook.min_severity",
+     "label": "Severidad mínima",
+     "type": "select",
+     "help": "Desde qué severidad se avisa por este canal. La severidad de cada regla se elige en la vista Alertas → Reglas. Vale para el próximo aviso.",
+     "default": "warn",
+     "options": [
+      {
+       "value": "info",
+       "label": "Todas (info, aviso y crítica)"
+      },
+      {
+       "value": "warn",
+       "label": "Avisos y críticas"
+      },
+      {
+       "value": "crit",
+       "label": "Solo críticas"
+      }
+     ]
+    },
+    {
+     "key": "alerts.webhook.quiet_from",
+     "label": "Silencio desde",
+     "type": "number",
+     "help": "Hora (0 a 23, hora del server) en que empieza el horario silencioso de este canal: en ese horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a \"Silencio hasta\", no hay horario silencioso. Por ejemplo, 0 y 8: de 0 a 8 h.",
+     "default": 0,
+     "unit": "h",
+     "min": 0,
+     "max": 23
+    },
+    {
+     "key": "alerts.webhook.quiet_to",
+     "label": "Silencio hasta",
+     "type": "number",
+     "help": "Hora (0 a 23) en que termina el horario silencioso: a esa hora en punto ya se avisa. Lo que disparó durante el silencio no se manda después.",
+     "default": 0,
+     "unit": "h",
+     "min": 0,
+     "max": 23
+    },
+    {
+     "key": "alerts.webhook.quiet_crit",
+     "label": "Las críticas avisan igual",
+     "type": "bool",
+     "help": "Si está activo, las alertas críticas se mandan también durante el horario silencioso.",
+     "default": true
+    }
+   ]
+  },
+  {
+   "id": "alerts.waha",
+   "title": "WhatsApp (WAHA)",
+   "help": "Manda cada aviso por WhatsApp con WAHA (WhatsApp HTTP API), con POST /api/sendText.",
+   "fields": [
+    {
+     "key": "alerts.waha.enabled",
+     "label": "Avisar por WhatsApp",
+     "type": "bool",
+     "help": "Si está activo, las alertas que disparan (y las que se resuelven, según Settings → Alertas → General) se mandan por este canal. Apagado no se manda nada, pero el botón Probar sigue andando.",
+     "default": false
+    },
+    {
+     "key": "alerts.waha.url",
+     "label": "URL de WAHA",
+     "type": "url",
+     "help": "Dirección de WAHA, por ejemplo http://192.0.2.10:3000 (sin /api al final)."
+    },
+    {
+     "key": "alerts.waha.session",
+     "label": "Sesión",
+     "type": "text",
+     "help": "Nombre de la sesión de WAHA que tiene el WhatsApp vinculado. En WAHA Core es \"default\".",
+     "default": "default"
+    },
+    {
+     "key": "alerts.waha.chat_id",
+     "label": "Chat",
+     "type": "text",
+     "help": "A quién se manda: el número con código de país y @c.us (por ejemplo 5491100000000@c.us) o el id de un grupo (…@g.us)."
+    },
+    {
+     "key": "alerts.waha.api_key",
+     "label": "API key",
+     "type": "secret",
+     "help": "La WAHA_API_KEY, si WAHA la pide. Va en el header X-Api-Key."
+    },
+    {
+     "key": "alerts.waha.min_severity",
+     "label": "Severidad mínima",
+     "type": "select",
+     "help": "Desde qué severidad se avisa por este canal. La severidad de cada regla se elige en la vista Alertas → Reglas. Vale para el próximo aviso.",
+     "default": "warn",
+     "options": [
+      {
+       "value": "info",
+       "label": "Todas (info, aviso y crítica)"
+      },
+      {
+       "value": "warn",
+       "label": "Avisos y críticas"
+      },
+      {
+       "value": "crit",
+       "label": "Solo críticas"
+      }
+     ]
+    },
+    {
+     "key": "alerts.waha.quiet_from",
+     "label": "Silencio desde",
+     "type": "number",
+     "help": "Hora (0 a 23, hora del server) en que empieza el horario silencioso de este canal: en ese horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a \"Silencio hasta\", no hay horario silencioso. Por ejemplo, 0 y 8: de 0 a 8 h.",
+     "default": 0,
+     "unit": "h",
+     "min": 0,
+     "max": 23
+    },
+    {
+     "key": "alerts.waha.quiet_to",
+     "label": "Silencio hasta",
+     "type": "number",
+     "help": "Hora (0 a 23) en que termina el horario silencioso: a esa hora en punto ya se avisa. Lo que disparó durante el silencio no se manda después.",
+     "default": 0,
+     "unit": "h",
+     "min": 0,
+     "max": 23
+    },
+    {
+     "key": "alerts.waha.quiet_crit",
+     "label": "Las críticas avisan igual",
+     "type": "bool",
+     "help": "Si está activo, las alertas críticas se mandan también durante el horario silencioso.",
+     "default": true
+    }
+   ]
+  },
+  {
+   "id": "alerts.telegram",
+   "title": "Telegram",
+   "help": "Manda cada aviso con un bot de Telegram (sendMessage).",
+   "fields": [
+    {
+     "key": "alerts.telegram.enabled",
+     "label": "Avisar por Telegram",
+     "type": "bool",
+     "help": "Si está activo, las alertas que disparan (y las que se resuelven, según Settings → Alertas → General) se mandan por este canal. Apagado no se manda nada, pero el botón Probar sigue andando.",
+     "default": false
+    },
+    {
+     "key": "alerts.telegram.bot_token",
+     "label": "Token del bot",
+     "type": "secret",
+     "help": "El token que da @BotFather al crear el bot (123456:ABC…)."
+    },
+    {
+     "key": "alerts.telegram.chat_id",
+     "label": "Chat id",
+     "type": "text",
+     "help": "El id del chat o grupo al que escribe el bot (un número; los grupos empiezan con -). Mandale un mensaje al bot y buscá chat.id en https://api.telegram.org/bot<token>/getUpdates."
+    },
+    {
+     "key": "alerts.telegram.min_severity",
+     "label": "Severidad mínima",
+     "type": "select",
+     "help": "Desde qué severidad se avisa por este canal. La severidad de cada regla se elige en la vista Alertas → Reglas. Vale para el próximo aviso.",
+     "default": "warn",
+     "options": [
+      {
+       "value": "info",
+       "label": "Todas (info, aviso y crítica)"
+      },
+      {
+       "value": "warn",
+       "label": "Avisos y críticas"
+      },
+      {
+       "value": "crit",
+       "label": "Solo críticas"
+      }
+     ]
+    },
+    {
+     "key": "alerts.telegram.quiet_from",
+     "label": "Silencio desde",
+     "type": "number",
+     "help": "Hora (0 a 23, hora del server) en que empieza el horario silencioso de este canal: en ese horario no se manda nada (las alertas igual quedan en la vista Alertas). Si es igual a \"Silencio hasta\", no hay horario silencioso. Por ejemplo, 0 y 8: de 0 a 8 h.",
+     "default": 0,
+     "unit": "h",
+     "min": 0,
+     "max": 23
+    },
+    {
+     "key": "alerts.telegram.quiet_to",
+     "label": "Silencio hasta",
+     "type": "number",
+     "help": "Hora (0 a 23) en que termina el horario silencioso: a esa hora en punto ya se avisa. Lo que disparó durante el silencio no se manda después.",
+     "default": 0,
+     "unit": "h",
+     "min": 0,
+     "max": 23
+    },
+    {
+     "key": "alerts.telegram.quiet_crit",
+     "label": "Las críticas avisan igual",
+     "type": "bool",
+     "help": "Si está activo, las alertas críticas se mandan también durante el horario silencioso.",
+     "default": true
+    }
+   ]
+  }
+ ]
+}

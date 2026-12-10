@@ -40,6 +40,7 @@ type fakeHA struct {
 	conns    map[*fakeConn]bool
 	connects atomic.Int32
 	commands []string
+	calls    []map[string]any // call_service recibidos
 }
 
 type fakeConn struct {
@@ -237,6 +238,15 @@ func (f *fakeHA) command(c *fakeConn, msg map[string]any) {
 		ok(nil)
 	case "get_states":
 		ok(f.fullStates())
+	case "call_service":
+		if msg["domain"] != "notify" || msg["service"] != "mobile_app_prueba" {
+			fail("not_found", "Service not found.")
+			return
+		}
+		f.calls = append(f.calls, msg)
+		ok(map[string]any{"context": map[string]string{"id": "c1"}})
+	case "get_services":
+		ok(map[string]any{"notify": map[string]any{"mobile_app_prueba": map[string]any{}, "persistent_notification": map[string]any{}}, "light": map[string]any{"turn_on": map[string]any{}}})
 	case "history/history_during_period":
 		ids, _ := msg["entity_ids"].([]any)
 		out := map[string]any{}

@@ -88,6 +88,8 @@ func newWithDB(cfg Config, db *sql.DB) (*Server, error) {
 	discard := func(lines []core.LogLine) { s.dropped.Add(int64(len(lines))) }
 	s.ingest.Store(&discard)
 	s.ts = &tailscale{}
+	ts := s.ts
+	core.Hooks.TailnetHost = func() string { return ts.get().Host }
 	s.compat = newLiveCompat(s.bus)
 	s.addSections(coreSections())
 	return s, nil

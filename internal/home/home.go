@@ -1,5 +1,6 @@
-// Package home es la sección Hogar: lo que junta Home Assistant, en vivo y solo para mirar
-// (no manda acciones). Habla con HA por su WebSocket (/api/websocket) con el token de un
+// Package home es la sección Hogar: lo que junta Home Assistant, en vivo y solo para mirar.
+// La única acción que manda es notify.* (call_service), para los avisos de las alertas
+// (core.Hooks.HomeNotify). Habla con HA por su WebSocket (/api/websocket) con el token de un
 // usuario (setting secreto home.token; alcanza con un usuario sin administrador).
 //
 // Al conectarse pide get_config y auth/current_user (versión y usuario), los registros de
@@ -20,11 +21,15 @@
 // (home_minute, home.minute_days días) y por hora (home_hour), con pruner en core.Budget. La
 // historia de lo demás se le pide a HA (history/history_during_period) cuando alguien la mira.
 //
+// Salud (topic home.health, cada 30 s si alguien escucha y solo si cambió): la conexión, las
+// entidades no disponibles, las de batería baja y las integraciones que no arrancaron. Es lo
+// que miran las alertas: un resumen chico que no hace publicar home.states.
+//
 // Para el módulo net publica home.trackers: los device_tracker con IP o MAC (los clientes que
 // ve la integración del router), solo si alguien escucha y solo cuando cambia alguno.
 //
 // Rutas: GET /api/home/status, /areas, /devices, /entities, /entity/{id}, /summary.
-// Topics: home.states, home.entity.<id>, home.status, home.trackers.
+// Topics: home.states, home.entity.<id>, home.status, home.health, home.trackers.
 package home
 
 import (
@@ -156,6 +161,8 @@ func New(env core.Env) core.Module {
 	if env.Settings != nil && env.Settings.OnChange != nil {
 		env.Settings.OnChange("home.", m.onSetting)
 	}
+	core.Hooks.HomeNotify = m.Notify
+	core.Hooks.HomeNotifyServices = m.NotifyServices
 	return m
 }
 
@@ -204,6 +211,7 @@ func (m *Module) Start(ctx context.Context) error {
 		m.env.Prune.Register("home", 0.05, func() int64 { return store.PrefixSize(ctx, m.env.DB, "home_") }, m.prune)
 	}
 	go m.historyLoop(ctx)
+	go m.healthLoop(ctx)
 
 	backoff := m.backoffMin
 	for {

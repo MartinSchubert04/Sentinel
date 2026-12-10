@@ -7,7 +7,9 @@
 // (tabla apps_overrides).
 //
 // Rutas: GET /api/apps, PUT /api/apps/{id}, POST /api/apps/refresh, GET /api/apps/icon/{id}.
-// Topics: apps.list (cuando cambia algo) y apps.stats (CPU y RAM, solo si alguien mira).
+// Topics: apps.list (cuando cambia algo), apps.states (id, nombre y estado de todas, también
+// las ocultas, cuando cambia alguno; lo usan las alertas) y apps.stats (CPU y RAM, solo si
+// alguien mira).
 package apps
 
 import (
@@ -41,15 +43,16 @@ type Module struct {
 	refreshMu sync.Mutex // una vuelta de descubrimiento a la vez
 	kick      chan struct{}
 
-	mu        sync.RWMutex
-	base      []*App // lo detectado, sin overrides
-	list      []*App // con overrides, ordenado
-	overrides map[string]Override
-	lastWeb   map[string]bool // si cada app respondió web alguna vez (para las paradas)
-	lastSig   string
-	cpuPrev   map[string]cpuSample
-	errs      map[string]string // último error por fuente, para loguear solo los cambios
-	selfCG    string
+	mu         sync.RWMutex
+	base       []*App // lo detectado, sin overrides
+	list       []*App // con overrides, ordenado
+	overrides  map[string]Override
+	lastWeb    map[string]bool // si cada app respondió web alguna vez (para las paradas)
+	lastSig    string
+	lastStates string // lo último publicado en apps.states
+	cpuPrev    map[string]cpuSample
+	errs       map[string]string // último error por fuente, para loguear solo los cambios
+	selfCG     string
 }
 
 type cpuSample struct {
@@ -299,6 +302,15 @@ func (m *Module) publish(list []*App) {
 	if changed {
 		m.env.Bus.Publish("apps.list", vis)
 	}
+	states := statesOf(list)
+	ssig, _ := json.Marshal(states)
+	m.mu.Lock()
+	schanged := string(ssig) != m.lastStates
+	m.lastStates = string(ssig)
+	m.mu.Unlock()
+	if schanged {
+		m.env.Bus.Publish("apps.states", states)
+	}
 	if m.env.Bus.Subscribers("apps.stats") > 0 {
 		type st struct {
 			ID     string   `json:"id"`
@@ -312,6 +324,38 @@ func (m *Module) publish(list []*App) {
 		}
 		m.env.Bus.Publish("apps.stats", out)
 	}
+}
+
+// AppState es un renglón de apps.states: el estado de cada app, también de las ocultas, las
+// paradas y los servicios sin web (apps.list los filtra según Settings). Los contenedores que
+// terminan bien y no se reinician (un "init" de compose) no van.
+type AppState struct {
+	ID    string      `json:"id"`
+	Name  string      `json:"name"`
+	Kind  string      `json:"kind"`
+	State string      `json:"state"`
+	Parts []PartState `json:"parts,omitempty"` // solo si la app tiene más de un contenedor
+}
+
+type PartState struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+}
+
+func statesOf(list []*App) []AppState {
+	out := make([]AppState, 0, len(list))
+	for _, a := range list {
+		s := AppState{ID: a.ID, Name: a.Name, Kind: a.Kind, State: a.State}
+		if len(a.Parts) > 1 {
+			for _, p := range a.Parts {
+				if !p.oneShot {
+					s.Parts = append(s.Parts, PartState{p.Name, p.State})
+				}
+			}
+		}
+		out = append(out, s)
+	}
+	return out
 }
 
 // signature resume lo que, si cambia, merece avisar a la UI.

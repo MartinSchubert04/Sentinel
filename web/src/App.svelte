@@ -15,6 +15,7 @@
   import { app, has, loadInfo } from "./lib/app.svelte";
   import { route } from "./lib/router.svelte";
   import { startPower } from "./lib/live.svelte";
+  import { startAlerts } from "./lib/alerts.svelte";
   import { installTooltips } from "./lib/tooltip";
   import { confirmState } from "./lib/confirm.svelte";
   import { NAV } from "./lib/nav";
@@ -26,6 +27,7 @@
 
   $effect(() => {
     if (has("power")) startPower();
+    if (has("alerts")) startAlerts();
   });
 
   // Las vistas pesadas (gráficos, tablas largas) se cargan aparte, la primera vez que se abren:
@@ -37,6 +39,7 @@
     logs: () => import("./views/Logs.svelte"),
     hogar: () => import("./views/Home.svelte"),
     red: () => import("./views/Net.svelte"),
+    alertas: () => import("./views/Alerts.svelte"),
     settings: () => import("./views/Settings.svelte"),
   };
   let loaded = $state<Record<string, Component<any>>>({});
@@ -65,6 +68,7 @@
     if (a === "hogar" && has("home")) return { v: "hogar" };
     if (a === "logs" && has("logs")) return { v: "logs" };
     if (a === "red" && has("net")) return { v: "red", tab: b, id: route.parts[2] };
+    if (a === "alertas" && has("alerts")) return { v: "alertas", tab: b };
     if (a === "settings") return { v: "settings", tab: b };
     const later = NAV.find((n) => n.path[0] === a && ["hogar", "red", "logs", "alertas"].includes(n.id));
     if (later) return { v: "later", label: later.label };
@@ -75,7 +79,7 @@
 
   // Título de la pestaña del navegador según la vista.
   $effect(() => {
-    const names: Record<string, string> = { resumen: "Resumen", energia: "Energía", facturas: "Facturas", equipos: "Equipos", equipo: "Equipo", apps: "Apps", logs: "Logs", hogar: "Hogar", red: "Red", settings: "Settings" };
+    const names: Record<string, string> = { resumen: "Resumen", energia: "Energía", facturas: "Facturas", equipos: "Equipos", equipo: "Equipo", apps: "Apps", logs: "Logs", hogar: "Hogar", red: "Red", alertas: "Alertas", settings: "Settings" };
     document.title = `${names[view.v] ?? "Sentinel"} · Sentinel`;
   });
 </script>

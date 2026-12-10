@@ -22,12 +22,13 @@ import type {
 } from "../types";
 import { homeSettingsSection } from "./home";
 import { netSettingsSection } from "./net";
+import { alertsSections, seedAlertSettings } from "./alerts";
 
 export const info: Info = {
   version: "0.0.0",
   hostname: "server",
   tailnet: { suffix: "example.ts.net", host: "server.example.ts.net" },
-  modules: ["power", "hosts", "billing", "apps", "logs", "home", "net"],
+  modules: ["power", "hosts", "billing", "apps", "logs", "home", "net", "alerts"],
   ingest_dropped: 0,
 };
 
@@ -828,9 +829,12 @@ settings.sections.push({
   ],
 });
 
+settings.sections.push(...alertsSections);
+
 // Los valores arrancan en el default de cada campo (como el backend), con algunos cambiados.
 for (const s of settings.sections) for (const f of s.fields) if (f.type !== "secret" && f.default !== undefined) settings.values[f.key] = structuredClone(f.default);
 settings.values["core.allowed_hosts"] = ["host.docker.internal"];
+seedAlertSettings(settings);
 
 export const storage = (): Storage => ({
   max_bytes: Number(settings.values["core.db_max_bytes"] ?? GB),

@@ -3,6 +3,7 @@
   //   a: el "modo", la vista actual en mayúsculas sobre el acento (RESUMEN, EQUIPOS…)
   //   b: la ruta (~/equipos/hub)
   //   c: latencia del stream (si se mide) y hora del último dato
+  //   alertas: cuántas hay abiertas (link a la vista), con un punto del color de la más grave
   //   x, y: host y versión del server
   //   z: el estado en vivo (rojo y parpadeando si se cortó)
   import { app } from "../lib/app.svelte";
@@ -11,6 +12,9 @@
   import { ago, clock } from "../lib/format";
   import { route } from "../lib/router.svelte";
   import { NAV, SETTINGS } from "../lib/nav";
+  import { has } from "../lib/app.svelte";
+  import { alerts, SEV_LABEL } from "../lib/alerts.svelte";
+  import { href } from "../lib/router.svelte";
 
   // tailnet.host ya es el nombre completo de Tailscale (equipo.tailnet.ts.net).
   const host = $derived(app.info ? app.info.tailnet?.host || app.info.hostname : "—");
@@ -56,6 +60,17 @@
     </span>
   </span>
   <span class="grow"></span>
+  {#if has("alerts") && alerts.ready}
+    {@const d = alerts.data}
+    {@const firing = d.counts.crit + d.counts.warn + d.counts.info}
+    <a
+      class="seg al"
+      href={href("alertas")}
+      title={d.total ? `${d.total} abiertas, ${firing} sin atender${d.top ? ` (la más grave: ${SEV_LABEL[d.top]})` : ""}` : "No hay alertas abiertas"}
+    >
+      {#if d.total}<span class="dot {firing ? d.top : 'off'}"></span>{d.total} {d.total === 1 ? "alerta" : "alertas"}{:else}sin alertas{/if}
+    </a>
+  {/if}
   <span class="seg x ellipsis" title="Server de Sentinel">{host}</span>
   <span class="seg y" title="Versión de Sentinel">{version}</span>
   <span
@@ -146,6 +161,26 @@
   .z.crit .dot {
     background: var(--bg);
     animation: blink 1.2s steps(2) infinite;
+  }
+  /* Alertas: el texto en el gris de la barra; solo el punto lleva el color de la severidad. */
+  .al {
+    flex: none;
+    color: var(--text-2);
+    text-decoration: none;
+  }
+  .al:hover {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+  .al .dot.crit {
+    background: var(--crit);
+  }
+  .al .dot.warn {
+    background: var(--warn);
+  }
+  .al .dot.info,
+  .al .dot.off {
+    background: var(--text-3);
   }
   .late {
     color: var(--warn);

@@ -10,6 +10,7 @@ import * as D from "./data";
 import { homeEntity, homeHandle, homeTick } from "./home";
 import { netHandle, netLoop } from "./net";
 import * as L from "./logs";
+import { alertsActive, alertsHandle } from "./alerts";
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
@@ -721,6 +722,8 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
   }
   if (p === "/api/apps/refresh" && method === "POST") return json(visibleApps(q.get("all") === "1"));
 
+  const al = alertsHandle(method, p, q, body, D.settings, () => publish("alerts.active", alertsActive()));
+  if (al) return json(al.body, al.status);
   const h = homeHandle(p, q);
   if (h) return json(h.body, h.status);
   const n = await netHandle(method, p, q, body);
@@ -759,6 +762,8 @@ export function install() {
   setInterval(appsLoop, 10_000);
   setInterval(homeLoop, 3000);
   netLoop(publish, watching);
+  publish("alerts.active", alertsActive());
+  setInterval(() => publish("alerts.active", alertsActive()), 15_000);
   L.tailLoop(
     () => [...sources].filter((s) => s.readyState === 1).flatMap((s) => s.topics),
     (t, data) => {

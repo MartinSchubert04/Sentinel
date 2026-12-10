@@ -4,9 +4,11 @@
 // (núcleos, procesos, discos...) solo mientras alguien lo mira: una pestaña o Home Assistant
 // (ha.go: endpoint chato para sensores REST y el package de HA que los arma).
 //
-// Topics: hosts.live.<id> (resumen en cada push) y hosts.detail.<id> (lo caro). El detalle se
-// le pide al agente solo si alguien está suscripto a hosts.detail.<id>: la lista de equipos y
-// el módulo de energía escuchan hosts.live. y no hacen medir caro a nadie.
+// Topics: hosts.live.<id> (resumen en cada push), hosts.detail.<id> (lo caro) y hosts.removed
+// ({id}, al dar de baja un equipo). El detalle se le pide al agente solo si alguien está
+// suscripto a hosts.detail.<id>: la lista de equipos, el módulo de energía y las alertas
+// escuchan hosts.live. y no hacen medir caro a nadie. Al arrancar se publica una vez el
+// resumen de los equipos conocidos que todavía no mandaron datos.
 package hosts
 
 import (
@@ -106,7 +108,8 @@ func (m *Module) Settings() []core.Section {
 				Help: "Desde cuántos grados una temperatura se marca como alta en el detalle de un equipo: " +
 					"la línea de referencia del gráfico de temperatura y la marca \"Alta\" en Sensores. " +
 					"Vale para CPU, GPU y los demás sensores de temperatura que informa cada equipo. " +
-					"Solo cambia cómo se muestra (no avisa ni guarda nada); se ve al abrir de nuevo el equipo.",
+					"También es el umbral de la alerta de temperatura (Alertas). En el detalle se ve al " +
+					"abrir de nuevo el equipo; la alerta lo toma en la próxima evaluación.",
 				Default: 80, Min: ptr(40), Max: ptr(120),
 			},
 			{
@@ -150,6 +153,7 @@ func (m *Module) Start(ctx context.Context) error {
 	clean := time.NewTicker(time.Hour)
 	defer clean.Stop()
 	m.cleanup(ctx)
+	m.publishKnown()
 	for {
 		select {
 		case <-ctx.Done():
@@ -339,6 +343,24 @@ func (m *Module) saveKnown(s Summary) {
 	}
 }
 
+// publishKnown publica una vez, al arrancar, el resumen de los equipos conocidos que todavía no
+// mandaron nada: así quien escucha hosts.live. (por ejemplo las alertas) se entera de los que
+// están apagados desde antes de que arrancara Sentinel.
+func (m *Module) publishKnown() {
+	now := m.now()
+	var out []Summary
+	m.mu.Lock()
+	for _, h := range m.hosts {
+		if !h.online {
+			out = append(out, m.summaryLocked(h, now))
+		}
+	}
+	m.mu.Unlock()
+	for _, s := range out {
+		m.env.Bus.Publish(TopicLive(s.ID), s)
+	}
+}
+
 // checkOnline publica el cambio cuando un equipo deja de mandar datos.
 func (m *Module) checkOnline() {
 	now := m.now()
@@ -470,6 +492,9 @@ func (m *Module) deleteAgent(id string) (bool, error) {
 	if n > 0 {
 		m.env.Log.Log("info", "hosts", "agente dado de baja", "id", id)
 	}
+	// Quien guarda el último resumen (las alertas) se entera de que el equipo ya no existe.
+	m.env.Bus.Forget(TopicLive(id))
+	m.env.Bus.Publish("hosts.removed", map[string]string{"id": id})
 	return n > 0, nil
 }
 

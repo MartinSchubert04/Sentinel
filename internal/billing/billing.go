@@ -6,6 +6,9 @@
 // Registra core.Hooks.PriceKWh (precio final de un kWh más en un momento dado) y usa
 // core.Hooks.EnergyKWh, si está, para ajustar la proyección con lo que miden los enchufes.
 // También registra core.Hooks.HAExtra: los sensores de la tarifa del package de Home Assistant.
+//
+// Topics: billing.changed (alta, edición o baja de una factura) y billing.subsidy (el tope
+// del subsidio en el período en curso, cada 10 minutos y al cambiar una factura).
 package billing
 
 import (
@@ -117,6 +120,20 @@ func (m *Module) refreshMarginal() {
 	m.mu.Lock()
 	m.overCap = &over
 	m.mu.Unlock()
+	if m.env.Bus != nil {
+		m.env.Bus.Publish("billing.subsidy", SubsidyEvent{From: fc.From, To: fc.To, KWhToDate: fc.KWhToDate,
+			KWhProjected: fc.KWhPeriod, Subsidy: fc.Subsidy})
+	}
+}
+
+// SubsidyEvent es el topic billing.subsidy: el tope del subsidio en el período en curso según
+// la proyección. Sale de la misma cuenta que se hace cada 10 minutos para el precio marginal.
+type SubsidyEvent struct {
+	From         string        `json:"from"`
+	To           string        `json:"to"`
+	KWhToDate    float64       `json:"kwh_to_date"`
+	KWhProjected float64       `json:"kwh_projected"`
+	Subsidy      SubsidyStatus `json:"subsidy"`
 }
 
 // PriceKWh es core.Hooks.PriceKWh: precio final (con impuestos) de un kWh más consumido en t.
