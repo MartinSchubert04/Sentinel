@@ -238,8 +238,8 @@ func (r *Reader) collect(d *detail, out *core.HostDetail) {
 	d.cores = cores
 
 	if out != nil {
-		ms := readMem()
-		out.RAM = map[string]uint64{"usada": ms.TotalPhys - ms.AvailPhys}
+		// TODO: desglose de RAM en Windows (por ejemplo por servicio con NtQuerySystemInformation);
+		// por ahora RAM queda vacío y la UI muestra solo el total del resumen.
 		out.Disks = readDisks()
 		out.Sensors = r.sensors()
 	}

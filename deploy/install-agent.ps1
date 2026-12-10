@@ -51,7 +51,8 @@ icacls $tokenFile /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-
 
 $exe = Join-Path $dir 'sentinel.exe'
 $bin = "`"$exe`" agent --server $Server --id $Id --token-file `"$tokenFile`""
-sc.exe ($existe ? 'config' : 'create') $name binPath= $bin start= delayed-auto obj= LocalSystem DisplayName= 'Sentinel agent' | Out-Null
+$verbo = if ($existe) { 'config' } else { 'create' } # sin ?: para que ande también en Windows PowerShell 5
+sc.exe $verbo $name binPath= $bin start= delayed-auto obj= LocalSystem DisplayName= 'Sentinel agent' | Out-Null
 if ($LASTEXITCODE) { throw "sc.exe falló ($LASTEXITCODE)" }
 sc.exe description $name 'Empuja las métricas de esta PC al server de Sentinel' | Out-Null
 sc.exe failure $name reset= 86400 actions= restart/10000/restart/60000/restart/300000 | Out-Null
