@@ -182,6 +182,9 @@ func (s *Server) Run(ctx context.Context, mods []core.Module) error {
 		lns = append(lns, ln)
 	}
 	ctx, cancel := context.WithCancel(ctx)
+	// Los pedidos heredan este contexto: al apagar se cortan los streams SSE (que no terminan
+	// solos) y Shutdown no espera 5 s para salir con error (systemd lo marcaba como fallido).
+	srv.BaseContext = func(net.Listener) context.Context { return ctx }
 	defer cancel()
 	go s.ts.loop(ctx)
 	go s.budgetLoop(ctx)
