@@ -66,8 +66,9 @@
     z-index: 41;
     display: flex;
     flex-direction: column;
-    background: var(--surface-1);
+    background: var(--surface-2);
     border-left: 1px solid var(--line-strong);
+    box-shadow: var(--pop-shadow);
   }
   header {
     display: flex;

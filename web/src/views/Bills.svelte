@@ -12,7 +12,7 @@
   import { ask } from "../lib/confirm.svelte";
   import { toast } from "../lib/toast.svelte";
   import { href } from "../lib/router.svelte";
-  import { kwh, moneyText, price, join, isoDay, num, pctText, setCurrency } from "../lib/format";
+  import { kwh, moneyText, price, join, isoDay, isoDate, num, pctText, setCurrency, month } from "../lib/format";
   import type { Bill, BillResponse, Forecast, ParseResult, Tariff } from "../lib/types";
   import { blankBill } from "../lib/bill";
   import { capLine } from "../lib/status";
@@ -82,6 +82,8 @@
   }
 
   const t = $derived(tariff.data);
+  /** "2026-11-30" → "nov 26": el mes en que termina cada factura. */
+  const monthOf = (iso: string) => month(isoDate(iso));
   const fc = $derived(forecast.data);
   /** Variación del precio del kWh que se usa hoy (con o sin subsidio) contra la factura anterior. */
   const change = $derived.by(() => {
@@ -142,6 +144,22 @@
           <dt>Alumbrado público</dt>
           <dd class="num">{moneyText(t.public_lighting)}</dd>
         </dl>
+        {#if t.history.length > 1}
+          <h3 class="section-label sub-h">Precios por factura</h3>
+          <table class="data hist">
+            <thead><tr><th>Período</th><th class="r" title="Precio del kWh fuera del subsidio, sin impuestos">kWh sin subs.</th><th class="r" title="Precio del kWh con subsidio, sin impuestos">kWh con subs.</th><th class="r">Fijo por día</th></tr></thead>
+            <tbody>
+              {#each t.history.slice(0, 4) as h (h.bill_id)}
+                <tr>
+                  <td>{monthOf(h.to)}</td>
+                  <td class="r">{h.kwh_unsubsidized.last ? price(h.kwh_unsubsidized.last) : "—"}</td>
+                  <td class="r">{h.kwh_subsidized.last ? price(h.kwh_subsidized.last) : "—"}</td>
+                  <td class="r">{price(h.fixed_day)}</td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
       {/if}
     </div>
   </section>
@@ -282,6 +300,21 @@
     grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
     gap: 12px;
     margin-bottom: 12px;
+    align-items: start;
+  }
+  .sub-h {
+    margin: 18px 0 4px;
+  }
+  .hist {
+    font-size: 12.5px;
+  }
+  .hist th:first-child,
+  .hist td:first-child {
+    padding-left: 0;
+  }
+  .hist th:last-child,
+  .hist td:last-child {
+    padding-right: 0;
   }
   .label {
     display: block;

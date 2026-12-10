@@ -58,6 +58,7 @@
     background: var(--surface-2);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius);
+    box-shadow: var(--pop-shadow);
     display: grid;
     grid-template-columns: auto 1fr;
     gap: 4px 12px;

@@ -1,7 +1,8 @@
 <script lang="ts">
   // Detalle de un equipo. Mientras está abierto se escucha hosts.detail.<id>: el server le
   // pide al agente el detalle (caro) solo si alguien lo está mirando.
-  import { Search, ArrowDownUp } from "@lucide/svelte";
+  import { untrack } from "svelte";
+  import { Search, ArrowDownUp, ChevronDown, ChevronRight } from "@lucide/svelte";
   import PageHeader from "../components/PageHeader.svelte";
   import StatTile from "../components/StatTile.svelte";
   import TimeChart from "../components/TimeChart.svelte";
@@ -19,7 +20,7 @@
   import { href } from "../lib/router.svelte";
   import { bytes, bytesText, rate, rateText, pct, pctText, temp, watts, join, duration, num, toMs, day, hourMin, dayYear, ago } from "../lib/format";
   import { containerStatus, hostStatus, OS_LABEL } from "../lib/status";
-  import type { HostDetail, HostFull, HostHistory, HostMetrics, HostRange } from "../lib/types";
+  import type { HostDetail, HostFull, HostHistory, HostMetrics, HostRange, Sensor } from "../lib/types";
 
   let { id }: { id: string } = $props();
 
@@ -27,7 +28,7 @@
   // svelte-ignore state_referenced_locally
   const full = resource(() => get<HostFull>(`/api/hosts/${encodeURIComponent(id)}`));
   // svelte-ignore state_referenced_locally
-  const history = resource(() => get<HostHistory>(`/api/hosts/${encodeURIComponent(id)}/history?range=${range}`), { every: 120_000 });
+  const history = resource(() => get<HostHistory>(`/api/hosts/${encodeURIComponent(id)}/history?range=${range}`), { every: 60_000 });
   let detail = $state<HostDetail | null>(null);
   let detailTs = $state(0);
   // Línea de referencia del gráfico de temperatura (las alertas configurables llegan en v0.6).
@@ -55,19 +56,51 @@
 
   // ---------- historia ----------
   const hp = $derived(history.data?.points ?? []);
+  // Mientras no hay historia, cada dato en vivo del equipo vuelve a pedirla (como mucho cada
+  // 30 s): el primer punto por minuto aparece sin esperar el refresco de 60 s.
+  $effect(() => {
+    if (live?.host.last_seen && hp.length < 2 && !history.busy && Date.now() - history.at > 30_000) untrack(() => history.reload());
+  });
   const hx = $derived(hp.map((p) => toMs(p.t)));
+  // Temperatura: CPU y GPU en el mismo gráfico (misma unidad); cada una solo si tiene datos.
+  // Los colores siguen a la entidad, como en el de potencia: CPU --s1, GPU --s2.
+  const tempChart = $derived.by(() => {
+    const ys: (number | null)[][] = [];
+    const series: { label: string; color: string }[] = [];
+    if (hp.some((p) => p.temp != null)) {
+      ys.push(hp.map((p) => p.temp));
+      series.push({ label: "CPU", color: "--s1" });
+    }
+    if (hp.some((p) => p.gpu_temp != null)) {
+      ys.push(hp.map((p) => p.gpu_temp));
+      series.push({ label: "GPU", color: "--s2" });
+    }
+    return { ys, series };
+  });
   const fmtX = $derived((ms: number) => (range === "1h" || range === "24h" ? hourMin(ms) : range === "7d" ? `${day(ms)} ${hourMin(ms)}` : dayYear(ms)));
 
   // ---------- RAM ----------
   const RAM_LABEL: Record<string, string> = { so: "Sistema", contenedores: "Contenedores", apps: "Programas", otros: "Otros", cache: "Caché" };
   const RAM_COLOR: Record<string, string> = { so: "--s1", contenedores: "--s2", apps: "--s3", otros: "--s4", cache: "--s-other" };
+  /** "unit:containerd.service" → "containerd", "unit:app-touchkio.scope" → "touchkio". */
+  const ramName = (k: string) =>
+    k
+      .replace(/^unit:/, "")
+      .replace(/\.(service|scope|slice)$/, "")
+      .replace(/^app-/, "");
   const ramParts = $derived.by(() => {
     if (!detail?.ram || !m) return [];
-    const keys = Object.keys(detail.ram).sort((a, b) => (a === "cache" ? 1 : b === "cache" ? -1 : 0));
-    const parts = keys.map((k, i) => ({ key: k, label: RAM_LABEL[k] ?? k, color: RAM_COLOR[k] ?? (i < 7 ? `--s${i + 1}` : "--s-other"), bytes: detail!.ram![k] }));
+    // Lo que vale 0 no se muestra; las claves que no son de la lista fija (unidades de
+    // systemd, por ejemplo "unit:containerd.service") toman los colores que quedan libres.
+    const keys = Object.keys(detail.ram)
+      .filter((k) => detail!.ram![k] > 0)
+      .sort((a, b) => (a === "cache" ? 1 : b === "cache" ? -1 : 0));
+    const free = ["--s5", "--s6", "--s7"];
+    let extra = 0;
+    const parts = keys.map((k) => ({ key: k, label: RAM_LABEL[k] ?? ramName(k), color: RAM_COLOR[k] ?? free[extra++] ?? "--s-other", bytes: detail!.ram![k] }));
     const used = parts.reduce((a, p) => a + p.bytes, 0);
-    const free = m.ram_total - used;
-    return [...parts, ...(free > 0 ? [{ key: "libre", label: "Libre", color: "", bytes: free }] : [])];
+    const rest = m.ram_total - used;
+    return [...parts, ...(rest > 0 ? [{ key: "libre", label: "Libre", color: "", bytes: rest }] : [])];
   });
 
   // ---------- procesos ----------
@@ -81,6 +114,39 @@
 
   const root = $derived(detail?.disks.find((d) => d.mount === "/" || d.mount === "C:") ?? null);
   const coreMax = $derived(detail ? Math.max(...detail.cores, 0) : 0);
+
+  // ---------- sensores ----------
+  // Linux nombra los sensores "<chip> <entrada>": "it8689_70020407 temp3" → grupo "it8689",
+  // fila "temp3". Los nombres que no empiezan con un chip (minúsculas, sin espacios, como
+  // coretemp, nvme o acpitz) van sin título. Los que valen 0 (un ventilador parado, una
+  // entrada sin sonda) no se muestran.
+  const CHIP = /^[a-z][a-z0-9]*(?:[_-][0-9a-f]+)*$/;
+  const sensorGroups = $derived.by(() => {
+    const groups = new Map<string, { chip: string; rows: (Sensor & { label: string })[] }>();
+    for (const x of detail?.sensors ?? []) {
+      if (!x.value) continue;
+      const sp = x.name.indexOf(" ");
+      const first = sp > 0 ? x.name.slice(0, sp) : "";
+      const chip = CHIP.test(first) ? first.split(/[_-]/)[0] : "";
+      const label = chip ? x.name.slice(sp + 1) : x.name;
+      if (!groups.has(chip)) groups.set(chip, { chip, rows: [] });
+      groups.get(chip)!.rows.push({ ...x, label });
+    }
+    return [...groups.values()].sort((a, b) => (a.chip ? 1 : 0) - (b.chip ? 1 : 0));
+  });
+
+  // ---------- interfaces ----------
+  // Primero las físicas y Tailscale; las de Docker (bridges br-*, docker0 y veth*) van
+  // juntas en una fila que se expande.
+  const isDocker = (n: string) => /^(br-|veth|docker)/.test(n);
+  const ifRank = (n: string) => (/^(eth|en|wl|wlan|wi-?fi|ethernet)/i.test(n) ? 0 : /^tailscale/i.test(n) ? 1 : n === "lo" ? 3 : 2);
+  const ifaces = $derived(
+    (detail?.ifaces ?? [])
+      .filter((f) => !isDocker(f.name))
+      .sort((a, b) => ifRank(a.name) - ifRank(b.name) || a.name.localeCompare(b.name)),
+  );
+  const dockerIfaces = $derived((detail?.ifaces ?? []).filter((f) => isDocker(f.name)));
+  let showDocker = $state(false);
 </script>
 
 <PageHeader
@@ -99,7 +165,13 @@
     <StatTile label="RAM" value={m && host?.online ? bytes(m.ram_used) : null} loading={full.loading} sub={m ? `de ${bytesText(m.ram_total)}${m.swap_total ? ` · swap ${bytesText(m.swap_used)}` : ""}` : undefined}>
       {#if m}<div class="tile-meter"><Meter value={m.ram_used} max={m.ram_total} label="RAM usada" height={4} /></div>{/if}
     </StatTile>
-    <StatTile label="Temperatura" help="Temperatura de la CPU o del SoC, la que informa el equipo." value={m?.temp_c != null && host?.online ? temp(m.temp_c) : null} loading={full.loading} sub={m?.fan_rpm != null ? `ventilador ${num(m.fan_rpm)} RPM` : undefined} />
+    <StatTile
+      label="Temperatura"
+      help="Temperatura de la CPU o del SoC, la que informa el equipo. Abajo, la de la GPU si tiene."
+      value={m?.temp_c != null && host?.online ? temp(m.temp_c) : null}
+      loading={full.loading}
+      sub={[m?.gpu && host?.online ? `GPU ${join(temp(m.gpu.temp_c))}` : "", m?.fan_rpm != null ? `ventilador ${num(m.fan_rpm)} RPM` : ""].filter(Boolean).join(" · ") || undefined}
+    />
     <StatTile
       label="Potencia"
       help="Del enchufe del equipo si tiene; si no, lo que informa el equipo (CPU y GPU)."
@@ -129,16 +201,21 @@
       {:else if history.error && !history.data}
         <Banner text="No se pudo cargar la historia: {history.error}" retry={history.reload} />
       {:else if hp.length < 2}
-        <Empty title="Todavía no hay historia" text="Se guarda un punto por minuto desde que el equipo empezó a mandar datos." />
+        <Empty
+          title="Todavía no hay historia"
+          text={hp.length === 1 && range !== "1h"
+            ? `Hay un solo punto en este rango (${range === "24h" ? "uno cada 10 minutos" : range === "7d" ? "uno por hora" : "uno cada 6 horas"}): el gráfico aparece con el segundo. En 1 h se ve antes.`
+            : "Se guarda un punto por minuto desde que el equipo empezó a mandar datos."}
+        />
       {:else}
         <div>
           <h3 class="ch">CPU y RAM</h3>
           <TimeChart label="CPU y RAM en porcentaje" x={hx} ys={[hp.map((p) => p.cpu), hp.map((p) => (p.ram_used != null && p.ram_total ? (p.ram_used / p.ram_total) * 100 : null))]} series={[{ label: "CPU", color: "--s1" }, { label: "RAM", color: "--s2" }]} height={170} yMax={100} fmtY={(v) => num(v)} fmtTip={(v) => pctText(v, 1)} {fmtX} unit="%" />
         </div>
-        {#if hp.some((p) => p.temp != null)}
+        {#if tempChart.series.length}
         <div>
           <h3 class="ch">Temperatura</h3>
-          <TimeChart label="Temperatura de la CPU" x={hx} ys={[hp.map((p) => p.temp)]} series={[{ label: "Temperatura", color: "--s3" }]} height={170} yMin={20} threshold={{ value: tempWarn, label: `${tempWarn} °C` }} fmtY={(v) => num(v)} fmtTip={(v) => join(temp(v))} {fmtX} unit="°C" />
+          <TimeChart label="Temperatura de la CPU y de la GPU" x={hx} ys={tempChart.ys} series={tempChart.series} height={170} yMin={20} threshold={{ value: tempWarn, label: `${tempWarn} °C` }} fmtY={(v) => num(v)} fmtTip={(v) => join(temp(v))} {fmtX} unit="°C" />
         </div>
         {/if}
         {#if hp.some((p) => p.cpu_w != null || p.gpu_w != null)}
@@ -169,9 +246,9 @@
         <div class="panel-body cores">
           {#each detail.cores as c, i (i)}
             <div class="core" title="Núcleo {i}: {pctText(c, 1)}">
-              <span class="meta mono">{i}</span>
+              <span class="idx mono">{i}</span>
               <Meter value={c} label="Núcleo {i}" height={5} />
-              <span class="num">{num(c)}</span>
+              <span class="num val">{pctText(c)}</span>
             </div>
           {/each}
         </div>
@@ -283,7 +360,7 @@
       </section>
     {/if}
 
-    <div class="two gap">
+    <div class="gap">
       <section class="panel">
         <div class="panel-head"><h2>Discos</h2></div>
         <div class="table-wrap">
@@ -304,25 +381,33 @@
         </div>
       </section>
 
-      <section class="panel">
+    </div>
+
+    {#if sensorGroups.length}
+      <section class="panel gap">
         <div class="panel-head"><h2>Sensores</h2></div>
-        <div class="table-wrap">
-          <table class="data">
-            <tbody>
-              {#each detail.sensors as s (s.name)}
-                <tr>
-                  <td>{s.name}</td>
-                  <td class="r">{s.kind === "temp" ? num(s.value) : s.kind === "voltage" ? num(s.value, 2) : num(s.value)} <span class="unit">{s.unit}</span></td>
-                  <td class="tone">
-                    {#if s.kind === "temp" && s.value >= tempWarn}<StateBadge tone="warn" label="Alta" />{/if}
-                  </td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
+        <div class="panel-body sensors">
+          {#each sensorGroups as g (g.chip)}
+            <div class="sgroup">
+              {#if g.chip}<h3 class="section-label">{g.chip}</h3>{/if}
+              <table class="data">
+                <tbody>
+                  {#each g.rows as s (s.name)}
+                    <tr>
+                      <td>{s.label}</td>
+                      <td class="r">{s.kind === "voltage" ? num(s.value, 2) : num(s.value)} <span class="unit">{s.unit}</span></td>
+                      <td class="tone">
+                        {#if s.kind === "temp" && s.value >= tempWarn}<StateBadge tone="warn" label="Alta" />{/if}
+                      </td>
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          {/each}
         </div>
       </section>
-    </div>
+    {/if}
 
     <section class="panel gap">
       <div class="panel-head"><h2>Interfaces de red</h2></div>
@@ -330,15 +415,31 @@
         <table class="data">
           <thead><tr><th>Nombre</th><th>Estado</th><th>IPs</th><th class="r">Bajada</th><th class="r">Subida</th></tr></thead>
           <tbody>
-            {#each detail.ifaces as f (f.name)}
-              <tr>
+            {#snippet ifrow(f: (typeof ifaces)[number], sub = false)}
+              <tr class:sub>
                 <td class="mono">{f.name}</td>
                 <td><StateBadge tone={f.up ? "ok" : "off"} label={f.up ? "Conectada" : "Desconectada"} /></td>
                 <td class="mono muted">{f.ips?.join(", ") || "—"}</td>
                 <td class="r">{rateText(f.rx)}</td>
                 <td class="r">{rateText(f.tx)}</td>
               </tr>
-            {/each}
+            {/snippet}
+            {#each ifaces as f (f.name)}{@render ifrow(f)}{/each}
+            {#if dockerIfaces.length}
+              <tr class="group">
+                <td colspan="3">
+                  <button class="expander" onclick={() => (showDocker = !showDocker)} aria-expanded={showDocker}>
+                    {#if showDocker}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
+                    {dockerIfaces.length} {dockerIfaces.length === 1 ? "red" : "redes"} de Docker
+                  </button>
+                </td>
+                <td class="r">{rateText(dockerIfaces.reduce((a, f) => a + f.rx, 0))}</td>
+                <td class="r">{rateText(dockerIfaces.reduce((a, f) => a + f.tx, 0))}</td>
+              </tr>
+              {#if showDocker}
+                {#each dockerIfaces as f (f.name)}{@render ifrow(f, true)}{/each}
+              {/if}
+            {/if}
           </tbody>
         </table>
       </div>
@@ -363,6 +464,38 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
     gap: 12px;
+    align-items: start;
+  }
+  .sensors {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 14px 24px;
+    align-items: start;
+  }
+  .sgroup .section-label {
+    margin-bottom: 4px;
+  }
+  .sgroup table.data td {
+    padding-left: 0;
+  }
+  .sgroup table.data td.r {
+    padding-right: 0;
+  }
+  tr.group td {
+    color: var(--text-2);
+  }
+  tr.sub td:first-child {
+    padding-left: 30px;
+  }
+  .expander {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-2);
+    font-weight: 550;
+  }
+  .expander:hover {
+    color: var(--text);
   }
   .charts {
     display: grid;
@@ -382,10 +515,17 @@
   }
   .core {
     display: grid;
-    grid-template-columns: 18px 1fr 26px;
+    grid-template-columns: 18px 1fr 38px;
     align-items: center;
     gap: 6px;
     font-size: 12px;
+  }
+  .core .idx {
+    color: var(--text-3);
+    font-size: 11px;
+  }
+  .core .val {
+    text-align: right;
   }
   .core .num {
     text-align: right;

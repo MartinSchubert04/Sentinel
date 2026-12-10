@@ -1,6 +1,6 @@
 <script lang="ts">
   // Settings: las secciones que describe el backend (core.Section/Field), dibujadas en
-  // forma genérica, más paneles propios: Enchufes, Agentes y Datos. Cada sección se guarda
+  // forma genérica, más paneles propios: Enchufes, Agentes, Apariencia y Datos. Cada sección se guarda
   // por separado; los errores del PUT aparecen debajo de cada campo.
   import { Save } from "@lucide/svelte";
   import PageHeader from "../components/PageHeader.svelte";
@@ -9,6 +9,7 @@
   import PlugsPanel from "./settings/Plugs.svelte";
   import AgentsPanel from "./settings/Agents.svelte";
   import StoragePanel from "./settings/Storage.svelte";
+  import AppearancePanel from "./settings/Appearance.svelte";
   import { ApiError, get, put, errText } from "../lib/api";
   import { has } from "../lib/app.svelte";
   import { resource } from "../lib/resource.svelte";
@@ -40,7 +41,7 @@
   const moduleOf = (s: Section) => s.id.split(".")[0];
   const sections = $derived(doc.data?.sections ?? []);
   const tabs = $derived(
-    SETTINGS_TABS.filter((t) => t.id === "core" || t.id === "datos" || (t.module ? has(t.module) : false) || sections.some((s) => moduleOf(s) === t.id)),
+    SETTINGS_TABS.filter((t) => t.id === "core" || t.id === "datos" || t.id === "apariencia" || (t.module ? has(t.module) : false) || sections.some((s) => moduleOf(s) === t.id)),
   );
   const current = $derived(tabs.some((t) => t.id === tab) ? tab! : "core");
   const shown = $derived(sections.filter((s) => moduleOf(s) === current));
@@ -190,8 +191,9 @@
       {#if current === "power" && has("power")}<PlugsPanel />{/if}
       {#if current === "hosts" && has("hosts")}<AgentsPanel />{/if}
       {#if current === "datos"}<StoragePanel />{/if}
+      {#if current === "apariencia"}<AppearancePanel />{/if}
 
-      {#if !shown.length && !["power", "hosts", "datos"].includes(current)}
+      {#if !shown.length && !["power", "hosts", "datos", "apariencia"].includes(current)}
         <div class="panel"><p class="panel-body muted">Este módulo no tiene nada para configurar.</p></div>
       {/if}
     {/if}
@@ -228,12 +230,12 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    height: 30px;
-    padding: 0 10px 0 14px;
+    height: 32px;
+    padding: 0 10px 0 12px;
     border-radius: var(--radius-sm);
     color: var(--text-2);
     text-decoration: none;
-    font-weight: 500;
+    font-weight: 520;
     white-space: nowrap;
   }
   .tab:hover {
@@ -244,16 +246,7 @@
   .tab[aria-selected="true"] {
     background: var(--sel);
     color: var(--text);
-  }
-  .tab[aria-selected="true"]::before {
-    content: "";
-    position: absolute;
-    left: 4px;
-    top: 7px;
-    bottom: 7px;
-    width: 2px;
-    border-radius: 2px;
-    background: var(--accent);
+    box-shadow: inset 2px 0 0 var(--accent);
   }
   .dot {
     width: 6px;

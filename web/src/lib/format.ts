@@ -46,11 +46,12 @@ export function money(v: number | null | undefined): Parts {
   });
   const parts = f.formatToParts(v);
   const u = parts.find((p) => p.type === "currency")?.value ?? "$";
+  // El signo va antes del símbolo y con el menos tipográfico: "−$ 1.807", no "$ -1.807".
   const val = parts
-    .filter((p) => p.type !== "currency" && p.type !== "literal")
+    .filter((p) => p.type !== "currency" && p.type !== "literal" && p.type !== "minusSign")
     .map((p) => p.value)
     .join("");
-  return { v: val, u };
+  return { v: val, u: v < 0 ? `−${u}` : u };
 }
 export const moneyText = (v: number | null | undefined) => {
   const p = money(v);
@@ -60,7 +61,7 @@ export const moneyText = (v: number | null | undefined) => {
 /** Precio por kWh: siempre con centavos. */
 export function price(v: number | null | undefined): string {
   if (v == null || !isFinite(v)) return "—";
-  return new Intl.NumberFormat("es-AR", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+  return new Intl.NumberFormat("es-AR", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v).replace(/^-\s*/, "−");
 }
 
 const UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
@@ -123,12 +124,18 @@ const hm = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit"
 const df = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short" });
 const dfy = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", year: "numeric" });
 const mf = new Intl.DateTimeFormat("es-AR", { month: "short", year: "2-digit" });
+const mo = new Intl.DateTimeFormat("es-AR", { month: "short" });
 
 export const clock = (ts: number) => tf.format(toMs(ts));
 export const hourMin = (ts: number) => hm.format(toMs(ts));
 export const day = (ts: number) => df.format(toMs(ts)).replace(".", "");
 export const dayYear = (ts: number) => dfy.format(toMs(ts)).replace(".", "");
 export const month = (ts: number) => mf.format(toMs(ts)).replace(".", "");
+/** Solo el mes ("oct"); en enero, con el año ("ene 27") para que se vea el cambio. */
+export const monthShort = (ts: number) => {
+  const d = new Date(toMs(ts));
+  return d.getMonth() === 0 ? month(ts) : mo.format(d).replace(".", "");
+};
 
 /** "AAAA-MM-DD" a fecha local (sin correrse por zona horaria). */
 export function isoDate(s: string): number {

@@ -53,7 +53,13 @@
     if (a.ports.length && a.ports.every((p) => p.scope === "local")) return "Solo accesible desde el server: escucha en 127.0.0.1.";
     return "Solo accesible desde el server: no hay un link por Tailscale. Se puede cargar uno a mano con el lápiz.";
   }
-  const ports = (a: App) => [...new Set(a.ports.map((p) => p.port))].join(", ");
+  // En la tarjeta, el primer puerto (el web si hay) y "+N": la lista entera va en el tooltip,
+  // así todas las tarjetas quedan de un renglón.
+  const portList = (a: App) => [...new Set([...a.ports].sort((x, y) => Number(y.web) - Number(x.web)).map((p) => p.port))];
+  const ports = (a: App) => {
+    const l = portList(a);
+    return l.length > 1 ? `${l[0]} +${l.length - 1}` : `${l[0] ?? ""}`;
+  };
 
   function edit(a: App) {
     editing = a;
@@ -145,7 +151,7 @@
           <span class="desc ellipsis">{a.desc || "Sin descripción"}</span>
           <div class="foot">
             <StateBadge tone={st.tone} label={st.label} />
-            <span class="meta">{KIND[a.kind] ?? a.kind}{a.ports.length ? ` · ${ports(a)}` : ""}</span>
+            <span class="meta ellipsis" title={portList(a).length > 1 ? `Puertos: ${portList(a).join(", ")}` : undefined}>{KIND[a.kind] ?? a.kind}{a.ports.length ? ` · ${ports(a)}` : ""}</span>
             {#if a.hidden}<span class="chip"><EyeOff size={11} /> Oculta</span>{/if}
           </div>
         </div>
@@ -295,7 +301,14 @@
     align-items: center;
     gap: 8px;
     margin-top: 6px;
-    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .foot .meta {
+    min-width: 0;
+  }
+  .foot :global(.badge),
+  .foot .chip {
+    flex: none;
   }
   .edit {
     position: absolute;

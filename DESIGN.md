@@ -7,17 +7,23 @@ de Ethereon. Leelo antes de tocar la UI (`web/`).
 ## 1. Tema visual y atmósfera
 
 Un monitor de la casa con pinta de editor de código: sobrio, oscuro, denso sin apretar,
-"tipo Neovim". Lo que importa son los números y los estados; nada de gráficos de adorno, nada
-de sombras ni brillos. Referencias: Grafana, Better Stack, Vercel Observability, Linear,
-Netdata, Datadog.
+"tipo Neovim". Es de la misma familia que Ethereon: el mismo tema default (grises fríos casi
+neutros, un solo acento menta), los mismos controles, los mismos hovers. La base son los
+grises; el color se usa con intención (acento, estados, series de los gráficos, logos de las
+apps), no de adorno. Lo que importa son los números y los estados. Referencias: Ethereon,
+Grafana, Better Stack, Vercel Observability, Linear.
 
 - **Densidad:** media. Paneles con borde de 1 px, tablas para listas largas.
 - **Voz:** castellano rioplatense, literal, sin metáforas. "Guardar", "Sin respuesta",
   "Apagado", "Reintentar", "Faltan 42 kWh para pasar el tope del subsidio".
 - **Sin atajos estilo vim.** El único atajo es Ctrl+K (buscar y saltar a secciones, equipos,
   apps y pestañas de Settings).
-- **Un tema** ("noche"), con la estructura lista para sumar más: un tema es solo un bloque de
-  variables en `web/src/styles/themes.css`.
+- **Temas:** el default es "Ethereon" (el tema default de Ethereon). Opcionales: Neovim
+  (grises neutros), Tokyo Night (el de las primeras versiones), Nord y Catppuccin (paletas de
+  Ethereon). Se eligen en Settings → Apariencia o con Ctrl+K ("Tema: …") y se guardan en
+  `localStorage` (`sentinel.theme`): es una preferencia del navegador, no del server. Un tema
+  es solo un bloque de variables en `web/src/styles/themes.css` más una entrada en `THEMES`
+  (`lib/theme.svelte.ts`).
 
 ## 2. Colores y roles
 
@@ -25,28 +31,35 @@ Todos los colores son variables CSS de `web/src/styles/themes.css`. Ningún comp
 colores fijos (la única excepción es el lienzo de uPlot, que los lee de las mismas variables
 con `lib/colors.ts`).
 
+Valores del tema default (Ethereon):
+
 | Variable | Valor | Rol |
 |---|---|---|
-| `--bg` | `#0d0f14` | Fondo de la ventana |
-| `--surface-1` | `#12151c` | Sidebar, statusline, paneles |
-| `--surface-2` | `#171b24` | Popups, diálogos, paleta |
-| `--surface-3` | `#1b202b` | Campos, botones, pistas de barras |
-| `--sel` | `#1e2330` | Elemento elegido (ítem activo, fila seleccionada) |
-| `--line` / `--line-strong` | `#232836` / `#2f3545` | Bordes de 1 px: separación / controles y hover |
-| `--control` | `#565f89` | Contorno de casillas e interruptores (≈ 3:1) |
-| `--text` / `--text-2` | `#c0caf5` / `#8a93a8` | Texto principal (11:1) y secundario (5,6:1) |
-| `--text-3` | `#565f89` | **Solo metadatos**: unidades, "hace 2 min", placeholders (≈ 3:1) |
-| `--accent` | `#6ee7b7` | Menta: foco, selección, marca, último punto de una sparkline |
+| `--bg` + `--bg-image` | `#0d0f14` + brillo menta al 5 % arriba a la derecha | Fondo de la ventana |
+| `--sidebar` | `#11141a` | Sidebar y statusline |
+| `--surface-1` | `#161a21` | Paneles y tarjetas |
+| `--surface-2` | `#11141a` | Lo que flota: menús, cajón, paleta, diálogos, toasts (con `--pop-shadow`) |
+| `--surface-3` | `#1c212a` | Campos, botones, pistas de barras |
+| `--sel` | `#1c212a` | Elemento elegido (ítem activo, fila seleccionada) |
+| `--hover` | blanco al 4,5 % | Fondo al pasar el mouse |
+| `--line` / `--line-strong` | `#242a35` / `#323a48` | Bordes de 1 px: separación / hover y popups |
+| `--control` | `#646f82` | Contorno de casillas e interruptores (3,2:1 sobre `--surface-3`) |
+| `--text` / `--text-2` | `#e7e9ee` / `#9aa3b2` | Texto principal (14:1) y secundario (6,9:1) |
+| `--text-3` | `#687183` | **Solo metadatos**: unidades, "hace 2 min", placeholders (3,5:1) |
+| `--accent` | `#6ee7b7` | Menta: foco, selección, marca, botón principal, último punto de una sparkline |
 
 **Estados** — siempre color + ícono + palabra (`components/StateBadge.svelte`), nunca color solo:
 
 | Variable | Valor | Ícono | Ejemplos |
 |---|---|---|---|
-| `--ok` | `#9ece6a` | círculo con tilde | En línea, Andando, Midiendo |
-| `--warn` | `#e0af68` | triángulo | Reiniciando, Sin configurar, temperatura alta |
-| `--crit` | `#f7768e` | octógono | Sin respuesta, Con errores |
-| `--info` | `#7dcfff` | i | Conectando, Arrancando |
-| `--off` | `#6b7290` | círculo con raya | Apagado, Detenida |
+| `--ok` | `#6ee7b7` | círculo con tilde | En línea, Andando, Midiendo |
+| `--warn` | `#fbbf24` | triángulo | Reiniciando, Sin configurar, temperatura alta |
+| `--crit` | `#f87171` | octógono | Sin respuesta, Con errores |
+| `--info` | `#60a5fa` | i | Conectando, Arrancando |
+| `--off` | `#7d8696` | círculo con raya | Apagado, Detenida |
+
+Como en Ethereon, "ok" es el mismo menta del acento: el estado se distingue por el ícono y la
+palabra. Los chips pueden llevar estado (`.chip.ok/.warn/.crit/.info`: texto y borde del color).
 
 **Series categóricas**, en este orden fijo y sin reciclar (el color sigue a la entidad, no a
 su posición; una novena serie va a "Otros"):
@@ -60,17 +73,20 @@ su posición; una novena serie va a "Otros"):
 | `--s5` | `#c1953f` | `#e6c384` ocre |
 | `--s6` | `#b7617e` | `#d27e99` rosa viejo |
 | `--s7` | `#14a7bf` | `#2ac3de` celeste |
-| `--s-other` | `#6b7290` | `#a9b1d6` otros |
+| `--s-other` | `#7d8696` | `#a9b1d6` otros |
 
 Los tonos de tokyonight son pasteles muy claros: el validador de la skill `dataviz` los
 rechaza sobre fondo oscuro (luminosidad fuera de la banda 0,48–0,70 y croma bajo en verde
 agua, ocre y gris; el gris y el celeste no se distinguen con protanopía). Se bajaron a OKLCH
 L 0,60–0,70 con C ≥ 0,115 conservando el tono; así pasan los cinco chequeos contra
-`--surface-2` (separación CVD entre vecinos ≥ 8,4, visión normal ≥ 17, contraste ≥ 3:1).
+`--surface-1` y `--surface-3` de cada tema oscuro (separación CVD entre vecinos ≥ 9,8, visión
+normal ≥ 17, contraste ≥ 3:1; revalidado para Ethereon, Neovim, Tokyo Night, Nord y
+Catppuccin; Nord aclara `--s6` a `#c66d8b` para llegar a 3:1). Las series son las mismas en
+todos los temas: un gráfico se lee igual con cualquiera.
 "Otros" queda gris a propósito y fuera de la validación. Los textos nunca van en color de
 serie: el color lo lleva la marca (línea, cuadradito de la leyenda) al lado del texto.
 
-`--grid` (`#1f2431`) para la grilla de los gráficos: un paso apenas visible sobre el panel.
+`--grid` (`#1f242d`) para la grilla de los gráficos: un paso apenas visible sobre el panel.
 
 ## 3. Tipografía
 
@@ -116,8 +132,14 @@ números con formato es-AR (coma decimal, punto de miles) desde `lib/format.ts`.
 - **Cajón** (`Drawer`): formularios a la derecha sobre un velo. Pie con Borrar a la izquierda
   y Cancelar / Guardar a la derecha. Esc cierra; el foco entra y vuelve.
 - **Confirm**: modal propio; rojo si borra algo.
-- **Select**, **Switch**, **Seg**: los de Ethereon, más chicos y sin resortes. Seg marca la
-  opción elegida con fondo `--sel` y una raya de acento abajo.
+- **Botones** (`.btn`, como en Ethereon): 32 px, fondo `--surface-3`, borde `--line`; al pasar
+  el mouse suben 1 px con una sombra corta y al apretar se hunden (escala 0,97). El principal
+  es menta con un resplandor del mismo color y un brillo que lo cruza al pasar el mouse.
+- **Campos**: 34 px, fondo `--surface-3`, borde `--line` (`--line-strong` al pasar el mouse),
+  foco con borde de acento y anillo del 22 %. Casillas de 18 px con radio 5 y tilde que entra
+  con un rebote.
+- **Select**, **Switch**, **Seg**: los de Ethereon. Seg marca la opción elegida con una
+  pastilla de panel con borde; Switch de 34×20 con el pulgar que rebota y se estira al apretar.
 - **Campo de Settings** (`SettingField`): se dibuja según `Field.Type` (text, number, bool,
   select, secret, list, duration, bytes, url). Etiqueta + (?) con el `Help` del backend como
   tooltip, y el mismo texto abajo del campo (el tooltip nunca es el único lugar). Chip
@@ -129,8 +151,8 @@ números con formato es-AR (coma decimal, punto de miles) desde `lib/format.ts`.
   acción, con la razón en el tooltip.
 - **Tooltips** (`lib/tooltip.ts`): cada `title` se convierte en uno propio que sale a los
   450 ms con el mouse quieto o enseguida con el foco del teclado.
-- **Paleta** (Ctrl+K): buscador con grupos (Secciones, Equipos, Apps, Settings), flechas y
-  Enter; ignora tildes.
+- **Paleta** (Ctrl+K): buscador con grupos (Secciones, Equipos, Apps, Settings, Tema), flechas
+  y Enter; ignora tildes.
 - **Lista virtual** (`VirtualList`): renglones de alto fijo, dibuja solo lo visible (procesos).
 
 ## 5. Layout
@@ -141,8 +163,8 @@ Como un editor: sidebar a la izquierda, contenido, statusline abajo.
   `modules` de `/api/core/info` (Resumen, Energía → Facturas, Equipos, Apps y, cuando
   existan, Hogar, Red, Logs, Alertas) y abajo Settings y el botón de achicar, que no cambia
   de lugar entre estados. Achicada, los íconos quedan en la misma posición. El ítem activo
-  lleva fondo `--sel`, ícono en acento y una barra de acento de 2 px con aire a los lados
-  (además de `aria-current="page"`).
+  lleva fondo `--sel`, ícono en acento y una línea de acento de 2 px pegada al borde izquierdo
+  (`inset` como en Ethereon; además de `aria-current="page"`). Las pestañas de Settings, igual.
 - **Contenido**: máximo 1480 px, 20–24 px de margen. Encabezado de página con título,
   subtítulo y a la derecha los controles (equipo, rango de tiempo). Grillas con
   `auto-fit`/`auto-fill`.
@@ -168,9 +190,11 @@ regla global en `base.css`).
 
 ## 6. Profundidad
 
-Sin sombras. La profundidad sale de las superficies (`--bg` → `--surface-1` → `--surface-2`
-→ `--surface-3`) y de los bordes de 1 px. Lo que flota (popups, diálogos, cajón) usa una
-superficie más clara y `--line-strong`, más un velo oscuro detrás.
+Como en Ethereon: los paneles no tienen sombra; la profundidad sale de las superficies
+(`--bg` → `--sidebar` → `--surface-1` → `--surface-3`) y de los bordes de 1 px. Lo que flota
+(menús, diálogos, cajón, paleta, toasts, tooltips) usa `--surface-2` con `--line-strong` y
+`--pop-shadow` (sombra larga y difusa), más un velo oscuro detrás si es modal. Radios: 10 px
+los paneles, 7 px los controles.
 
 ## 7. Hacer y no hacer
 

@@ -84,7 +84,8 @@
           </div>
           <div class="m">
             <span class="ml"><Thermometer size={13} /> Temp.</span>
-            <span class="mv num">{h.online ? join(temp(h.temp)) : "—"}</span>
+            <span class="mv num">{h.online ? join(temp(h.temp ?? h.metrics?.gpu?.temp_c)) : "—"}</span>
+            {#if h.online && h.metrics?.gpu}<span class="meta num">{h.temp != null ? `GPU ${join(temp(h.metrics.gpu.temp_c))}` : "de la GPU"}</span>{/if}
           </div>
           <div class="m">
             <span class="ml"><Zap size={13} /> Potencia</span>

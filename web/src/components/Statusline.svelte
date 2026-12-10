@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Línea de estado fija abajo (24 px, mono): stream, latencia, último dato, host, versión.
+  // Línea de estado fija abajo (24 px, mono): stream, latencia (si se mide), último dato, host, versión.
   import { app } from "../lib/app.svelte";
   import { stream } from "../lib/stream.svelte";
   import { tick } from "../lib/now.svelte";
@@ -15,6 +15,8 @@
         : { cls: "crit", text: "Reconectando…" },
   );
   const lastTitle = $derived(stream.lastTs ? `Último dato recibido ${ago(stream.lastTs, tick.now)}` : "Todavía no llegó ningún dato");
+  // La versión del server ya puede traer la "v" (v0.1.2): no se agrega dos veces.
+  const version = $derived(app.info?.version ? (app.info.version.startsWith("v") ? app.info.version : `v${app.info.version}`) : "—");
   const late = $derived(stream.lastTs > 0 && tick.now - stream.lastTs > 30_000);
 </script>
 
@@ -22,15 +24,16 @@
   <span class="seg" title={stream.status === "reconnecting" && stream.downSince ? `Sin conexión con el server ${ago(stream.downSince, tick.now)}` : "Conexión en vivo con el server (SSE)"}>
     <span class="dot {status.cls}"></span>{status.text}
   </span>
-  <span class="seg" title="Demora entre que el server publica un dato y que llega acá">
-    lat {stream.latency == null ? "—" : `${stream.latency} ms`}
-  </span>
+  <!-- La latencia solo si se pudo medir (en la misma máquina da 0 y no dice nada). -->
+  {#if stream.latency != null && stream.latency >= 1}
+    <span class="seg" title="Demora entre que el server publica un dato y que llega acá">lat {stream.latency} ms</span>
+  {/if}
   <span class="seg" class:late title={lastTitle}>
     últ {stream.lastTs ? clock(stream.lastTs) : "—"}{#if late}&nbsp;· {ago(stream.lastTs, tick.now)}{/if}
   </span>
   <span class="grow"></span>
   <span class="seg" title="Server de Sentinel">{host}</span>
-  <span class="seg" title="Versión de Sentinel">v{app.info?.version ?? "—"}</span>
+  <span class="seg" title="Versión de Sentinel">{version}</span>
 </footer>
 
 <style>
@@ -42,7 +45,7 @@
     font-family: var(--mono);
     font-size: 11.5px;
     color: var(--text-2);
-    background: var(--surface-1);
+    background: var(--sidebar);
     border-top: 1px solid var(--line);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;

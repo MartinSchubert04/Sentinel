@@ -37,14 +37,14 @@
   .track {
     position: relative;
     flex: none;
-    width: 30px;
-    height: 18px;
+    width: 34px;
+    height: 20px;
     border-radius: 999px;
     background: var(--surface-3);
     border: 1px solid var(--control);
     transition:
-      background 0.15s,
-      border-color 0.15s;
+      background 0.2s,
+      border-color 0.2s;
   }
   .track.on {
     background: var(--accent);
@@ -54,24 +54,33 @@
     position: absolute;
     top: 50%;
     left: 2px;
-    width: 12px;
-    height: 12px;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     background: var(--text-2);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
     transform: translate(0, -50%);
     transition:
-      transform 0.15s cubic-bezier(0.2, 0.8, 0.2, 1),
-      background 0.15s;
+      transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1),
+      background 0.2s,
+      width 0.15s;
   }
   .on .thumb {
-    transform: translate(12px, -50%);
+    transform: translate(14px, -50%);
     background: var(--accent-ink);
+  }
+  /* Al apretar, el pulgar se estira (como en Ethereon). */
+  .switch-row:active .thumb {
+    width: 18px;
+  }
+  .switch-row:active .on .thumb {
+    transform: translate(10px, -50%);
   }
   .switch-row:focus-visible {
     outline: none;
   }
   .switch-row:focus-visible .track {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent);
   }
   .text {
     color: var(--text);

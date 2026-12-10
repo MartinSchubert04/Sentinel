@@ -31,9 +31,10 @@
     align-items: center;
     gap: 8px;
     padding: 8px 12px;
-    background: var(--surface-3);
+    background: var(--surface-2);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-sm);
+    box-shadow: var(--pop-shadow);
     font-size: 13px;
   }
   .ok :global(svg) {

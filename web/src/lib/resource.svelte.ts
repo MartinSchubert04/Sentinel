@@ -50,9 +50,16 @@ export function resource<T>(fetcher: () => Promise<T>, opts: { every?: number } 
   });
 
   if (opts.every) {
+    const every = opts.every;
     $effect(() => {
-      const t = setInterval(() => !document.hidden && run(current()), opts.every);
-      return () => clearInterval(t);
+      const t = setInterval(() => !document.hidden && run(current()), every);
+      // Una pestaña en segundo plano no refresca: al volver, si el dato quedó viejo, se pide ya.
+      const vis = () => !document.hidden && Date.now() - s.at > every && run(current());
+      document.addEventListener("visibilitychange", vis);
+      return () => {
+        clearInterval(t);
+        document.removeEventListener("visibilitychange", vis);
+      };
     });
   }
   current = fetcher;

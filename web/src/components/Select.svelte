@@ -191,11 +191,11 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    height: 32px;
-    padding: 0 8px 0 10px;
+    height: 34px;
+    padding: 0 9px 0 11px;
     text-align: left;
     background: var(--surface-3);
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
     transition:
       border-color 0.12s,
@@ -207,13 +207,13 @@
     font-size: 12.5px;
   }
   .select-trigger:hover {
-    border-color: var(--control);
+    border-color: var(--line-strong);
   }
   .select-trigger.open,
   .select-trigger:focus-visible {
     outline: none;
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
   }
   .label {
     flex: 1;
@@ -244,6 +244,7 @@
     background: var(--surface-2);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius);
+    box-shadow: var(--pop-shadow);
     overflow: hidden;
     transform-origin: top center;
   }

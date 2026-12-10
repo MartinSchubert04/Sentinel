@@ -1,7 +1,8 @@
 <script lang="ts">
   // Sidebar colapsable: ícono + etiqueta; colapsada quedan los íconos en el mismo lugar.
-  // El botón de colapsar no se mueve entre estados. El ítem activo lleva una barra de
-  // acento con aire a los dos lados y aria-current.
+  // El botón de achicar es solo un ícono: a la derecha de Settings, o debajo si está
+  // achicada. El ítem activo lleva fondo, ícono en acento y aria-current; expandida, además
+  // una línea de acento en el borde izquierdo.
   import { PanelLeftClose, PanelLeftOpen, Search } from "@lucide/svelte";
   import Logo from "./Logo.svelte";
   import { app, has, toggleSidebar } from "../lib/app.svelte";
@@ -62,10 +63,9 @@
       <span class="lbl">{SETTINGS.label}</span>
     </a>
     {#if !narrow}
-    <button class="item" onclick={toggleSidebar} title={collapsed ? "Expandir la barra" : "Achicar la barra"} aria-expanded={!collapsed}>
-      <span class="ic">{#if collapsed}<PanelLeftOpen size={16} strokeWidth={1.8} />{:else}<PanelLeftClose size={16} strokeWidth={1.8} />{/if}</span>
-      <span class="lbl">Achicar</span>
-    </button>
+      <button class="icon-btn toggle" onclick={toggleSidebar} title={collapsed ? "Expandir barra" : "Achicar barra"} aria-label={collapsed ? "Expandir barra" : "Achicar barra"} aria-expanded={!collapsed}>
+        {#if collapsed}<PanelLeftOpen size={16} strokeWidth={1.8} />{:else}<PanelLeftClose size={16} strokeWidth={1.8} />{/if}
+      </button>
     {/if}
   </div>
 </nav>
@@ -78,7 +78,7 @@
     flex: none;
     padding: 10px 8px;
     gap: 2px;
-    background: var(--surface-1);
+    background: var(--sidebar);
     border-right: 1px solid var(--line);
     overflow: hidden auto;
     transition: width 0.16s ease;
@@ -120,13 +120,13 @@
     align-items: center;
     gap: 10px;
     width: 100%;
-    height: 30px;
+    height: 32px;
     padding: 0 8px 0 10px;
     border-radius: var(--radius-sm);
     color: var(--text-2);
     text-decoration: none;
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 520;
     white-space: nowrap;
     transition:
       background 0.12s,
@@ -137,20 +137,11 @@
     color: var(--text);
     text-decoration: none;
   }
+  /* Elegido: como en Ethereon, fondo de campo y una línea de acento pegada al borde. */
   .item[aria-current="page"] {
     background: var(--sel);
     color: var(--text);
-  }
-  /* Indicador: barra de acento dentro del ítem, con aire a los costados. */
-  .item[aria-current="page"]::before {
-    content: "";
-    position: absolute;
-    left: 3px;
-    top: 7px;
-    bottom: 7px;
-    width: 2px;
-    border-radius: 2px;
-    background: var(--accent);
+    box-shadow: inset 2px 0 0 var(--accent);
   }
   .item.child {
     padding-left: 22px;
@@ -179,8 +170,8 @@
     display: none;
   }
   .search {
-    border: 1px solid var(--line-strong);
-    background: var(--surface-2);
+    border: 1px solid var(--line);
+    background: var(--surface-3);
     margin-bottom: 4px;
   }
   .collapsed .search {
@@ -194,14 +185,35 @@
     color: var(--text-2);
     padding: 1px 5px;
     border: 1px solid var(--line-strong);
-    border-radius: 3px;
+    border-radius: 4px;
   }
   .bottom {
     margin-top: auto;
     padding-top: 8px;
     border-top: 1px solid var(--line);
     display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .bottom .item {
+    flex: 1;
+    min-width: 0;
+  }
+  .toggle {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    color: var(--text-3);
+  }
+  .collapsed .bottom {
     flex-direction: column;
-    gap: 1px;
+    align-items: stretch;
+  }
+  .collapsed .toggle {
+    width: 100%;
+  }
+  /* Achicada: el elegido es un cuadrado con fondo, sin la línea pegada al ícono. */
+  .collapsed .item[aria-current="page"] {
+    box-shadow: none;
   }
 </style>

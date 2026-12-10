@@ -1,10 +1,11 @@
 <script lang="ts">
   // Búsqueda con Ctrl+K: salta a secciones, equipos, apps y pestañas de Settings.
-  import { Search, Server, LayoutGrid, Settings, ExternalLink, CornerDownLeft } from "@lucide/svelte";
+  import { Search, Server, LayoutGrid, Settings, ExternalLink, CornerDownLeft, Palette } from "@lucide/svelte";
   import { onMount, tick as svelteTick } from "svelte";
   import { app, has } from "../lib/app.svelte";
   import { get } from "../lib/api";
   import { NAV, SETTINGS_TABS } from "../lib/nav";
+  import { THEMES, theme, setTheme } from "../lib/theme.svelte";
   import { go } from "../lib/router.svelte";
   import { fadeQuick, pop } from "../lib/motion";
   import type { App, HostSummary } from "../lib/types";
@@ -18,7 +19,18 @@
     icon: Component<{ size?: number }>;
     run: () => void;
     external?: boolean;
+    /** Palabras extra para encontrarlo (no se muestran). */
+    keys?: string;
   }
+
+  // Sinónimos de cada página, para encontrarla aunque no se escriba el nombre exacto.
+  const KEYS: Record<string, string> = {
+    resumen: "inicio home tablero",
+    energia: "consumo potencia enchufes kwh watts luz",
+    facturas: "luz tarifa precio factura proyeccion subsidio",
+    equipos: "hosts pc server hub cpu ram temperatura",
+    apps: "servicios docker contenedores links",
+  };
 
   let q = $state("");
   let active = $state(0);
@@ -41,8 +53,17 @@
       group: "Secciones",
       label: n.label,
       icon: n.icon,
+      keys: KEYS[n.id],
       run: () => go(...n.path),
     })),
+    {
+      key: "nav-settings",
+      group: "Secciones",
+      label: "Settings",
+      icon: Settings,
+      keys: "configuracion ajustes opciones",
+      run: () => go("settings"),
+    },
     ...hosts.map((h) => ({
       key: "host-" + h.id,
       group: "Equipos",
@@ -67,6 +88,14 @@
       icon: Settings,
       run: () => go("settings", t.id),
     })),
+    ...THEMES.map((t) => ({
+      key: "theme-" + t.id,
+      group: "Tema",
+      label: `Tema: ${t.name}`,
+      hint: t.id === theme.id ? "El actual" : t.desc,
+      icon: Palette,
+      run: () => setTheme(t.id),
+    })),
   ]);
 
   const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -76,7 +105,7 @@
     const words = n.split(/\s+/);
     return all
       .map((it) => {
-        const hay = norm(`${it.label} ${it.hint ?? ""} ${it.group}`);
+        const hay = norm(`${it.label} ${it.hint ?? ""} ${it.group} ${it.keys ?? ""}`);
         if (!words.every((w) => hay.includes(w))) return null;
         return { it, score: norm(it.label).startsWith(words[0]) ? 0 : 1 };
       })
@@ -174,6 +203,7 @@
     background: var(--surface-2);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius);
+    box-shadow: var(--pop-shadow);
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -187,11 +217,13 @@
     color: var(--text-2);
     border-bottom: 1px solid var(--line);
   }
-  .bar input {
+  .bar input,
+  .bar input:focus-visible {
     height: 46px;
     border: 0;
     background: none;
     box-shadow: none;
+    outline: none;
     padding: 0;
     font-size: 14px;
   }

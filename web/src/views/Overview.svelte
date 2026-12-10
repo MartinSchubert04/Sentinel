@@ -16,8 +16,8 @@
   import { power, hostsLive, seedHosts, watchHosts } from "../lib/live.svelte";
   import { tick } from "../lib/now.svelte";
   import { href } from "../lib/router.svelte";
-  import { watts, kwh, money, moneyText, pctText, join, ago, toMs, isoDay, num, setCurrency, temp } from "../lib/format";
-  import { appStatus, appHasProblem, hostStatus, capLine } from "../lib/status";
+  import { watts, kwh, money, moneyText, pctText, join, ago, toMs, isoDay, num, setCurrency } from "../lib/format";
+  import { appStatus, appHasProblem, hostStatus, capLine, tempsText } from "../lib/status";
   import type { App, Bill, Forecast, HostSummary, PowerHistory, PowerSummary } from "../lib/types";
 
   const none = <T,>() => Promise.resolve(null as T | null);
@@ -221,7 +221,7 @@
                 <span class="hname ellipsis">{s.host.name}</span>
                 <StateBadge tone={st.tone} label={s.host.online ? "En línea" : "Sin respuesta"} title={st.label} />
                 <span class="num cell" title="CPU">{s.host.online ? pctText(s.host.cpu) : "—"}</span>
-                <span class="num cell" title="Temperatura de la CPU">{s.host.online ? join(temp(s.host.temp)) : "—"}</span>
+                <span class="num cell" title={s.host.metrics?.gpu ? "Temperatura de la CPU y de la GPU" : "Temperatura de la CPU"}>{s.host.online ? tempsText(s.host) : "—"}</span>
                 <span class="num cell" title="Potencia">{s.host.online ? join(watts(s.host.power_w)) : "—"}</span>
                 <span class="spark"><Sparkline values={s.cpu.map((p) => p.v)} min={0} max={100} label="CPU de {s.host.name}" /></span>
               </a>
@@ -338,7 +338,7 @@
   }
   .hosts a {
     display: grid;
-    grid-template-columns: minmax(80px, 1fr) 110px 52px 52px 64px minmax(60px, 120px);
+    grid-template-columns: minmax(80px, 1fr) 110px 52px 140px 64px minmax(60px, 120px);
     align-items: center;
     gap: 10px;
     padding: 7px 14px;
@@ -355,6 +355,7 @@
   .cell {
     text-align: right;
     font-size: 12.5px;
+    white-space: nowrap;
   }
   .apps li {
     display: grid;

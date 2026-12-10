@@ -1,14 +1,20 @@
 /*
   Temas. Un tema es solo un bloque de variables: los componentes no llevan colores fijos.
-  Para sumar uno: copiar el bloque, cambiar el nombre en [data-theme] y agregarlo a
-  THEMES en src/lib/theme.ts. Por ahora hay uno solo ("noche").
+  Para sumar uno: copiar un bloque, cambiar el nombre en [data-theme] y agregarlo a THEMES
+  en src/lib/theme.svelte.ts. El que se usa se elige en Settings → Apariencia (localStorage).
 
-  --bg                    fondo de la ventana
-  --surface-1..3          superficies de más atrás a más adelante (sidebar, paneles, campos)
+  El de siempre ("ethereon") es el tema default de Ethereon: grises fríos casi neutros y un
+  solo acento menta. El color se usa con intención: acento, estados, series de gráficos.
+
+  --bg, --bg-image        fondo de la ventana (con un brillo menta leve arriba a la derecha)
+  --sidebar               la barra de la izquierda y la de abajo
+  --surface-1             paneles y tarjetas
+  --surface-2             lo que flota (menús, cajones, paleta, diálogos), con --pop-shadow
+  --surface-3             campos, botones y el ítem elegido
   --sel                   fondo del elemento elegido (ítem de lista, fila activa)
   --hover                 fondo al pasar el mouse
-  --line, --line-strong   bordes de 1 px (separación) y de controles / hover
-  --control               contorno de controles (casillas, interruptores): >= 3:1 con el fondo
+  --line, --line-strong   bordes de 1 px: separación y controles / hover
+  --control               contorno de casillas e interruptores: >= 3:1 con --surface-3
   --text, --text-2        texto principal y secundario
   --text-3                SOLO metadatos (unidades, "hace 2 min", placeholders): 3:1 nomás
   --accent, --accent-ink  menta: foco, selección, marca; texto encima del acento
@@ -18,9 +24,87 @@
 */
 
 :root,
-[data-theme="noche"] {
+[data-theme="ethereon"] {
   color-scheme: dark;
   --bg: #0d0f14;
+  --bg-image: radial-gradient(70% 50% at 100% 0%, rgba(110, 231, 183, 0.05), transparent 70%);
+  --sidebar: #11141a;
+  --surface-1: #161a21;
+  --surface-2: #11141a;
+  --surface-3: #1c212a;
+  --sel: #1c212a;
+  --hover: rgba(255, 255, 255, 0.045);
+  --line: #242a35;
+  --line-strong: #323a48;
+  --control: #646f82;
+  --text: #e7e9ee;
+  --text-2: #9aa3b2;
+  --text-3: #687183;
+  --accent: #6ee7b7;
+  --accent-ink: #052419;
+  --ok: #6ee7b7;
+  --warn: #fbbf24;
+  --crit: #f87171;
+  --info: #60a5fa;
+  --off: #7d8696;
+  --grid: #1f242d;
+  --pop-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+
+  /* Series: tonos en la banda de luminosidad para fondo oscuro (OKLCH L 0.60–0.70,
+     C >= 0.115), validados con la skill dataviz contra --surface-1 y --surface-3 de cada
+     tema oscuro (Nord cambia --s6 para llegar a 3:1). */
+  --s1: #6e96ea; /* azul */
+  --s2: #df8147; /* naranja */
+  --s3: #9978d1; /* violeta */
+  --s4: #2db5a4; /* verde agua */
+  --s5: #c1953f; /* ocre */
+  --s6: #b7617e; /* rosa viejo */
+  --s7: #14a7bf; /* celeste */
+  --s-other: #7d8696;
+
+  --radius: 10px;
+  --radius-sm: 7px;
+  --font: "Inter Variable", system-ui, "Segoe UI", sans-serif;
+  --mono: "Geist Mono Variable", ui-monospace, Consolas, monospace;
+
+  --sidebar-w: 208px;
+  --sidebar-w-collapsed: 52px;
+  --statusline-h: 24px;
+}
+
+/* Neovim (de Ethereon): grises neutros casi negros; el acento sigue siendo menta. */
+[data-theme="neovim"] {
+  --bg: #0c0c0c;
+  --bg-image: none;
+  --sidebar: #0c0c0c;
+  --surface-1: #131313;
+  --surface-2: #101010;
+  --surface-3: #1b1b1b;
+  --sel: #1b1b1b;
+  --hover: rgba(255, 255, 255, 0.05);
+  --line: #262626;
+  --line-strong: #3a3a3a;
+  --control: #6a6a6a;
+  --text: #d4d4d4;
+  --text-2: #9a9a9a;
+  --text-3: #6a6a6a;
+  --ok: #98c379;
+  --warn: #d9bc6e;
+  --crit: #e06c75;
+  --info: #7aa2c8;
+  --off: #7a7a7a;
+  --s-other: #7a7a7a;
+  --grid: #1d1d1d;
+  --pop-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  --radius: 6px;
+  --radius-sm: 4px;
+}
+
+/* Tokyo Night: el tema de las primeras versiones de Sentinel. */
+[data-theme="tokyo"] {
+  --bg: #0d0f14;
+  --bg-image: none;
+  --sidebar: #12151c;
   --surface-1: #12151c;
   --surface-2: #171b24;
   --surface-3: #1b202b;
@@ -39,25 +123,66 @@
   --crit: #f7768e;
   --info: #7dcfff;
   --off: #6b7290;
-
-  /* Series: los tonos de tokyonight bajados a la banda de luminosidad para fondo oscuro
-     (OKLCH L 0.60–0.70, C >= 0.115), validados con la skill dataviz contra --surface-2. */
-  --s1: #6e96ea; /* azul */
-  --s2: #df8147; /* naranja */
-  --s3: #9978d1; /* violeta */
-  --s4: #2db5a4; /* verde agua */
-  --s5: #c1953f; /* ocre */
-  --s6: #b7617e; /* rosa viejo */
-  --s7: #14a7bf; /* celeste */
   --s-other: #6b7290;
   --grid: #1f2431;
-
+  --pop-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
   --radius: 6px;
   --radius-sm: 4px;
-  --font: "Inter Variable", system-ui, "Segoe UI", sans-serif;
-  --mono: "Geist Mono Variable", ui-monospace, Consolas, monospace;
+}
 
-  --sidebar-w: 208px;
-  --sidebar-w-collapsed: 52px;
-  --statusline-h: 24px;
+/* Nord (paleta de Ethereon). */
+[data-theme="nord"] {
+  --bg: #242933;
+  --bg-image: none;
+  --sidebar: #2b303b;
+  --surface-1: #2e3440;
+  --surface-2: #2b303b;
+  --surface-3: #3b4252;
+  --sel: #3b4252;
+  --hover: rgba(255, 255, 255, 0.05);
+  --line: #3b4252;
+  --line-strong: #4c566a;
+  --control: #8d95a6;
+  --text: #eceff4;
+  --text-2: #b4bccb;
+  --text-3: #8d95a6;
+  --accent: #88c0d0;
+  --accent-ink: #1d2128;
+  --ok: #a3be8c;
+  --warn: #ebcb8b;
+  --crit: #e0838b; /* #bf616a aclarado: como texto no llegaba a 4.5:1 */
+  --info: #81a1c1;
+  --off: #8d95a6;
+  --s6: #c66d8b;
+  --s-other: #8d95a6;
+  --grid: #373e4c;
+  --pop-shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
+}
+
+/* Catppuccin Mocha (paleta de Ethereon). */
+[data-theme="catppuccin"] {
+  --bg: #11111b;
+  --bg-image: none;
+  --sidebar: #181825;
+  --surface-1: #1e1e2e;
+  --surface-2: #181825;
+  --surface-3: #313244;
+  --sel: #313244;
+  --hover: rgba(255, 255, 255, 0.05);
+  --line: #313244;
+  --line-strong: #45475a;
+  --control: #7f849c;
+  --text: #cdd6f4;
+  --text-2: #a6adc8;
+  --text-3: #7f849c;
+  --accent: #cba6f7;
+  --accent-ink: #11111b;
+  --ok: #a6e3a1;
+  --warn: #f9e2af;
+  --crit: #f38ba8;
+  --info: #89b4fa;
+  --off: #7f849c;
+  --s-other: #7f849c;
+  --grid: #292a3c;
+  --pop-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
 }

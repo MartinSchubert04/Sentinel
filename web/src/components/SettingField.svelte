@@ -1,6 +1,7 @@
 <script lang="ts">
   // Un campo de Settings, dibujado según su Type. La ayuda del backend va como tooltip en
-  // el (?) y también abajo del campo (el tooltip nunca es el único lugar).
+  // el (?) y también abajo del campo, cortada en dos renglones con "más" para verla entera
+  // (el tooltip nunca es el único lugar). Las unidades van adentro del campo, en gris.
   import { CircleHelp, CircleAlert, RotateCcw, X } from "@lucide/svelte";
   import Select from "./Select.svelte";
   import Switch from "./Switch.svelte";
@@ -33,8 +34,18 @@
     { value: 1024 ** 2, label: "MB" },
     { value: 1024 ** 3, label: "GB" },
   ];
-  // svelte-ignore state_referenced_locally
-  let unit = $state(typeof value === "number" && value >= 1024 ** 3 ? 1024 ** 3 : 1024 ** 2);
+  // La unidad sale del valor (1 GB, no 1024 MB) hasta que el usuario elige otra.
+  let pickedUnit = $state<number | null>(null);
+  const unit = $derived(pickedUnit ?? (typeof value === "number" && value >= 1024 ** 3 ? 1024 ** 3 : 1024 ** 2));
+
+  // ---------- ayuda: dos renglones y "más" si no entra ----------
+  let hintEl = $state<HTMLElement>();
+  let longHint = $state(false);
+  let openHint = $state(false);
+  $effect(() => {
+    if (!hintEl || openHint) return;
+    longHint = hintEl.scrollHeight > hintEl.clientHeight + 1;
+  });
   const bytesShown = $derived(typeof value === "number" ? +(value / unit).toFixed(2) : "");
 
   // ---------- list: chips ----------
@@ -86,7 +97,7 @@
       <label for={fid}>{field.label}</label>
     {/if}
     <button type="button" class="help" title={field.help} aria-label="Ayuda: {field.help}"><CircleHelp size={13} /></button>
-    {#if field.restart}<span class="chip" title="El cambio se aplica al reiniciar Sentinel o el módulo.">Requiere reinicio</span>{/if}
+    {#if field.restart}<span class="chip warn" title="El cambio se aplica al reiniciar Sentinel o el módulo.">Requiere reinicio</span>{/if}
     {#if dirty && onreset}
       <button class="icon-btn undo" title="Volver al valor guardado" onclick={onreset}><RotateCcw size={12} /></button>
     {/if}
@@ -97,7 +108,7 @@
   {:else if field.type === "select"}
     <Select id={fid} value={value as string} options={(field.options ?? []).map((o) => ({ value: o.value, label: o.label }))} onchange={(v) => (value = v)} label={field.label} />
   {:else if field.type === "number"}
-    <div class="with-unit">
+    <div class="suffixed">
       <input
         id={fid}
         type="number"
@@ -109,10 +120,11 @@
           const s = (e.currentTarget as HTMLInputElement).value;
           value = s === "" ? null : Number(s);
         }}
+        style={field.unit ? `padding-right: ${field.unit.length * 7.5 + 22}px` : undefined}
         aria-invalid={!!error}
         aria-describedby="{fid}-hint"
       />
-      {#if field.unit}<span class="u">{field.unit}</span>{/if}
+      {#if field.unit}<span class="suf" aria-hidden="true">{field.unit}</span>{/if}
     </div>
   {:else if field.type === "bytes"}
     <div class="with-unit">
@@ -136,8 +148,7 @@
           compact
           label="Unidad"
           onchange={(u) => {
-            if (typeof value === "number") value = Math.round((value / unit) * u);
-            unit = u;
+            pickedUnit = u;
           }}
         />
       </div>
@@ -192,7 +203,12 @@
   {#if error}
     <span class="error" role="alert"><CircleAlert size={13} />{error}</span>
   {/if}
-  <span class="hint" id="{fid}-hint">{field.help}{#if def}{" "}<span class="def">Por defecto: <span class="mono">{def}{field.unit && field.type !== "duration" && field.type !== "bytes" ? ` ${field.unit}` : ""}</span>.</span>{/if}</span>
+  <div class="hint-row">
+    <span class="hint" class:clamp={!openHint} id="{fid}-hint" bind:this={hintEl}>{field.help}{#if def}{" "}<span class="def">Por defecto: <span class="mono">{def}{field.unit && field.type !== "duration" && field.type !== "bytes" ? ` ${field.unit}` : ""}</span>.</span>{/if}</span>
+    {#if longHint || openHint}
+      <button type="button" class="more" onclick={() => (openHint = !openHint)} aria-expanded={openHint} aria-controls="{fid}-hint">{openHint ? "menos" : "más"}</button>
+    {/if}
+  </div>
 </div>
 
 <style>
@@ -244,16 +260,47 @@
     flex: 1;
     min-width: 0;
   }
-  .u {
-    color: var(--text-2);
-    font-size: 12.5px;
-    white-space: nowrap;
-  }
   .unit-sel {
     flex: none;
   }
   .hint {
     line-height: 1.45;
+  }
+  .hint.clamp {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .hint-row {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+  }
+  .more {
+    font-size: 12px;
+    color: var(--text-2);
+    text-decoration: underline;
+    text-decoration-color: var(--line-strong);
+    text-underline-offset: 2px;
+  }
+  .more:hover {
+    color: var(--text);
+  }
+  .suffixed {
+    position: relative;
+  }
+  .suf {
+    position: absolute;
+    right: 11px;
+    top: 50%;
+    translate: 0 -50%;
+    color: var(--text-3);
+    font-size: 12.5px;
+    pointer-events: none;
+    white-space: nowrap;
   }
   .def {
     color: var(--text-2);
@@ -263,15 +310,18 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 5px;
-    min-height: 32px;
+    min-height: 34px;
     padding: 4px 6px;
     background: var(--surface-3);
-    border: 1px solid var(--line-strong);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
+  }
+  .chips-input:hover {
+    border-color: var(--line-strong);
   }
   .chips-input:focus-within {
     border-color: var(--accent);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
   }
   .chips-input.invalid {
     border-color: var(--crit);

@@ -15,7 +15,8 @@
   import uPlot from "uplot";
   import { onDestroy, onMount } from "svelte";
   import { alpha, cssVar } from "../lib/colors";
-  import { day, hourMin, month, clock } from "../lib/format";
+  import { day, hourMin, monthShort, clock } from "../lib/format";
+  import { theme } from "../lib/theme.svelte";
 
   let {
     x,
@@ -31,6 +32,7 @@
     yMax,
     unit,
     label,
+    xRange,
   }: {
     /** Tiempos en ms. */
     x: number[];
@@ -50,6 +52,8 @@
     /** Unidad del eje Y, arriba a la izquierda. */
     unit?: string;
     label: string;
+    /** Eje X fijo en [desde, hasta] (ms), por ejemplo los últimos 15 minutos en vivo. */
+    xRange?: [number, number];
   } = $props();
 
   let box: HTMLDivElement;
@@ -61,10 +65,30 @@
 
   const xSec = $derived(x.map((t) => t / 1000));
 
-  function axisX(_u: uPlot, splits: number[]) {
-    const span = (splits[splits.length - 1] - splits[0]) * 1000;
-    return splits.map((s) => (span <= 3600_000 ? clock(s * 1000) : span <= 2 * 86400_000 ? hourMin(s * 1000) : span <= 70 * 86400_000 ? day(s * 1000) : month(s * 1000)));
+  // Etiquetas del eje X según lo que abarca el gráfico (no lo que hay entre dos marcas):
+  // segundos solo si dura menos de 2 minutos, HH:MM hasta 2 días, día hasta 70, si no el mes.
+  function axisX(u: uPlot, splits: number[]) {
+    const d = u.data[0] as number[];
+    const lo = u.scales.x.min ?? d[0];
+    const hi = u.scales.x.max ?? d[d.length - 1];
+    const span = (hi - lo) * 1000;
+    return splits.map((s) => (span < 120_000 ? clock(s * 1000) : span <= 2 * 86400_000 ? hourMin(s * 1000) : span <= 70 * 86400_000 ? day(s * 1000) : monthShort(s * 1000)));
   }
+
+  // Con columnas, el eje es por categorías: una marca por columna (salteando si no entran),
+  // así cada etiqueta queda debajo de su columna y no se repite.
+  function barSplits(u: uPlot): number[] {
+    const d = u.data[0] as number[];
+    if (!d.length) return [];
+    const w = u.bbox.width / devicePixelRatio;
+    const k = Math.max(1, Math.ceil(d.length / Math.max(1, Math.floor(w / 56))));
+    return d.filter((_, i) => (d.length - 1 - i) % k === 0);
+  }
+
+  let xr: [number, number] | undefined = undefined;
+  $effect(() => {
+    xr = xRange;
+  });
 
   function build() {
     chart?.destroy();
@@ -98,7 +122,7 @@
                   return [lo - step / 2, hi + step / 2];
                 },
               }
-            : { time: true },
+            : { time: true, range: (_u, lo, hi) => (xr ? [xr[0] / 1000, xr[1] / 1000] : [lo, hi]) },
         y: {
           range: (_u, lo, hi) => {
             let top = Math.max(hi, threshold?.value ?? -Infinity, yMax ?? -Infinity);
@@ -115,6 +139,7 @@
           grid: { show: false },
           ticks: { show: true, stroke: grid, width: 1, size: 4 },
           values: axisX,
+          splits: kind === "bars" ? barSplits : undefined,
           space: 70,
         },
         {
@@ -185,7 +210,7 @@
       },
     };
     chart = new uPlot(opts, [xSec, ...ys] as uPlot.AlignedData, box);
-    sig = series.map((s) => s.label + s.color).join("|") + kind + height + (threshold?.value ?? "");
+    sig = series.map((s) => s.label + s.color).join("|") + kind + height + (threshold?.value ?? "") + theme.id;
   }
 
   onMount(() => {
@@ -201,7 +226,8 @@
 
   $effect(() => {
     const data = [xSec, ...ys] as uPlot.AlignedData;
-    const s = series.map((s) => s.label + s.color).join("|") + kind + height + (threshold?.value ?? "");
+    // Con otro tema se redibuja: los colores del canvas salen de las variables CSS.
+    const s = series.map((s) => s.label + s.color).join("|") + kind + height + (threshold?.value ?? "") + theme.id;
     if (!chart) return;
     if (s !== sig) build();
     else chart.setData(data);

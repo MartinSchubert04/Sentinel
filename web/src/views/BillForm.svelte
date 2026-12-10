@@ -367,7 +367,7 @@
     padding: 10px 12px;
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-sm);
-    background: var(--surface-2);
+    background: var(--surface-1);
     font-size: 13px;
   }
   .sum.bad {

@@ -223,6 +223,7 @@
             fmtTip={isBars ? (v) => join(kwh(v)) : (v) => join(watts(v))}
             {fmtX}
             unit={isBars ? "kWh" : "W"}
+            xRange={range === "live" ? [chart.x[chart.x.length - 1] - 15 * 60_000, chart.x[chart.x.length - 1]] : undefined}
           />
         </div>
       {/if}

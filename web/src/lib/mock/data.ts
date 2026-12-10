@@ -65,7 +65,7 @@ function host(id: string, name: string, os: string, arch: string, kind: "server"
 export const hosts: HostSummary[] = [
   host("server", "Server", "linux", "amd64", "server", true, 14, 52, 47),
   host("hub", "Hub", "linux", "arm64", "agent", true, 6, 38, 51),
-  host("escritorio", "Escritorio", "windows", "amd64", "agent", true, 22, 61, null),
+  host("escritorio", "Escritorio", "windows", "amd64", "agent", true, 22, 61, 44),
   host("notebook", "Notebook", "windows", "amd64", "agent", false, 0, 0, null),
 ];
 

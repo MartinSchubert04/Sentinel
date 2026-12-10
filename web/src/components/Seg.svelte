@@ -38,34 +38,37 @@
 </div>
 
 <style>
+  /* Como el Seg de Ethereon: la opción elegida es una pastilla de panel con borde. */
   .seg {
     display: inline-flex;
-    height: 28px;
-    padding: 2px;
+    height: 30px;
+    padding: 3px;
     gap: 2px;
-    background: var(--surface-1);
-    border: 1px solid var(--line-strong);
+    background: var(--surface-3);
+    border: 1px solid var(--line);
     border-radius: var(--radius-sm);
   }
   button {
     padding: 0 10px;
-    border-radius: 3px;
+    border-radius: calc(var(--radius-sm) - 2px);
     font-size: 12.5px;
     font-weight: 550;
     color: var(--text-2);
     white-space: nowrap;
     transition:
-      background 0.12s,
-      color 0.12s;
+      background 0.15s,
+      color 0.15s,
+      box-shadow 0.15s;
   }
   button:hover {
     color: var(--text);
-    background: var(--hover);
   }
   button[aria-checked="true"] {
     color: var(--text);
-    background: var(--sel);
-    box-shadow: inset 0 -2px 0 var(--accent);
+    background: var(--surface-1);
+    box-shadow:
+      0 0 0 1px var(--line-strong),
+      0 2px 8px -2px rgba(0, 0, 0, 0.35);
   }
   button:focus-visible {
     outline-offset: 0;

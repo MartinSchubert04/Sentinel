@@ -38,5 +38,6 @@ export const SETTINGS_TABS: { id: string; label: string; module?: string }[] = [
   { id: "netmap", label: "Red", module: "netmap" },
   { id: "logs", label: "Logs", module: "logs" },
   { id: "alerts", label: "Alertas", module: "alerts" },
+  { id: "apariencia", label: "Apariencia" },
   { id: "datos", label: "Datos" },
 ];

@@ -1,7 +1,7 @@
 // Cómo se nombra cada estado en la UI: tono (color + ícono) y palabra.
 import type { Tone } from "../components/StateBadge.svelte";
 import type { AppState, DeviceState, Forecast, HostSummary } from "./types";
-import { ago, isoDay, join, kwh } from "./format";
+import { ago, isoDay, join, kwh, num } from "./format";
 
 export function hostStatus(h: HostSummary, now = Date.now()): { tone: Tone; label: string } {
   if (h.online) return { tone: "ok", label: "En línea" };
@@ -71,4 +71,11 @@ export function capLine(fc: Forecast | null | undefined): string {
   if (sub.passed) return `Ya pasaste el tope del subsidio (${join(kwh(sub.cap_kwh))} en el período)`;
   const left = `Faltan ${join(kwh(sub.kwh_left ?? 0))} para pasar el tope del subsidio`;
   return sub.will_pass && sub.cap_date ? `${left}; a este ritmo se pasa el ${isoDay(sub.cap_date)}` : left;
+}
+
+/** Temperaturas en un renglón: "CPU 38° · GPU 40°" si el equipo tiene GPU, si no "38 °C". */
+export function tempsText(h: HostSummary): string {
+  const gpu = h.metrics?.gpu;
+  if (!gpu) return h.temp != null ? `${num(h.temp)} °C` : "—";
+  return [h.temp != null ? `CPU ${num(h.temp)}°` : "", `GPU ${num(gpu.temp_c)}°`].filter(Boolean).join(" · ");
 }
