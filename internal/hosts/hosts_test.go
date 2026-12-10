@@ -102,7 +102,7 @@ func TestPushWithToken(t *testing.T) {
 	}
 	var resp core.AgentResponse
 	json.Unmarshal(w.Body.Bytes(), &resp)
-	if resp.Interval != 10 || resp.Detail || !resp.Logs {
+	if resp.Interval != 10 || resp.Detail || resp.Logs { // logs apagados por defecto (hosts.logs)
 		t.Errorf("respuesta %+v", resp)
 	}
 	// El id sale del token, no del cuerpo; los logs van a Ingest con el host.
