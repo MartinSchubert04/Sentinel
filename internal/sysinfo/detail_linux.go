@@ -34,6 +34,9 @@ type detail struct {
 
 	procs, procsCur map[int32]uint64
 	procBuf         []procSample
+	memcg           bool            // hay controlador de memoria en cgroups v2
+	cg, cgCur       map[int32]pidCg // pid -> cgroup (sin memcg)
+	procMem         *memAcc         // memoria por cgroup sumada por proceso (sin memcg)
 
 	docker   dockerCache
 	ctrs     map[string]ctrPrev
@@ -84,11 +87,14 @@ func (r *Reader) Detail() *core.HostDetail {
 			disks:     map[string][2]uint64{},
 			procs:     map[int32]uint64{},
 			procsCur:  map[int32]uint64{},
+			cg:        map[int32]pidCg{},
+			cgCur:     map[int32]pidCg{},
 			ctrs:      map[string]ctrPrev{},
 			ctrsCur:   map[string]ctrPrev{},
 			ifs:       map[string][2]uint64{},
 			cpuName:   cpuName(),
 		}
+		r.det.memcg = r.memcg()
 	}
 	d := r.det
 	if d.at.IsZero() || time.Since(d.at) > 2*time.Minute {
@@ -124,16 +130,16 @@ func (r *Reader) collect(d *detail, out *core.HostDetail) {
 		d.cores, d.coresCur = d.coresCur, d.cores
 	}
 
+	r.collectProcs(d, out, dt)
 	if out != nil {
 		if b, ok := r.mem.read(&r.buf); ok {
-			out.RAM = r.ramBreakdown(parseMeminfo(b))
+			out.RAM = r.ramBreakdown(d, parseMeminfo(b))
 		}
 	}
 	r.collectDisks(d, out, dt)
 	if out != nil {
 		out.Sensors = r.readSensors(d)
 	}
-	r.collectProcs(d, out, dt)
 	r.collectContainers(d, out, dt, now)
 	r.collectIfaces(d, out, dt, now)
 	d.at = now
@@ -157,87 +163,53 @@ func cpuName() string {
 
 // ---------- RAM ----------
 
-// ramBreakdown reparte la RAM en uso por cgroup (ver el comentario del paquete).
-func (r *Reader) ramBreakdown(mi memInfo) map[string]uint64 {
+// memAcc junta la memoria en uso por categoría (contenedores, docker, servicios, sesiones)
+// y por unidad de systemd.
+type memAcc struct {
+	cat   map[string]uint64
+	units map[string]uint64
+}
+
+func (a *memAcc) add(path string, bytes uint64) {
+	cat, unit := classifyCgroup(path)
+	a.cat[cat] += bytes
+	if unit != "" {
+		a.units[unit] += bytes
+	}
+}
+
+// ramBreakdown reparte la RAM en uso (ver el comentario del paquete). Con el controlador de
+// memoria de cgroups v2 se lee el memory.stat de cada servicio; si no está (la Raspberry Pi
+// arranca con cgroup_disable=memory) se suma la memoria propia de cada proceso según su
+// cgroup, que junta collectProcs en d.procMem.
+func (r *Reader) ramBreakdown(d *detail, mi memInfo) map[string]uint64 {
 	used := mi.Total - min(mi.Avail, mi.Total)
 	out := map[string]uint64{"cache": mi.Buffers + mi.Cached + mi.SReclaimable}
-	if !exists(cgRoot + "cgroup.controllers") { // sin cgroups v2 no hay desglose
+	acc := d.procMem
+	if d.memcg {
+		acc = r.cgroupMem()
+	}
+	if acc == nil {
 		out["kernel"] = used
 		return out
 	}
-	own := func(dir string) uint64 {
-		b, ok := readOnce(dir+"/memory.stat", &r.buf)
-		if !ok {
-			return 0
-		}
-		return parseMemStat(b).Own()
+	// Las lecturas de los cgroups o procesos y la de /proc/meminfo no son simultáneas: se acota.
+	rest := used
+	for _, k := range []string{"contenedores", "docker", "sesiones", "servicios"} {
+		v := min(acc.cat[k], rest)
+		out[k] = v
+		rest -= v
 	}
+	out["kernel"] = rest
+
 	type unit struct {
 		name  string
 		bytes uint64
 	}
-	var units []unit
-	var ctrs, engine, services uint64
-	var names [][]byte
-	scanDir(cgRoot+"system.slice", r.dirBuf, func(name []byte, isDir bool) {
-		if isDir {
-			names = append(names, append([]byte(nil), name...))
-		}
-	})
-	for _, n := range names {
-		s := string(n)
-		v := own(cgRoot + "system.slice/" + s)
-		switch {
-		case containerID(s) != "":
-			ctrs += v
-			continue
-		case s == "docker.service" || s == "containerd.service":
-			engine += v
-		default:
-			services += v
-		}
-		units = append(units, unit{s, v})
+	units := make([]unit, 0, len(acc.units))
+	for n, b := range acc.units {
+		units = append(units, unit{n, b})
 	}
-	// cgroupfs: los contenedores cuelgan de /sys/fs/cgroup/docker
-	ctrs += own(cgRoot + "docker")
-	services += own(cgRoot + "init.scope")
-
-	sessions := own(cgRoot + "user.slice")
-	// Hojas de user.slice: user-1000.slice/user@1000.service/app.slice/x.service, session-3.scope...
-	var walk func(dir string, depth int)
-	walk = func(dir string, depth int) {
-		var subs [][]byte
-		scanDir(dir, r.dirBuf, func(name []byte, isDir bool) {
-			if isDir {
-				subs = append(subs, append([]byte(nil), name...))
-			}
-		})
-		for _, n := range subs {
-			s := string(n)
-			p := dir + "/" + s
-			switch {
-			case strings.HasSuffix(s, ".slice") || strings.HasPrefix(s, "user@"):
-				if depth < 5 {
-					walk(p, depth+1)
-				}
-			case strings.HasSuffix(s, ".service") || strings.HasSuffix(s, ".scope"):
-				units = append(units, unit{s, own(p)})
-			}
-		}
-	}
-	walk(cgRoot+"user.slice", 0)
-
-	// Las lecturas de los cgroups y de /proc/meminfo no son simultáneas: se acota.
-	ctrs = min(ctrs, used)
-	engine = min(engine, used-ctrs)
-	sessions = min(sessions, used-ctrs-engine)
-	services = min(services, used-ctrs-engine-sessions)
-	out["contenedores"] = ctrs
-	out["docker"] = engine
-	out["sesiones"] = sessions
-	out["servicios"] = services
-	out["kernel"] = used - ctrs - engine - sessions - services
-
 	sort.Slice(units, func(i, j int) bool { return units[i].bytes > units[j].bytes })
 	for i, u := range units {
 		if i == 6 || u.bytes < 8<<20 {
@@ -246,6 +218,59 @@ func (r *Reader) ramBreakdown(mi memInfo) map[string]uint64 {
 		out["unit:"+u.name] = u.bytes
 	}
 	return out
+}
+
+// memcg dice si está el controlador de memoria de cgroups v2.
+func (r *Reader) memcg() bool {
+	b, ok := readOnce(cgRoot+"cgroup.controllers", &r.buf)
+	if !ok {
+		return false
+	}
+	for i := 0; ; {
+		var f []byte
+		if f, i = field(b, i); len(f) == 0 {
+			return false
+		}
+		if string(f) == "memory" {
+			return true
+		}
+	}
+}
+
+// cgroupMem lee la memoria propia (anon + kernel + shmem) de cada hoja de system.slice,
+// user.slice, init.scope y docker.
+func (r *Reader) cgroupMem() *memAcc {
+	acc := &memAcc{cat: map[string]uint64{}, units: map[string]uint64{}}
+	own := func(dir string) uint64 {
+		b, ok := readOnce(dir+"/memory.stat", &r.buf)
+		if !ok {
+			return 0
+		}
+		return parseMemStat(b).Own()
+	}
+	var walk func(rel string, depth int)
+	walk = func(rel string, depth int) {
+		var subs [][]byte
+		scanDir(cgRoot+rel, r.dirBuf, func(name []byte, isDir bool) {
+			if isDir {
+				subs = append(subs, append([]byte(nil), name...))
+			}
+		})
+		for _, n := range subs {
+			s := string(n)
+			p := rel + "/" + s
+			if (strings.HasSuffix(s, ".slice") || strings.HasPrefix(s, "user@")) && depth < 5 {
+				walk(p, depth+1)
+			} else {
+				acc.add("/"+p, own(cgRoot+p))
+			}
+		}
+	}
+	walk("system.slice", 0)
+	walk("user.slice", 0)
+	walk("docker", 4) // cgroupfs: /sys/fs/cgroup/docker/<id>
+	acc.add("/init.scope", own(cgRoot+"init.scope"))
+	return acc
 }
 
 // ---------- Discos ----------
@@ -362,10 +387,17 @@ func scanSensors() []sensorFile {
 // ---------- Procesos ----------
 
 // collectProcs lee /proc/<pid>/stat de todos los procesos y se queda con los que más CPU
-// usaron desde la muestra anterior. El contenedor se busca solo para esos.
+// usaron desde la muestra anterior. Sin controlador de memoria en cgroups, además suma la
+// memoria propia de cada proceso (statm: residente - compartida) por cgroup, para el
+// desglose de RAM. El cgroup de cada proceso se lee una vez (se guarda por pid y arranque).
 func (r *Reader) collectProcs(d *detail, out *core.HostDetail, dt float64) {
 	clear(d.procsCur)
+	clear(d.cgCur)
 	d.procBuf = d.procBuf[:0]
+	withMem := out != nil && !d.memcg
+	if withMem {
+		d.procMem = &memAcc{cat: map[string]uint64{}, units: map[string]uint64{}}
+	}
 	var path []byte
 	scanDir("/proc", r.dirBuf, func(name []byte, isDir bool) {
 		if !isDir || name[0] < '0' || name[0] > '9' {
@@ -392,8 +424,23 @@ func (r *Reader) collectProcs(d *detail, out *core.HostDetail, dt float64) {
 		}
 		p.clen = uint8(copy(p.comm[:], s.Comm))
 		d.procBuf = append(d.procBuf, p)
+		if withMem {
+			cg := d.cgroupOf(r, pid, s.Start)
+			path = append(path[:len(path)-4], "statm"...)
+			if b, ok := readOnce(string(path), &r.buf); ok {
+				_, i := field(b, 0)
+				res, i := field(b, i)
+				shared, _ := field(b, i)
+				if rp, sp := atou(res), atou(shared); rp > sp {
+					d.procMem.add(cg, (rp-sp)*r.pageSize)
+				}
+			}
+		}
 	})
 	d.procs, d.procsCur = d.procsCur, d.procs
+	if withMem {
+		d.cg, d.cgCur = d.cgCur, d.cg
+	}
 	if out == nil {
 		return
 	}
@@ -412,12 +459,35 @@ func (r *Reader) collectProcs(d *detail, out *core.HostDetail, dt float64) {
 			cpu = round1(float64(p.ticks) / clkTck / dt * 100)
 		}
 		out.Procs[i] = core.Proc{PID: int(p.pid), Name: string(p.comm[:p.clen]), CPU: cpu, RSS: p.rss}
-		if b, ok := readOnce("/proc/"+strconv.Itoa(int(p.pid))+"/cgroup", &r.buf); ok {
-			if id := containerID(string(b)); id != "" {
-				out.Procs[i].Container = d.docker.name(id)
+		cg, ok := d.cg[p.pid]
+		if !ok {
+			if b, ok := readOnce("/proc/"+strconv.Itoa(int(p.pid))+"/cgroup", &r.buf); ok {
+				cg.path = cgroupPath(b)
 			}
 		}
+		if id := containerID(cg.path); id != "" {
+			out.Procs[i].Container = d.docker.name(id)
+		}
 	}
+}
+
+type pidCg struct {
+	start uint64
+	path  string
+}
+
+// cgroupOf devuelve el cgroup de un proceso, leyendo /proc/<pid>/cgroup solo si es nuevo.
+func (d *detail) cgroupOf(r *Reader, pid int32, start uint64) string {
+	if c, ok := d.cg[pid]; ok && c.start == start {
+		d.cgCur[pid] = c
+		return c.path
+	}
+	c := pidCg{start: start}
+	if b, ok := readOnce("/proc/"+strconv.Itoa(int(pid))+"/cgroup", &r.buf); ok {
+		c.path = cgroupPath(b)
+	}
+	d.cgCur[pid] = c
+	return c.path
 }
 
 // ---------- Interfaces ----------

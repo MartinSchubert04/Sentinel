@@ -218,3 +218,24 @@ func TestParseAllocs(t *testing.T) {
 		t.Fatalf("los parsers del resumen asignan %v veces por tick", allocs)
 	}
 }
+
+func TestClassifyCgroup(t *testing.T) {
+	id := "4f3c2a1b0e9d8c7b6a5f4e3d2c1b0a9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b"
+	cases := []struct{ path, cat, unit string }{
+		{"/system.slice/docker-" + id + ".scope", "contenedores", ""},
+		{"/system.slice/docker.service", "docker", "docker.service"},
+		{"/system.slice/NetworkManager.service", "servicios", "NetworkManager.service"},
+		{"/init.scope", "servicios", "init.scope"},
+		{"/user.slice/user-1000.slice/user@1000.service/app.slice/app-touchkio-105905.scope", "sesiones", "app-touchkio.scope"},
+		{"/user.slice/user-1000.slice/session-3.scope", "sesiones", "session.scope"},
+		{"/", "servicios", ""},
+	}
+	for _, c := range cases {
+		if cat, unit := classifyCgroup(c.path); cat != c.cat || unit != c.unit {
+			t.Errorf("%s -> %s %s, quería %s %s", c.path, cat, unit, c.cat, c.unit)
+		}
+	}
+	if p := cgroupPath([]byte("12:cpu:/x\n0::/system.slice/ssh.service\n")); p != "/system.slice/ssh.service" {
+		t.Errorf("cgroupPath = %q", p)
+	}
+}

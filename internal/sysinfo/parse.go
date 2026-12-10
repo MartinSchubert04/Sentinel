@@ -427,3 +427,44 @@ func healthFromStatus(status string) string {
 	}
 	return ""
 }
+
+// cgroupPath saca el camino del cgroup v2 de /proc/<pid>/cgroup (la línea "0::/camino").
+func cgroupPath(b []byte) string {
+	var p string
+	eachLine(b, func(l []byte) bool {
+		if hasPrefix(l, "0::") {
+			p = string(l[3:])
+			return false
+		}
+		return true
+	})
+	return p
+}
+
+// classifyCgroup ubica un cgroup ("/system.slice/x.service", "/user.slice/…/app.slice/y.scope")
+// en una categoría del desglose de RAM y devuelve el nombre de su unidad de systemd (la
+// hoja), sin el número de instancia de los scopes ("app-touchkio-1234.scope" ->
+// "app-touchkio.scope"). Los contenedores no tienen unidad: van todos juntos.
+func classifyCgroup(path string) (cat, unit string) {
+	if containerID(path) != "" {
+		return "contenedores", ""
+	}
+	if i := strings.LastIndexByte(path, '/'); i >= 0 {
+		unit = path[i+1:]
+	}
+	if base, ok := strings.CutSuffix(unit, ".scope"); ok {
+		if j := strings.LastIndexByte(base, '-'); j > 0 && atou([]byte(base[j+1:])) > 0 {
+			unit = base[:j] + ".scope"
+		}
+	}
+	if !strings.HasSuffix(unit, ".service") && !strings.HasSuffix(unit, ".scope") {
+		unit = ""
+	}
+	switch {
+	case unit == "docker.service" || unit == "containerd.service":
+		return "docker", unit
+	case strings.HasPrefix(path, "/user.slice"):
+		return "sesiones", unit
+	}
+	return "servicios", unit
+}

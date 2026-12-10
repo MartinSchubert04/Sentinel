@@ -39,6 +39,7 @@ type Reader struct {
 	gpuV               core.GPUMetrics
 	gpu                *gpuDev
 
+	root     int // fd de "/" para fstatfs
 	pageSize uint64
 	det      *detail
 }
@@ -56,6 +57,10 @@ func New(Options) *Reader {
 		netdev:   newPfile("/proc/net/dev"),
 		pageSize: uint64(os.Getpagesize()),
 	}
+	var err error
+	if r.root, err = syscall.Open("/", syscall.O_RDONLY|syscall.O_DIRECTORY|syscall.O_CLOEXEC, 0); err != nil {
+		r.root = -1
+	}
 	r.findSensors()
 	r.gpu = gpuOpen()
 	var m core.HostMetrics
@@ -70,6 +75,9 @@ func (r *Reader) Close() {
 	}
 	if r.det != nil {
 		r.det.close()
+	}
+	if r.root >= 0 {
+		syscall.Close(r.root)
 	}
 	r.gpu.close()
 }
@@ -181,7 +189,7 @@ func (r *Reader) Metrics(m *core.HostMetrics) {
 		r.prevRX, r.prevTX = rx, tx
 	}
 	var st syscall.Statfs_t
-	if syscall.Statfs("/", &st) == nil {
+	if r.root >= 0 && syscall.Fstatfs(r.root, &st) == nil { // con el fd abierto: Statfs("/") asigna el camino
 		bs := uint64(st.Bsize)
 		m.DiskTotal = st.Blocks * bs
 		m.DiskUsed = (st.Blocks - st.Bfree) * bs
