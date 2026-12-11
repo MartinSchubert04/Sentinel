@@ -50,6 +50,9 @@ subir la versión, commit, tag y push de `main` y del tag.
 - `x.y.Z`: arreglos y retoques. `x.Y.0`: algo nuevo que se puede usar. `X.0.0`: rompe algo
   (preguntar antes).
 - La versión vive en `internal/core/version.go` y `web/package.json`.
+- Si el cambio toca al agente (`internal/agent`, `internal/sysinfo`, `internal/secfacts`,
+  `core/agentproto.go`), `core.AgentVersion` pasa a la versión nueva en el mismo commit. Si no,
+  queda como está: los agentes siguen al día sin actualizarse.
 - **Commit**: `vX.Y.Z: <resumen>` y en el cuerpo un renglón por cambio (`- ...`), en castellano,
   terminando con la versión. Tag `vX.Y.Z` en ese commit.
 - Lo que no es fix ni feature (docs, este archivo) se commitea y pushea sin tag.

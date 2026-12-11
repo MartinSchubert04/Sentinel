@@ -42,7 +42,7 @@
     <span class="chip" title="El server no tiene un agente aparte: se actualiza con el deploy, no desde acá.">{vtag(v.version)}</span>
   {/if}
 {:else if v.kind === "uptodate"}
-  <span class="chip" title="El agente está en la última versión ({vtag(v.latest)}).">{compact ? "" : `${vtag(v.version)} · `}Up to date</span>
+  <span class="chip" title={v.required !== v.latest && v.version !== v.latest ? `El agente está al día: la última versión que cambió algo del agente es la ${vtag(v.required)}. Las más nuevas (hasta la ${vtag(v.latest)}) solo tocan el server o la web.` : `El agente está en la última versión (${vtag(v.latest)}).`}>{compact ? "" : `${vtag(v.version)} · `}Up to date</span>
 {:else if v.kind === "updating"}
   <span class="chip info" title="Pedido {host.update?.requested ? ago(host.update.requested, tick.now) : ''}: el agente baja {vtag(v.latest)}, lo verifica y se reinicia. Si en 10 minutos no vuelve con esa versión, queda como Failed." role="status">
     <span class="spin"><LoaderCircle size={12} /></span> Updating…
@@ -55,7 +55,7 @@
     </button>
   </span>
 {:else if v.kind === "behind"}
-  <button class="btn sm" onclick={update} disabled={busy} title="El agente es la {vtag(v.version)}. Baja la {vtag(v.latest)} del release de GitHub, verifica el SHA-256 y se reinicia solo.">
+  <button class="btn sm" onclick={update} disabled={busy} title="El agente es la {vtag(v.version)} y este server pide la {vtag(v.required)} o más nueva. Baja la {vtag(v.latest)} del release de GitHub, verifica el SHA-256 y se reinicia solo.">
     <Download size={13} /> {busy ? "Pidiendo…" : `Update a ${vtag(v.latest)}`}
   </button>
 {:else if v.kind === "offline"}

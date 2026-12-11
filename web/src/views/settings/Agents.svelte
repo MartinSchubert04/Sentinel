@@ -137,7 +137,7 @@
   {:else}
     <div class="table-wrap">
       <table class="data">
-        <thead><tr><th>Nombre</th><th>Id</th><th>Versión</th><th>Última</th><th>Update</th><th>Último dato</th><th>Alta</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+        <thead><tr><th>Nombre</th><th>Id</th><th>Versión</th><th title="La versión de agente que pide este server: la última que cambió algo del agente. Desde esa, el agente está al día.">Requerida</th><th>Update</th><th>Último dato</th><th>Alta</th><th><span class="sr-only">Acciones</span></th></tr></thead>
         <tbody>
           {#each agents.data as a (a.id)}
             <tr>
@@ -146,7 +146,7 @@
               {#if hostsLive[a.id]?.host.version}
                 {@const h = hostsLive[a.id].host}
                 <td class="mono">{vtag(h.version)}</td>
-                <td class="mono muted">{vtag(h.latest ?? "")}</td>
+                <td class="mono muted">{vtag(h.required || h.latest || "")}</td>
                 <td><AgentVersion host={h} compact /></td>
               {:else}
                 <td class="muted" colspan="3">Todavía no mandó datos</td>

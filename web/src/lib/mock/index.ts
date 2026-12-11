@@ -450,7 +450,8 @@ const lastDetail: Record<string, ReturnType<typeof D.detail>> = {};
 let lastAppsSig = "";
 function appsLoop() {
   // Los consumos se mueven un poco; la lista se publica solo si cambia algo que importa.
-  for (const a of D.apps) if (a.cpu != null) a.cpu = r1(Math.max(0, a.cpu + (Math.random() - 0.5) * 0.4));
+  // Las que casi no usan CPU (se muestran en milicores) varían en proporción, sin redondear a 0.
+  for (const a of D.apps) if (a.cpu != null) a.cpu = a.cpu < 0.05 ? a.cpu * (0.8 + Math.random() * 0.4) : r1(Math.max(0, a.cpu + (Math.random() - 0.5) * 0.4));
   const vis = visibleApps(false);
   const sig = JSON.stringify(vis.map((a) => [a.id, a.name, a.desc, a.url, a.state, a.hidden, a.icon]));
   if (sig !== lastAppsSig) {

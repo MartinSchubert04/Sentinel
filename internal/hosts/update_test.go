@@ -70,6 +70,9 @@ func TestAgentUpdateFlow(t *testing.T) {
 	if s.Latest != core.TrimV(core.Version) || s.SelfUpdate == nil || !*s.SelfUpdate || s.Update != nil {
 		t.Fatalf("resumen: latest %q self_update %v update %+v", s.Latest, s.SelfUpdate, s.Update)
 	}
+	if s.Required != core.TrimV(core.AgentVersion) {
+		t.Fatalf("resumen: required %q, esperaba %q", s.Required, core.AgentVersion)
+	}
 
 	w := req(mux, "POST", "/api/hosts/hub/agent-update", "", nil, false)
 	if w.Code != 202 {
