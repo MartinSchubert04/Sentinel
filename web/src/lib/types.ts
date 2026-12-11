@@ -12,6 +12,8 @@ export interface Info {
   modules: string[];
   /** Líneas de log descartadas por la ingesta (cola llena). */
   ingest_dropped?: number;
+  /** Cores del server (para pasar el % de CPU de las apps a milicores). */
+  cores?: number;
 }
 
 export type FieldType = "text" | "number" | "bool" | "select" | "secret" | "list" | "duration" | "bytes" | "url";
@@ -410,8 +412,10 @@ export interface HostSummary {
   power_w: number | null;
   /** El agente se puede actualizar desde la UI. null: agente anterior al auto-update o sin noticias desde que arrancó el server. */
   self_update?: boolean | null;
-  /** Última versión de los agentes (X.Y.Z); solo en los agentes. */
+  /** La versión que instala el Update (X.Y.Z, la última); solo en los agentes. */
   latest?: string;
+  /** La versión de agente que pide el server (X.Y.Z): desde esa está al día; solo en los agentes. */
+  required?: string;
   /** Último pedido de actualización del agente, si hubo. */
   update?: AgentUpdate | null;
 }

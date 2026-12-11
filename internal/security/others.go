@@ -188,8 +188,8 @@ func sentinelRuns(in sentinelIn) []*run {
 		if secfacts.CompareVersions(majorMinor(s.Version), majorMinor(in.version)) < 0 {
 			sev = sevWarn
 		}
-		agents.add(sev, s.ID, fmt.Sprintf("Agente de %s desactualizado (%s; el server es %s)", nz(s.Name, s.ID), s.Version, in.version),
-			fmt.Sprintf("El agente de %s es la %s y el server la %s: le pueden faltar arreglos y datos nuevos (como el informe de seguridad).", nz(s.Name, s.ID), s.Version, in.version),
+		agents.add(sev, s.ID, fmt.Sprintf("Agente de %s desactualizado (%s; el server pide la %s)", nz(s.Name, s.ID), s.Version, in.version),
+			fmt.Sprintf("El agente de %s es la %s y este server pide la %s o una más nueva (la última versión que cambió algo del agente): le pueden faltar arreglos y datos nuevos (como el informe de seguridad).", nz(s.Name, s.ID), s.Version, in.version),
 			"Actualizalo con el botón Update del detalle del host o, si el agente no se puede actualizar solo, en ese host (Linux con sudo; en Windows, PowerShell como administrador).",
 			agentUpdateCmd(s.OS), "#/hosts/"+url.PathEscape(s.ID))
 	}

@@ -57,7 +57,7 @@ type Module struct {
 	home      func() *core.HomeFacts
 	listen    func() []string
 	lookPath  func(string) (string, error)
-	version   string
+	version   string // la versión de agente que pide este server (core.AgentVersion)
 	startWait time.Duration
 
 	mu       sync.Mutex
@@ -93,7 +93,7 @@ func New(env core.Env) core.Module {
 		collect:   nil,
 		tailscale: readTailscale,
 		lookPath:  exec.LookPath,
-		version:   core.Version,
+		version:   core.AgentVersion,
 		startWait: time.Minute,
 		findings:  map[string]*Finding{}, checks: map[string]*Check{}, facts: map[string]*core.SecurityFacts{},
 		factsAt: map[string]int64{}, agents: map[string]*agentState{}, hosts: map[string]*hostSnap{},

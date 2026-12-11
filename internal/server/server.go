@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -322,6 +323,8 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version": s.cfg.Version, "hostname": s.hostname, "tailnet": tn, "modules": names,
 		"ingest_dropped": s.dropped.Load(),
+		// Cores del server: la UI pasa el % de CPU de las apps (del server entero) a milicores.
+		"cores": runtime.NumCPU(),
 	})
 }
 

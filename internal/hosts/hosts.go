@@ -154,12 +154,13 @@ func (m *Module) Settings() []core.Section {
 			},
 			{
 				Key: "hosts.agent_latest_github", Label: "Última versión desde GitHub", Type: "bool",
-				Help: "Para saber si un agente está atrasado se compara su versión con la última. Apagado, " +
-					"la última es la versión de este server (se publican juntos). Prendido, se consulta " +
-					"además el último release de GitHub, como mucho cada 6 h, y vale el más nuevo de los " +
-					"dos; si no hay red o GitHub no responde, queda la del server. El botón Update del " +
-					"detalle de cada host instala esa versión. El cambio vale desde la próxima consulta " +
-					"(en menos de un minuto).",
+				Help: "Qué versión instala el botón Update de un agente atrasado. Un agente está " +
+					"atrasado si es más viejo que la última versión que cambió algo del agente (la que " +
+					"pide este server); las versiones que solo tocan la web no cuentan. Apagado, el " +
+					"Update instala la versión de este server (se publican juntos). Prendido, se " +
+					"consulta además el último release de GitHub, como mucho cada 6 h, y vale el más " +
+					"nuevo de los dos; si no hay red o GitHub no responde, queda la del server. El " +
+					"cambio vale desde la próxima consulta (en menos de un minuto).",
 				Default: false,
 			},
 		},
@@ -351,8 +352,11 @@ type Summary struct {
 	RAM    float64  `json:"ram"` // % usado
 	Temp   *float64 `json:"temp"`
 	PowerW *float64 `json:"power_w"` // lo que mide su enchufe, si tiene uno asociado
-	// Latest: la última versión de los agentes (solo en los agentes; ver update.go).
+	// Latest: la versión que instala el botón Update (solo en los agentes; ver update.go).
 	Latest string `json:"latest,omitempty"`
+	// Required: la versión de agente que pide este server (core.AgentVersion): desde esa, el
+	// agente está al día aunque Latest sea más nueva.
+	Required string `json:"required,omitempty"`
 	// Update: el último pedido de actualización del agente, si hubo.
 	Update *AgentUpdate `json:"update,omitempty"`
 }
@@ -385,6 +389,7 @@ func (m *Module) summaryLocked(h *host, now time.Time) Summary {
 	}
 	if s.Kind == "agent" {
 		s.Latest = m.latestLocked()
+		s.Required = core.TrimV(core.AgentVersion)
 		if u := m.updates[h.ID]; u != nil {
 			c := *u
 			s.Update = &c

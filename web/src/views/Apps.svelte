@@ -17,10 +17,10 @@
   import { subscribe } from "../lib/stream.svelte";
   import { toast } from "../lib/toast.svelte";
   import { href } from "../lib/router.svelte";
-  import { has } from "../lib/app.svelte";
+  import { app, has } from "../lib/app.svelte";
   import { logsHref } from "../lib/logs";
   import { appHasProblem, appStatus } from "../lib/status";
-  import { bytesText, duration, pctText } from "../lib/format";
+  import { bytesText, duration, num, pctText } from "../lib/format";
   import type { App, AppOverride, AppStats } from "../lib/types";
 
   const apps = resource(() => get<App[]>("/api/apps"), { every: 60_000 });
@@ -69,9 +69,21 @@
     return l.length > 1 ? `${l[0]} +${l.length - 1}` : `${l[0] ?? ""}`;
   };
   // Lo último medido: apps.stats si llegó, si no lo que vino con la lista. CPU es % del server
-  // entero, así que casi siempre es chico: con un decimal hasta 10 %.
+  // entero, así que casi siempre es chico: con un decimal hasta 10 %, y lo que da 0,0 % en
+  // milicores (milésimas de un core: 1000 mCPU = un core entero), que sí distingue 2 de 40.
   const use = (a: App) => stats[a.id] ?? a;
-  const cpuText = (v: number | null) => (v == null ? "—" : pctText(v, v < 10 ? 1 : 0));
+  const mcpu = (v: number) => (v / 100) * (app.info?.cores ?? 0) * 1000;
+  function cpuText(v: number | null): string {
+    if (v == null) return "—";
+    if (v >= 0.05 || !app.info?.cores) return pctText(v, v < 10 ? 1 : 0);
+    const m = mcpu(v);
+    return `${m === 0 ? "0" : m < 0.1 ? "<0,1" : num(m, m < 10 ? 1 : 0)} mCPU`;
+  }
+  function cpuTitle(v: number | null): string {
+    const base = "CPU: % del server entero (100 % = todos los cores al máximo)";
+    if (v == null || v >= 0.05 || !app.info?.cores) return base;
+    return `${base}. Menos de 0,05 % se muestra en milicores: 1000 mCPU es un core entero (el server tiene ${app.info.cores}); ${v.toLocaleString("es-AR", { maximumSignificantDigits: 2 })} % del server.`;
+  }
   // Uptime con la unidad mayor nomás ("41 min", "5 h", "3 d"), para que entre en el renglón; el
   // tooltip trae el completo.
   const upShort = (s: number) => (s >= 86400 ? `${Math.floor(s / 86400)} d` : s >= 3600 ? `${Math.floor(s / 3600)} h` : `${Math.floor(s / 60)} min`);
@@ -172,7 +184,7 @@
           {#if a.state !== "stopped"}
             {@const s = use(a)}
             <div class="stats num">
-              <span title="CPU: % del server entero (100 % = todos los cores al máximo)"><Cpu size={12} />{cpuText(s.cpu)}</span>
+              <span title={cpuTitle(s.cpu)}><Cpu size={12} />{cpuText(s.cpu)}</span>
               <span title="RAM que usa ahora"><MemoryStick size={12} />{s.ram == null ? "—" : bytesText(s.ram)}</span>
               {#if s.uptime > 0}<span title="Uptime: arrancó hace {duration(s.uptime)}"><Clock size={12} />{upShort(s.uptime)}</span>{/if}
             </div>

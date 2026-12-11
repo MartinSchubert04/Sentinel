@@ -67,3 +67,13 @@ func TestParseSemver(t *testing.T) {
 		}
 	}
 }
+
+// AgentVersion es una versión de Sentinel que ya salió: válida y nunca más nueva que Version.
+func TestAgentVersion(t *testing.T) {
+	if _, ok := ParseSemver(AgentVersion); !ok {
+		t.Fatalf("AgentVersion %q no es X.Y.Z", AgentVersion)
+	}
+	if CompareSemver(AgentVersion, Version) > 0 {
+		t.Fatalf("AgentVersion %s es más nueva que Version %s", AgentVersion, Version)
+	}
+}

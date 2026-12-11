@@ -56,7 +56,7 @@ deploy/                Dockerfile de build, sentinel.service, install.sh, ejempl
 ### core (internal/server)
 | Método y ruta | Qué |
 |---|---|
-| GET `/api/core/info` | `{version, hostname, tailnet: {suffix, host} \| null, modules: [name], ingest_dropped}` (`host` es el nombre completo de Tailscale) |
+| GET `/api/core/info` | `{version, hostname, tailnet: {suffix, host} \| null, modules: [name], ingest_dropped, cores}` (`host` es el nombre completo de Tailscale; `cores`, los del server, para pasar el CPU de las apps a milicores) |
 | GET `/api/core/settings` | `{sections: [Section], values: {key: value}, secrets: {key: bool}}` |
 | PUT `/api/core/settings` | `{key: value, ...}` → valida contra el Field; si uno falla no se guarda ninguno: 400 con `{error, errors: {key: msg}}`; si anda, devuelve lo mismo que el GET (valores normalizados) |
 | PUT `/api/core/secret` | `{key, value}` (value vacío borra) → `{key, set}` |
@@ -90,7 +90,7 @@ amount}]`), `adjustments`, `previous_balance`, `subtotal`, `public_lighting`,
 `subsidy_informed`, `total`, `due_dates`. Sin titular, dirección ni número de cuenta.
 
 ### hosts (equipos)
-| GET `/api/hosts` | `[{id, name, hostname, os, arch, version, kind: server\|agent, online, last_seen, interval, cpu, ram, temp, power_w, addr, metrics: HostMetrics, self_update: bool\|null, latest?, update?: {version, state: updating\|done\|failed, error?, requested, finished?}}]` (`latest` y `update` solo en los agentes; ver "Auto-update del agente") |
+| GET `/api/hosts` | `[{id, name, hostname, os, arch, version, kind: server\|agent, online, last_seen, interval, cpu, ram, temp, power_w, addr, metrics: HostMetrics, self_update: bool\|null, latest?, required?, update?: {version, state: updating\|done\|failed, error?, requested, finished?}}]` (`latest`, `required` y `update` solo en los agentes; ver "Auto-update del agente") |
 | GET `/api/hosts/{id}` | `{host: <resumen>, detail: HostDetail \| null, detail_ts, temp_warn}` (el último detalle que llegó; `temp_warn` es el setting `hosts.temp_warn`) |
 | GET `/api/hosts/{id}/history?range=1h\|24h\|7d\|30d\|12m` | `{range, points: [{t, w, cpu, load1, ram_used, ram_total, swap_used, temp, net_rx, net_tx, disk_used, disk_total, cpu_w, gpu_w, gpu_util, gpu_temp, containers, fan_rpm}]}`: un punto por minuto (1h), 10 min (24h), hora (7d), 6 h (30d) o día (12m). `w` es la potencia del enchufe asociado al equipo (`core.Hooks.HostPower`; null sin enchufe); `cpu_w` y `gpu_w` se completan con lo del enchufe donde el equipo no los tiene |
 | GET/POST `/api/hosts/agents` · DELETE `/api/hosts/agents/{id}` | agentes `[{id, name, created, last_seen}]`; el alta (`{id, name}`) devuelve además `token`, una sola vez |
@@ -482,9 +482,17 @@ agente) y en la respuesta de cada push de ese agente manda `update: "X.Y.Z"` has
 - pasan 10 minutos desde el pedido (con o sin pushes) → `failed` ("el agente no volvió con la
   versión X en 10 minutos").
 
-La última versión es la del server (se publican con el mismo tag). Con el setting
-`hosts.agent_latest_github` se consulta también `releases/latest` de GitHub, como mucho cada
-6 h, y vale la más nueva de las dos; sin red queda la del server.
+**Versión del agente.** El agente y el server salen del mismo binario y del mismo tag, pero un
+agente no tiene que seguir cada versión: `core.AgentVersion` es la última versión que cambió
+algo del agente (`internal/agent`, `internal/sysinfo`, `internal/secfacts`, el protocolo en
+`core/agentproto.go`). Va en cada agente como `required`; con esa versión o una más nueva el
+agente está al día (UI y el hallazgo "Agente desactualizado" de Seguridad), aunque el server
+sea más nuevo. Se sube a la versión nueva en el commit que toca algo de eso.
+
+Lo que instala el Update (`latest`) es la versión del server, que trae un agente igual o más
+nuevo que `required`. Con el setting `hosts.agent_latest_github` se consulta también
+`releases/latest` de GitHub, como mucho cada 6 h, y vale la más nueva de las dos; sin red
+queda la del server.
 
 El agente solo acepta una versión `X.Y.Z` (nada de sufijos, rutas ni flags), más nueva que la
 suya; nunca ejecuta otra cosa de la respuesta. Baja `sentinel-<os>-<arch>` de la release de

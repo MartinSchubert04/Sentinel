@@ -31,6 +31,7 @@ export const info: Info = {
   tailnet: { suffix: "example.ts.net", host: "server.example.ts.net" },
   modules: ["power", "hosts", "billing", "apps", "logs", "home", "net", "security", "alerts"],
   ingest_dropped: 0,
+  cores: 8,
 };
 
 const GB = 1024 ** 3;
@@ -72,7 +73,7 @@ function host(id: string, name: string, os: string, arch: string, kind: "server"
 /** Versión del agente: hub al día, escritorio atrasado (se actualiza desde la UI), nas
  * actualizándose, notebook sin el camino de auto-update (necesita un update manual). */
 function agentState(h: HostSummary, version: string, selfUpdate: boolean | null, update: HostSummary["update"] = null): HostSummary {
-  return { ...h, version, self_update: selfUpdate, latest: AGENT_LATEST, update };
+  return { ...h, version, self_update: selfUpdate, latest: AGENT_LATEST, required: AGENT_LATEST, update };
 }
 
 export const hosts: HostSummary[] = [
@@ -168,7 +169,7 @@ export const apps: App[] = [
   app({ id: "qbittorrent", name: "qBittorrent", desc: "Descargas", icon: icon("#2f67ba", "qB"), url: ts("descargas"), kind: "docker", state: "stopped", ports: [port(8080)], container: "qbittorrent", image: "linuxserver/qbittorrent" }),
   app({ id: "paperless", name: "Paperless-ngx", desc: "Documentos escaneados", icon: icon("#17541f", "P"), url: ts("papeles"), kind: "docker", ports: [port(8000)], container: "paperless", image: "ghcr.io/paperless-ngx/paperless-ngx", project: "paperless", ramMB: 310 }),
   app({ id: "n8n", name: "n8n", desc: "Automatizaciones", icon: icon("#ea4b71", "n8n"), url: ts("n8n"), kind: "docker", state: "restarting", ports: [port(5678)], container: "n8n", image: "n8nio/n8n", days: 0.01 }),
-  app({ id: "mosquitto", name: "Mosquitto", desc: "Broker MQTT", icon: null, url: "", kind: "docker", web: false, ports: [port(1883, false)], container: "mosquitto", image: "eclipse-mosquitto", ramMB: 8 }),
+  app({ id: "mosquitto", name: "Mosquitto", desc: "Broker MQTT", icon: null, url: "", kind: "docker", web: false, ports: [port(1883, false)], container: "mosquitto", image: "eclipse-mosquitto", ramMB: 8, cpu: 0.004 }),
   app({ id: "zigbee2mqtt", name: "Zigbee2MQTT", desc: "Sensores Zigbee", icon: icon("#ffc135", "Z"), url: ts("zigbee"), kind: "docker", ports: [port(8099)], container: "zigbee2mqtt", image: "koenkk/zigbee2mqtt", ramMB: 110 }),
   app({ id: "ollama", name: "Ollama", desc: "Modelos de lenguaje locales para probar", icon: null, url: "", kind: "service", ports: [port(11434, true, "local")], unit: "ollama.service", ramMB: 1400 }),
   app({ id: "samba", name: "Samba", desc: "Carpetas compartidas", icon: null, url: "", kind: "service", web: false, ports: [port(445, false)], unit: "smbd.service", ramMB: 30 }),
@@ -611,7 +612,7 @@ export const settings: SettingsDoc = {
           key: "hosts.agent_latest_github",
           label: "Última versión desde GitHub",
           type: "bool",
-          help: "Para saber si un agente está atrasado se compara su versión con la última. Apagado, la última es la versión de este server (se publican juntos). Prendido, se consulta además el último release de GitHub, como mucho cada 6 h, y vale el más nuevo de los dos; si no hay red o GitHub no responde, queda la del server. El botón Update del detalle de cada host instala esa versión. El cambio vale desde la próxima consulta (en menos de un minuto).",
+          help: "Qué versión instala el botón Update de un agente atrasado. Un agente está atrasado si es más viejo que la última versión que cambió algo del agente (la que pide este server); las versiones que solo tocan la web no cuentan. Apagado, el Update instala la versión de este server (se publican juntos). Prendido, se consulta además el último release de GitHub, como mucho cada 6 h, y vale el más nuevo de los dos; si no hay red o GitHub no responde, queda la del server. El cambio vale desde la próxima consulta (en menos de un minuto).",
           default: false,
         },
       ],

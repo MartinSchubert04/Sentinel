@@ -6,9 +6,12 @@ package hosts
 // (fallido). Cada cambio sale en el topic hosts.agent_update y en el log de Sentinel (los
 // fallos como error, así quedan en Logs).
 //
-// La última versión es la del server (se publican juntos, con el mismo tag). Con el setting
-// hosts.agent_latest_github se toma además el último release de GitHub, consultado como mucho
-// cada 6 h; si no hay red o no responde, queda la del server.
+// Al día o atrasado se decide contra core.AgentVersion (Summary.Required): la última versión
+// que cambió algo del agente, así una versión que solo toca la web no marca a los agentes.
+// Lo que se instala con el Update (Summary.Latest) es la última versión: la del server (se
+// publican juntos, con el mismo tag), que trae un agente igual o más nuevo que el pedido. Con el
+// setting hosts.agent_latest_github se toma además el último release de GitHub, consultado
+// como mucho cada 6 h; si no hay red o no responde, queda la del server.
 
 import (
 	"context"
@@ -61,7 +64,7 @@ func manualHint(os string) string {
 	return "sudo sentinel agent update"
 }
 
-// latestLocked es la última versión de los agentes.
+// latestLocked es la versión que instala el Update.
 func (m *Module) latestLocked() string {
 	if m.ghLatest != "" && store.Bool(m.env.Settings, "hosts.agent_latest_github", false) &&
 		core.CompareSemver(m.ghLatest, core.Version) > 0 {

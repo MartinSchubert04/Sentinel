@@ -1,5 +1,7 @@
-// Versión del agente de cada host frente a la última, y el pedido de actualización
-// (POST /api/hosts/{id}/agent-update). Ver docs/PLAN.md, "Auto-update del agente".
+// Versión del agente de cada host frente a la que pide el server (required: la última que cambió
+// algo del agente; una versión que solo toca la web no lo marca atrasado) y el pedido de
+// actualización, que instala la última, latest (POST /api/hosts/{id}/agent-update). Ver
+// docs/PLAN.md, "Auto-update del agente".
 
 import { post } from "./api";
 import { hostsLive } from "./live.svelte";
@@ -26,6 +28,8 @@ export interface AgentVer {
   kind: AgentVerKind;
   version: string;
   latest: string;
+  /** La versión de agente que pide el server: desde esa, al día. */
+  required: string;
   /** Comando para el update manual (solo en "manual"). */
   cmd?: string;
   error?: string;
@@ -44,19 +48,22 @@ export function manualCmd(h: HostSummary): string {
 export function agentVer(h: HostSummary): AgentVer {
   const version = h.version ?? "";
   const latest = h.latest ?? "";
-  if (h.kind === "server") return { kind: "server", version, latest };
-  if (!version || !latest) return { kind: "unknown", version, latest };
+  // Un server anterior a required compara contra latest, como antes.
+  const required = h.required || latest;
+  const v = { version, latest, required };
+  if (h.kind === "server") return { kind: "server", ...v };
+  if (!version || !latest) return { kind: "unknown", ...v };
   const u = h.update;
-  if (u?.state === "updating") return { kind: "updating", version, latest: u.version };
-  if (cmpVersion(version, latest) >= 0) return { kind: "uptodate", version, latest };
-  if (u?.state === "failed" && u.version === latest && h.self_update) return { kind: "failed", version, latest, error: u.error };
+  if (u?.state === "updating") return { kind: "updating", ...v, latest: u.version };
+  if (cmpVersion(version, required) >= 0) return { kind: "uptodate", ...v };
+  if (u?.state === "failed" && u.version === latest && h.self_update) return { kind: "failed", ...v, error: u.error };
   if (h.self_update !== true) {
     // Sin noticias desde que arrancó el server no se sabe: offline, no "manual".
-    if (!h.online && h.self_update == null) return { kind: "offline", version, latest };
-    return { kind: "manual", version, latest, cmd: manualCmd(h) };
+    if (!h.online && h.self_update == null) return { kind: "offline", ...v };
+    return { kind: "manual", ...v, cmd: manualCmd(h) };
   }
-  if (!h.online) return { kind: "offline", version, latest };
-  return { kind: "behind", version, latest };
+  if (!h.online) return { kind: "offline", ...v };
+  return { kind: "behind", ...v };
 }
 
 /** Se puede pedir el update desde acá (para "Update all"). */
@@ -66,6 +73,6 @@ export const canUpdate = (h: HostSummary) => ["behind", "failed"].includes(agent
 export async function requestUpdate(h: HostSummary): Promise<HostSummary> {
   const s = await post<HostSummary>(`/api/hosts/${encodeURIComponent(h.id)}/agent-update`);
   const cur = hostsLive[h.id];
-  if (cur) cur.host = { ...cur.host, update: s.update, latest: s.latest };
+  if (cur) cur.host = { ...cur.host, update: s.update, latest: s.latest, required: s.required };
   return s;
 }
