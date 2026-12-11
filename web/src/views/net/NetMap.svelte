@@ -332,6 +332,7 @@
   .nodes {
     display: flex;
     flex-wrap: wrap;
+    column-gap: 4px;
   }
   .srvbody {
     display: flex;
@@ -360,9 +361,13 @@
     border: 1px dashed var(--line-strong);
     border-radius: var(--radius-sm);
   }
+  /* Ancho de celda, o más si el nombre no entra (hasta 1,8 celdas): así "TP-Link Router
+     Archer AX12" se lee entero y los nombres cortos siguen alineados en la grilla. */
   .node {
     position: relative;
-    width: var(--cell);
+    width: max-content;
+    min-width: var(--cell);
+    max-width: calc(var(--cell) * 1.8);
     height: 80px;
     flex: none;
     display: flex;

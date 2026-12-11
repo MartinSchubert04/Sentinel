@@ -85,8 +85,8 @@
   <button class="line" type="button" aria-expanded={open} aria-controls="fd-{f.id}" onclick={ontoggle}>
     <span class="chev" aria-hidden="true"><ChevronRight size={13} /></span>
     <span class="sev"><StateBadge tone={SEC_TONE[f.severity]} label={SEC_LABEL[f.severity]} /></span>
-    <span class="title ellipsis">{f.title}</span>
-    <span class="where ellipsis">{where}</span>
+    <span class="title">{f.title}</span>
+    <span class="where" title={where}>{where}</span>
     <span class="state">
       {#if f.state === "accepted"}<span class="chip" title={f.accepted_reason}><Check size={12} /> Accepted</span>
       {:else if f.state === "resolved"}<span class="chip ok">Resolved</span>{/if}
@@ -166,7 +166,7 @@
   }
   .line {
     display: grid;
-    grid-template-columns: 14px 64px minmax(0, 1fr) minmax(0, 220px) 84px 150px;
+    grid-template-columns: 14px 64px minmax(0, 1fr) minmax(0, min(340px, 24%)) 84px 150px;
     align-items: center;
     gap: 10px;
     width: 100%;
@@ -188,6 +188,17 @@
   }
   .open .chev {
     transform: rotate(90deg);
+  }
+  /* Título y dónde: en pantallas angostas pasan a un segundo renglón en vez de cortarse. */
+  .title,
+  .where {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
   }
   .title {
     font-weight: 600;

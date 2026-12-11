@@ -450,7 +450,7 @@
                 <tr>
                   <td>{c.name}</td>
                   <td><StateBadge tone={cs.tone} label={cs.label} /></td>
-                  <td class="mono muted ellipsis img">{c.image}</td>
+                  <td class="mono muted ellipsis img" title={c.image}>{c.image}</td>
                   <td class="r">{pctText(c.cpu, 1)}</td>
                   <td class="r">{bytesText(c.mem)}</td>
                   <td class="r">{rateText(c.net_rx)}</td>

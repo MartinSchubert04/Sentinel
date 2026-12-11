@@ -351,7 +351,7 @@
   }
   .hosts a {
     display: grid;
-    grid-template-columns: minmax(80px, 1fr) 110px 52px 140px 64px minmax(60px, 120px);
+    grid-template-columns: minmax(80px, 1fr) 110px 52px 140px 64px minmax(60px, 100px);
     align-items: center;
     gap: 10px;
     padding: 7px 14px;

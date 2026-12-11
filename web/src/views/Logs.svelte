@@ -558,7 +558,7 @@
   }
   .body {
     display: grid;
-    grid-template-columns: 230px minmax(0, 1fr);
+    grid-template-columns: 264px minmax(0, 1fr);
     gap: 14px;
     align-items: start;
   }

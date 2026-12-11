@@ -16,7 +16,7 @@
   import { subscribe } from "../lib/stream.svelte";
   import { tick } from "../lib/now.svelte";
   import { route, href, go } from "../lib/router.svelte";
-  import { ago, num } from "../lib/format";
+  import { ago, agoShort, num } from "../lib/format";
   import { domainLabel, entityIcon, entityValue, noData, shortName, activeState } from "../lib/home";
   import type { HomeArea, HomeDevice, HomeEntity, HomeStatesDelta, HomeStatus, HomeSummary } from "../lib/types";
 
@@ -376,7 +376,7 @@
               <div class="card-head">
                 <div class="titles">
                   <span class="name ellipsis" title={g.title}>{g.title}</span>
-                  <span class="meta ellipsis">{g.sub}</span>
+                  <span class="meta">{g.sub}</span>
                 </div>
                 {#if g.device?.unavailable}<StateBadge tone={g.device.unavailable >= g.device.entities ? "crit" : "warn"} label={g.device.unavailable >= g.device.entities ? "Offline" : `${g.device.unavailable} sin dato`} title={g.device.unavailable >= g.device.entities ? "Ninguna entidad del dispositivo tiene dato: HA no lo ve" : undefined} />{/if}
               </div>
@@ -387,9 +387,9 @@
                   <li>
                     <button class="ent" class:nodata={noData(e.state)} onclick={() => (selected = e.id)} title={e.id}>
                       <span class="eic" class:on={activeState(e.state)}><Icon size={15} /></span>
-                      <span class="ename ellipsis">{shortName(e.name, g.device?.name)}</span>
-                      <span class="eval ellipsis" class:num={e.num != null}>{v.v}{#if v.u}<span class="unit"> {v.u}</span>{/if}</span>
-                      <span class="eago meta">{ago(e.last_changed, tick.now).replace("hace ", "")}</span>
+                      <span class="ename">{shortName(e.name, g.device?.name)}</span>
+                      <span class="eval ellipsis" class:num={e.num != null} title={v.u ? `${v.v} ${v.u}` : v.v}>{v.v}{#if v.u}<span class="unit"> {v.u}</span>{/if}</span>
+                      <span class="eago meta" title="Último cambio {ago(e.last_changed, tick.now)}">{agoShort(e.last_changed, tick.now)}</span>
                     </button>
                   </li>
                 {/each}
@@ -613,31 +613,49 @@
   .name {
     font-weight: 600;
   }
+  /* Fabricante · modelo: hasta dos renglones ("Raspberry Pi Ltd · Raspberry Pi 5 Model B…"). */
   .titles .meta {
     font-size: 12px;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
   }
   .ents {
     padding: 0 4px 6px;
   }
   .ent {
     display: grid;
-    grid-template-columns: 22px minmax(0, 1fr) auto 52px;
+    grid-template-columns: 22px minmax(0, 1fr) auto 30px;
     align-items: center;
     gap: 8px;
     width: 100%;
-    height: 30px;
-    padding: 0 8px;
+    min-height: 30px;
+    padding: 4px 8px;
     border: 0;
     border-radius: var(--radius-sm);
     background: none;
     color: var(--text);
     font: inherit;
     font-size: 13px;
+    line-height: 1.3;
     text-align: left;
     cursor: pointer;
   }
   .ent:hover {
     background: var(--hover);
+  }
+  /* Los nombres largos ("Last successful automatic backup size") pasan a un segundo renglón en
+     vez de cortarse; más de dos, recién ahí "…". */
+  .ename {
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow-wrap: anywhere;
   }
   .eic {
     display: grid;
@@ -648,7 +666,7 @@
     color: var(--accent);
   }
   .eval {
-    max-width: 140px;
+    max-width: 180px;
     text-align: right;
   }
   .eval .unit {

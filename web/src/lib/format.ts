@@ -109,6 +109,18 @@ export function ago(ts: number | null | undefined, now = Date.now()): string {
   return `hace ${Math.round(h / 24)} días`;
 }
 
+/** Como ago, para columnas angostas: "12s", "4m", "6h", "3d" (como mucho 3 caracteres hasta 99 días). */
+export function agoShort(ts: number | null | undefined, now = Date.now()): string {
+  if (!ts) return "—";
+  const s = Math.max(0, Math.round((now - toMs(ts)) / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m}m`;
+  const h = Math.round(m / 60);
+  if (h < 48) return `${h}h`;
+  return `${Math.round(h / 24)}d`;
+}
+
 export function duration(sec: number | null | undefined): string {
   if (sec == null || !isFinite(sec)) return "—";
   const d = Math.floor(sec / 86400);
@@ -166,6 +178,8 @@ export function shortCpu(name: string): string {
     .replace(/\b(CPU|APU)\b/g, "")
     .replace(/^\s*(Intel|AMD|Apple|Qualcomm|Broadcom)\b/i, "")
     .replace(/\bCore\b(?=\s+(i\d|Ultra)\b)/, "")
+    // En una Raspberry Pi el "nombre de la CPU" es la placa: "Raspberry Pi 5 Model B Rev 1.1".
+    .replace(/^(Raspberry Pi \S+)\s+Model\b.*$/i, "$1")
     .replace(/\s+/g, " ")
     .trim();
   return s || name.trim();

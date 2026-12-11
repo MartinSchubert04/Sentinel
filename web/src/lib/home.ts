@@ -279,15 +279,24 @@ export function stateLabel(e: Pick<HomeEntity, "domain" | "device_class" | "stat
 export const noData = (s: string) => s === "unavailable" || s === "unknown";
 
 /** Valor para mostrar: número con formato es-AR y unidad aparte, o el estado en palabras. */
+const ISO_TS = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/;
+const tsShort = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const tsShortY = new Intl.DateTimeFormat("es-AR", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
 export function entityValue(e: Pick<HomeEntity, "domain" | "device_class" | "state" | "num" | "unit">): { v: string; u: string } {
   if (e.num != null && !noData(e.state)) {
     const a = Math.abs(e.num);
     const v = Number.isInteger(e.num) ? num(e.num) : a >= 100 ? num(e.num) : a >= 10 ? fixed(e.num, 1) : num(e.num, 2);
     return { v, u: e.unit ?? "" };
   }
-  if (e.device_class === "timestamp" && !noData(e.state)) {
+  // Fechas: las de device_class timestamp y los estados que son una fecha ISO sin device_class.
+  // Cortas, para la columna del valor: "11/12 00:47", con el año solo si no es este.
+  if ((e.device_class === "timestamp" || ISO_TS.test(e.state)) && !noData(e.state)) {
     const t = Date.parse(e.state);
-    if (!isNaN(t)) return { v: new Intl.DateTimeFormat("es-AR", { dateStyle: "short", timeStyle: "short" }).format(t), u: "" };
+    if (!isNaN(t)) {
+      const f = new Date(t).getFullYear() === new Date().getFullYear() ? tsShort : tsShortY;
+      return { v: f.format(t).replace(",", ""), u: "" };
+    }
   }
   return { v: stateLabel(e), u: "" };
 }

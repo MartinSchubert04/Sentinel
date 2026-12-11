@@ -2,8 +2,9 @@
   // Apps: una tarjeta por app viva del server. La tarjeta entera abre el link en otra
   // pestaña; las que no tienen link se ven igual, sin acción, con la razón en el tooltip.
   // El lápiz abre el cajón para cambiar nombre, descripción, ícono, link u ocultarla.
-  // La lista visible llega en vivo por apps.list; las ocultas salen de ?all=1.
-  import { Search, PencilLine, LayoutGrid, ExternalLink, EyeOff, CircleAlert } from "@lucide/svelte";
+  // La lista visible llega en vivo por apps.list; las ocultas salen de ?all=1. Cada tarjeta
+  // muestra CPU, RAM y uptime, en vivo por apps.stats.
+  import { Search, PencilLine, LayoutGrid, ExternalLink, EyeOff, CircleAlert, Cpu, MemoryStick, Clock } from "@lucide/svelte";
   import PageHeader from "../components/PageHeader.svelte";
   import Banner from "../components/Banner.svelte";
   import Empty from "../components/Empty.svelte";
@@ -19,11 +20,16 @@
   import { has } from "../lib/app.svelte";
   import { logsHref } from "../lib/logs";
   import { appHasProblem, appStatus } from "../lib/status";
-  import type { App, AppOverride } from "../lib/types";
+  import { bytesText, duration, pctText } from "../lib/format";
+  import type { App, AppOverride, AppStats } from "../lib/types";
 
   const apps = resource(() => get<App[]>("/api/apps"), { every: 60_000 });
   const all = resource(() => get<App[]>("/api/apps?all=1"), { every: 120_000 });
   $effect(() => subscribe<App[]>("apps.list", (d) => apps.set(d)));
+  // CPU, RAM y uptime en vivo: apps.list no se vuelve a mandar cuando solo cambia el consumo.
+  // Suscribirse hace que el server mida (solo mientras esta vista está abierta).
+  let stats = $state<Record<string, AppStats>>({});
+  $effect(() => subscribe<AppStats[]>("apps.stats", (d) => (stats = Object.fromEntries(d.map((s) => [s.id, s])))));
   const hiddenApps = $derived((all.data ?? []).filter((a) => a.hidden));
 
   let q = $state("");
@@ -62,6 +68,13 @@
     const l = portList(a);
     return l.length > 1 ? `${l[0]} +${l.length - 1}` : `${l[0] ?? ""}`;
   };
+  // Lo último medido: apps.stats si llegó, si no lo que vino con la lista. CPU es % del server
+  // entero, así que casi siempre es chico: con un decimal hasta 10 %.
+  const use = (a: App) => stats[a.id] ?? a;
+  const cpuText = (v: number | null) => (v == null ? "—" : pctText(v, v < 10 ? 1 : 0));
+  // Uptime con la unidad mayor nomás ("41 min", "5 h", "3 d"), para que entre en el renglón; el
+  // tooltip trae el completo.
+  const upShort = (s: number) => (s >= 86400 ? `${Math.floor(s / 86400)} d` : s >= 3600 ? `${Math.floor(s / 3600)} h` : `${Math.floor(s / 60)} min`);
 
   function edit(a: App) {
     editing = a;
@@ -156,6 +169,14 @@
             <span class="meta ellipsis" title={portList(a).length > 1 ? `Ports: ${portList(a).join(", ")}` : undefined}>{KIND[a.kind] ?? a.kind}{a.ports.length ? ` · ${ports(a)}` : ""}</span>
             {#if a.hidden}<span class="chip"><EyeOff size={11} /> Oculta</span>{/if}
           </div>
+          {#if a.state !== "stopped"}
+            {@const s = use(a)}
+            <div class="stats num">
+              <span title="CPU: % del server entero (100 % = todos los cores al máximo)"><Cpu size={12} />{cpuText(s.cpu)}</span>
+              <span title="RAM que usa ahora"><MemoryStick size={12} />{s.ram == null ? "—" : bytesText(s.ram)}</span>
+              {#if s.uptime > 0}<span title="Uptime: arrancó hace {duration(s.uptime)}"><Clock size={12} />{upShort(s.uptime)}</span>{/if}
+            </div>
+          {/if}
         </div>
         <button class="icon-btn edit" title="Editar {a.name}" onclick={() => edit(a)}><PencilLine size={14} /></button>
       </div>
@@ -224,7 +245,7 @@
     position: relative;
     display: flex;
     gap: 12px;
-    padding: 12px 40px 12px 12px;
+    padding: 12px;
     transition: border-color 0.12s;
   }
   .card:not(.nolink):hover,
@@ -277,15 +298,19 @@
   }
   .info {
     display: flex;
+    flex: 1;
     flex-direction: column;
     min-width: 0;
     gap: 1px;
   }
+  /* Solo el renglón del nombre le deja lugar al lápiz; la descripción y el pie usan todo el
+     ancho de la tarjeta. */
   .title {
     display: flex;
     align-items: center;
     gap: 5px;
     min-width: 0;
+    padding-right: 24px;
   }
   .name {
     font-weight: 600;
@@ -316,6 +341,25 @@
   }
   .foot .meta {
     min-width: 0;
+  }
+  /* CPU, RAM y uptime: un renglón chico, sin rótulos (el ícono y el tooltip dicen qué es). */
+  .stats {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    margin-top: 5px;
+    font-size: 11.5px;
+    color: var(--text-2);
+  }
+  .stats span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+  .stats :global(svg) {
+    flex: none;
+    color: var(--text-3);
   }
   .foot :global(.badge),
   .foot .chip {

@@ -184,7 +184,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: var(--ts-w, 64px) 64px 150px 64px minmax(0, 1fr) auto auto;
+    grid-template-columns: var(--ts-w, 64px) 64px 184px 64px minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 10px;
     width: 100%;
