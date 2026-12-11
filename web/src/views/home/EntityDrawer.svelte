@@ -15,6 +15,7 @@
   import { ago, clock, day, hourMin, join, num } from "../../lib/format";
   import { activeState, entityIcon, entityValue, noData, stateLabel } from "../../lib/home";
   import type { HomeEntity, HomeEntityDetail } from "../../lib/types";
+  import { tr } from "../../lib/i18n";
 
   let { id, base, deviceName, areaName, integrationName, onclose }: {
     id: string;
@@ -98,43 +99,43 @@
       </div>
       {#if noData(e.state)}<StateBadge tone={tone} label={stateLabel(e)} />{/if}
     </div>
-    <p class="meta when">Cambió {ago(e.last_changed, tick.now)} · actualizado {ago(e.last_updated, tick.now)}</p>
+    <p class="meta when">{tr("Cambió {0} · actualizado {1}", ago(e.last_changed, tick.now), ago(e.last_updated, tick.now))}</p>
 
     <dl class="kv">
-      <dt>Entidad</dt>
+      <dt>{tr("Entidad")}</dt>
       <dd class="mono ellipsis">{e.id}</dd>
-      {#if integrationName}<dt>Integración</dt><dd>{integrationName}</dd>{/if}
-      {#if deviceName}<dt>Dispositivo</dt><dd>{deviceName}{#if detail.data?.device?.model}<span class="meta dev-model">{[detail.data.device.manufacturer, detail.data.device.model].filter(Boolean).join(" · ")}</span>{/if}</dd>{/if}
-      {#if areaName}<dt>Área</dt><dd>{areaName}</dd>{/if}
-      {#if e.device_class}<dt>Tipo</dt><dd class="mono">{e.device_class}</dd>{/if}
-      {#if e.category}<dt>Categoría</dt><dd>{e.category === "diagnostic" ? "Diagnóstico" : "Configuración"}</dd>{/if}
-      <dt>Historia</dt>
-      <dd>{e.tracked ? "Sentinel la guarda por minuto y por hora" : "Se le pide a Home Assistant al abrir este panel"}</dd>
+      {#if integrationName}<dt>{tr("Integración")}</dt><dd>{integrationName}</dd>{/if}
+      {#if deviceName}<dt>{tr("Dispositivo")}</dt><dd>{deviceName}{#if detail.data?.device?.model}<span class="meta dev-model">{[detail.data.device.manufacturer, detail.data.device.model].filter(Boolean).join(" · ")}</span>{/if}</dd>{/if}
+      {#if areaName}<dt>{tr("Área")}</dt><dd>{areaName}</dd>{/if}
+      {#if e.device_class}<dt>{tr("Tipo")}</dt><dd class="mono">{e.device_class}</dd>{/if}
+      {#if e.category}<dt>{tr("Categoría")}</dt><dd>{e.category === "diagnostic" ? tr("Diagnóstico") : tr("Configuración")}</dd>{/if}
+      <dt>{tr("Historia")}</dt>
+      <dd>{e.tracked ? tr("Sentinel la guarda por minuto y por hora") : tr("Se le pide a Home Assistant al abrir este panel")}</dd>
     </dl>
   {/if}
 
   <section class="hist">
     <div class="hist-head">
-      <h3>{hist?.numeric ? `Valor${unit ? ` (${unit})` : ""}` : "Estados"}</h3>
-      <span class="meta">{hist?.source === "sentinel" ? "historia de Sentinel" : hist?.source === "ha" ? "historia de Home Assistant" : ""}</span>
+      <h3>{hist?.numeric ? tr("Valor{0}", unit ? ` (${unit})` : "") : tr("Estados")}</h3>
+      <span class="meta">{hist?.source === "sentinel" ? tr("historia de Sentinel") : hist?.source === "ha" ? tr("historia de Home Assistant") : ""}</span>
       <span class="grow"></span>
-      <Seg bind:value={range} label="Rango de la historia" options={[{ value: "24h", label: "24 h" }, { value: "7d", label: "7 d" }]} />
+      <Seg bind:value={range} label={tr("Rango de la historia")} options={[{ value: "24h", label: "24 h" }, { value: "7d", label: "7 d" }]} />
     </div>
     {#if detail.loading}
       <span class="skeleton" style="height: 180px"></span>
     {:else if detail.error && !detail.data}
-      <Banner text="No se pudo cargar el detalle: {detail.error}" retry={detail.reload} />
+      <Banner text={tr("No se pudo cargar el detalle: {0}", detail.error)} retry={detail.reload} />
     {:else if hist?.error && !pts.length && !spans.length}
       <Banner tone="warn" text={hist.error} />
     {:else if hist?.numeric}
       {#if pts.length < 2}
-        <p class="muted small">Todavía no hay historia para este rango.</p>
+        <p class="muted small">{tr("Todavía no hay historia para este rango.")}</p>
       {:else}
         <TimeChart
-          label="{title}: promedio cada {hist.step >= 3600 ? 'hora' : `${hist.step / 60} minutos`} en {range === '24h' ? 'las últimas 24 horas' : 'los últimos 7 días'}"
+          label={tr("{0}: promedio cada {1} en {2}", title, hist.step >= 3600 ? tr("hora") : tr("{0} minutos", hist.step / 60), range === '24h' ? tr("las últimas 24 horas") : tr("los últimos 7 días"))}
           x={series.x}
           ys={[series.y]}
-          series={[{ label: "Promedio", color: "--s1", fill: true }]}
+          series={[{ label: tr("Promedio"), color: "--s1", fill: true }]}
           height={190}
           yMin={yMin}
           fmtY={(v) => fmtV(v)}
@@ -143,11 +144,11 @@
           unit={unit || undefined}
         />
         {#if stats}
-          <p class="meta stats num">Mínimo {fmtV(stats.min)} · promedio {fmtV(stats.avg)} · máximo {fmtV(stats.max)} {unit}</p>
+          <p class="meta stats num">{tr("Mínimo {0} · promedio {1} · máximo {2} {3}", fmtV(stats.min), fmtV(stats.avg), fmtV(stats.max), unit)}</p>
         {/if}
       {/if}
     {:else if spans.length}
-      <div class="strip" role="img" aria-label="Estados de {title} en {range === '24h' ? 'las últimas 24 horas' : 'los últimos 7 días'}">
+      <div class="strip" role="img" aria-label={tr("Estados de {0} en {1}", title, range === '24h' ? tr("las últimas 24 horas") : tr("los últimos 7 días"))}>
         {#each spans as s, i (i)}
           <span
             class="seg"
@@ -158,15 +159,15 @@
           ></span>
         {/each}
       </div>
-      <div class="strip-axis meta"><span>{range === "24h" ? "hace 24 h" : "hace 7 días"}</span><span>ahora</span></div>
+      <div class="strip-axis meta"><span>{range === "24h" ? tr("hace 24 h") : tr("hace 7 días")}</span><span>{tr("ahora")}</span></div>
       <div class="legend meta">
-        <span><i class="sw on"></i>Prendido, abierto o activo</span>
-        <span><i class="sw"></i>Apagado o cerrado</span>
-        <span><i class="sw bad"></i>Sin dato</span>
+        <span><i class="sw on"></i>{tr("Prendido, abierto o activo")}</span>
+        <span><i class="sw"></i>{tr("Apagado o cerrado")}</span>
+        <span><i class="sw bad"></i>{tr("Sin dato")}</span>
       </div>
       <div class="table-wrap changes">
         <table class="data">
-          <thead><tr><th>Desde</th><th>Estado</th></tr></thead>
+          <thead><tr><th>{tr("Desde")}</th><th>{tr("Estado")}</th></tr></thead>
           <tbody>
             {#each changes as c, i (i)}
               <tr><td class="num">{when(c.t)}</td><td>{stateLabel({ domain: e?.domain ?? "", device_class: e?.device_class, state: c.s })}</td></tr>
@@ -175,13 +176,13 @@
         </table>
       </div>
     {:else}
-      <p class="muted small">Sin cambios en este rango.</p>
+      <p class="muted small">{tr("Sin cambios en este rango.")}</p>
     {/if}
   </section>
 
   {#if attrs.length}
     <section>
-      <h3 class="section-label">Atributos</h3>
+      <h3 class="section-label">{tr("Atributos")}</h3>
       <dl class="kv attrs">
         {#each attrs as [k, v] (k)}
           <dt class="mono">{k}</dt>

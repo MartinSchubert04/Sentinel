@@ -7,6 +7,7 @@
   import { tick } from "../../lib/now.svelte";
   import { href } from "../../lib/router.svelte";
   import { ago } from "../../lib/format";
+  import { tr } from "../../lib/i18n";
 
   const MAX = 6;
   // Ya vienen de la más grave a la menos; las que tienen mute o ack van al final.
@@ -15,13 +16,13 @@
 </script>
 
 {#snippet more()}
-  <a class="btn sm ghost" href={href("alertas")}>Ver Alertas <ChevronRight size={14} /></a>
+  <a class="btn sm ghost" href={href("alertas")}>{tr("Ver Alertas")} <ChevronRight size={14} /></a>
 {/snippet}
-<Section title="Necesita atención" icon={Bell} sub={alerts.ready && alerts.data.total ? `${firing} firing de ${alerts.data.total}` : ""} actions={more} flush>
+<Section title={tr("Necesita atención")} icon={Bell} sub={alerts.ready && alerts.data.total ? tr("{0} firing de {1}", firing, alerts.data.total) : ""} actions={more} flush>
   {#if !alerts.ready}
     <div class="panel-body"><span class="skeleton" style="height: 56px"></span></div>
   {:else if !list.length}
-    <div class="panel-body ok-all"><StateBadge tone="ok" label="Nada que atender: no hay alertas abiertas" /></div>
+    <div class="panel-body ok-all"><StateBadge tone="ok" label={tr("Nada que atender: no hay alertas abiertas")} /></div>
   {:else}
     <ul>
       {#each list.slice(0, MAX) as a (a.id)}
@@ -33,7 +34,7 @@
         </li>
       {/each}
     </ul>
-    {#if list.length > MAX}<a class="rest" href={href("alertas")}>y {list.length - MAX} más</a>{/if}
+    {#if list.length > MAX}<a class="rest" href={href("alertas")}>{tr("y {0} más", list.length - MAX)}</a>{/if}
   {/if}
 </Section>
 

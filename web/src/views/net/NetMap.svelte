@@ -12,6 +12,7 @@
   import { resource } from "../../lib/resource.svelte";
   import { KINDS, kindIcon, kindLabel, serviceName } from "../../lib/net";
   import type { NetDevice, NetMap, NetMapEdge, NetMapNode } from "../../lib/types";
+  import { tr } from "../../lib/i18n";
 
   let { devices, onopen }: { devices: Map<string, NetDevice>; onopen: (id: string) => void } = $props();
 
@@ -52,7 +53,7 @@
 
     const kinds = [...KINDS, ...new Set(lan.map((n) => n.kind as string).filter((k) => !(KINDS as string[]).includes(k)))];
     const groups = kinds
-      .map((k) => ({ kind: k, title: k === "router" ? "Routers y repetidores" : kindLabel(k), nodes: lan.filter((n) => n.kind === k).sort(byName) }))
+      .map((k) => ({ kind: k, title: k === "router" ? tr("Routers y repetidores") : kindLabel(k), nodes: lan.filter((n) => n.kind === k).sort(byName) }))
       .filter((g) => g.nodes.length);
 
     // Containers: los de un mismo proyecto de compose van en un chip con la cuenta.
@@ -83,15 +84,15 @@
     if (d?.vendor) parts.push(d.vendor);
     if (n.kind !== "container" && n.kind !== "internet" && n.kind !== "tailnet") parts.push(kindLabel(d?.kind ?? n.kind));
     const e = layout?.link.get(n.id);
-    if (e?.label) parts.push(`${e.label} según el router`);
-    if (layout?.inTailnet.has(n.id) && n.group !== "tailnet") parts.push("También en el tailnet");
+    if (e?.label) parts.push(tr("{0} según el router", e.label));
+    if (layout?.inTailnet.has(n.id) && n.group !== "tailnet") parts.push(tr("También en el tailnet"));
     return parts.join("\n");
   }
   function ctrTitle(n: NetMapNode): string {
-    return [n.name, n.project ? `Proyecto de compose: ${n.project}` : "Container suelto (sin compose)", n.service ? `Servicio: ${n.service}` : "", n.ip ?? ""].filter(Boolean).join("\n");
+    return [n.name, n.project ? tr("Proyecto de compose: {0}", n.project) : tr("Container suelto (sin compose)"), n.service ? tr("Servicio: {0}", n.service) : "", n.ip ?? ""].filter(Boolean).join("\n");
   }
   function projTitle(c: Chip): string {
-    return `Proyecto de compose ${c.label}: ${c.items.length} containers\n${c.items.map((n) => n.name).join("\n")}\n\n${open[c.key] ? "Click para juntarlos" : "Click para ver cada uno"}`;
+    return tr("Proyecto de compose {0}: {1} containers\n{2}\n\n{3}", c.label, c.items.length, c.items.map((n) => n.name).join("\n"), open[c.key] ? tr("Click para juntarlos") : tr("Click para ver cada uno"));
   }
 </script>
 
@@ -120,7 +121,7 @@
 {/snippet}
 
 {#if map.error && !map.data}
-  <Banner text="No se pudo armar el mapa: {map.error}" retry={map.reload} />
+  <Banner text={tr("No se pudo armar el mapa: {0}", map.error)} retry={map.reload} />
 {:else}
   <section class="panel mapwrap">
     {#if !layout}
@@ -141,7 +142,7 @@
             {#if L.cloud}
               {@const C = kindIcon("tailnet")}
               <span class="dash" aria-hidden="true"></span>
-              <div class="node top static cloud" title="Tailscale: la red privada entre equipos, aparte de la LAN. Va por internet.">
+              <div class="node top static cloud" title={tr("Tailscale: la red privada entre equipos, aparte de la LAN. Va por internet.")}>
                 <span class="ico"><C size={18} /></span>
                 <span class="nm">Tailscale</span>
               </div>
@@ -156,7 +157,7 @@
         <span class="vline" aria-hidden="true"></span>
 
         <div class="lan">
-          <div class="lanhead"><span class="ttl">LAN</span><span class="meta num">{L.lanOn} de {L.lanAll} online</span></div>
+          <div class="lanhead"><span class="ttl">LAN</span><span class="meta num">{tr("{0} de {1} online", L.lanOn, L.lanAll)}</span></div>
           <div class="cards">
             {#if L.server}
               <div class="card srv">
@@ -164,7 +165,7 @@
                 <div class="srvbody">
                   <div class="nodes">{@render node(L.server)}</div>
                   {#if L.chips.length}
-                    <div class="chips" aria-label="Containers del server">
+                    <div class="chips" aria-label={tr("Containers del server")}>
                       {#each L.chips as c (c.key)}
                         {#if !c.project}
                           {@render ctr(c.items[0], c.label)}
@@ -190,7 +191,7 @@
             {/if}
             {#each L.groups as g (g.kind)}
               <div class="card" style="--n: {g.nodes.length}">
-                <div class="head"><span class="ttl ellipsis">{g.title}</span><span class="meta num">{g.nodes.filter((n) => n.online).length} de {g.nodes.length}</span></div>
+                <div class="head"><span class="ttl ellipsis">{g.title}</span><span class="meta num">{tr("{0} de {1}", g.nodes.filter((n) => n.online).length, g.nodes.length)}</span></div>
                 <div class="nodes">{#each g.nodes as n (n.id)}{@render node(n)}{/each}</div>
               </div>
             {/each}
@@ -199,7 +200,7 @@
 
         {#if L.tsOnly.length}
           <div class="lan ts">
-            <div class="lanhead"><Cloud size={12} aria-hidden="true" /><span class="ttl">Solo en el tailnet</span><span class="meta num">{L.tsOnly.filter((n) => n.online).length} de {L.tsOnly.length} online</span></div>
+            <div class="lanhead"><Cloud size={12} aria-hidden="true" /><span class="ttl">{tr("Solo en el tailnet")}</span><span class="meta num">{tr("{0} de {1} online", L.tsOnly.filter((n) => n.online).length, L.tsOnly.length)}</span></div>
             <div class="nodes">{#each L.tsOnly as n (n.id)}{@render node(n)}{/each}</div>
           </div>
         {/if}
@@ -207,12 +208,12 @@
       <div class="legend meta">
         <span><CircleCheck size={12} /> Online</span>
         <span><CircleMinus size={12} /> Offline</span>
-        <span><Wifi size={12} /> Wi-Fi según el router</span>
-        <span><Cable size={12} /> cable según el router</span>
-        <span><Cloud size={12} /> también en el tailnet</span>
+        <span><Wifi size={12} /> {tr("Wi-Fi según el router")}</span>
+        <span><Cable size={12} /> {tr("cable según el router")}</span>
+        <span><Cloud size={12} /> {tr("también en el tailnet")}</span>
         <span><Container size={12} /> container</span>
-        <span><Boxes size={12} /> proyecto de compose (·N containers, click para verlos)</span>
-        <span>Las líneas muestran por dónde se conecta cada cosa, no el tráfico; la punteada, que Tailscale va por internet.</span>
+        <span><Boxes size={12} /> {tr("proyecto de compose (·N containers, click para verlos)")}</span>
+        <span>{tr("Las líneas muestran por dónde se conecta cada cosa, no el tráfico; la punteada, que Tailscale va por internet.")}</span>
       </div>
     {/if}
   </section>

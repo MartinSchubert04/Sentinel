@@ -8,6 +8,7 @@
   import { href } from "../../lib/router.svelte";
   import { num } from "../../lib/format";
   import type { HomeSummary } from "../../lib/types";
+  import { tr } from "../../lib/i18n";
 
   const sum = resource(() => get<HomeSummary>("/api/home/summary"), { every: 60_000 });
   const s = $derived(sum.data);
@@ -18,37 +19,37 @@
 <section class="panel">
   <div class="panel-head">
     <House size={15} />
-    <h2>Hogar</h2>
-    {#if s && conn === "connected"}<span class="sub">{num(s.entities)} entidades</span>{/if}
+    <h2>{tr("Hogar")}</h2>
+    {#if s && conn === "connected"}<span class="sub">{tr("{0} entidades", num(s.entities))}</span>{/if}
     <span class="grow"></span>
-    <a class="btn sm ghost" href={href("hogar")}>Ver Hogar <ChevronRight size={14} /></a>
+    <a class="btn sm ghost" href={href("hogar")}>{tr("Ver Hogar")} <ChevronRight size={14} /></a>
   </div>
   <div class="panel-body">
     {#if sum.loading}
       <span class="skeleton" style="height: 56px"></span>
     {:else if sum.error && !s}
-      <Banner text="No se pudo cargar Hogar: {sum.error}" retry={sum.reload} />
+      <Banner text={tr("No se pudo cargar Hogar: {0}", sum.error)} retry={sum.reload} />
     {:else if s && !s.status.configured}
-      <p class="muted small">Falta conectar Home Assistant. <a href={href("settings", "home")}>Cargá el token en Settings → Hogar</a>.</p>
+      <p class="muted small">{tr("Falta conectar Home Assistant.")} <a href={href("settings", "home")}>{tr("Cargá el token en Settings → Hogar")}</a>.</p>
     {:else if s}
       {#if conn !== "connected"}
-        <div class="warn"><StateBadge tone={conn === "connecting" ? "info" : "crit"} label={conn === "connecting" ? "Conectando con Home Assistant…" : "Sin conexión con Home Assistant"} /></div>
+        <div class="warn"><StateBadge tone={conn === "connecting" ? "info" : "crit"} label={conn === "connecting" ? tr("Conectando con Home Assistant…") : tr("Sin conexión con Home Assistant")} /></div>
       {/if}
       <dl class="nums">
-        <div title={down.length ? `En ${down.map((g) => g.name).join(", ")}` : "Todas las entidades responden"}>
-          <dt>No disponibles</dt>
+        <div title={down.length ? `En ${down.map((g) => g.name).join(", ")}` : tr("Todas las entidades responden")}>
+          <dt>{tr("No disponibles")}</dt>
           <dd class="num" class:bad={s.unavailable_count > 0}>{num(s.unavailable_count)}</dd>
-          {#if down.length}<span class="meta ellipsis">{down[0].name}{down.length > 1 ? ` y ${down.length - 1} más` : ""}</span>{/if}
+          {#if down.length}<span class="meta ellipsis">{down[0].name}{down.length > 1 ? tr(" y {0} más", down.length - 1) : ""}</span>{/if}
         </div>
-        <div title="Menos de {num(s.battery_low)} %">
-          <dt>Batería baja</dt>
+        <div title={tr("Menos de {0} %", num(s.battery_low))}>
+          <dt>{tr("Batería baja")}</dt>
           <dd class="num" class:bad={s.low_battery.length > 0}>{num(s.low_battery.length)}</dd>
           {#if s.low_battery.length}<span class="meta ellipsis">{s.low_battery[0].device || s.low_battery[0].name}</span>{/if}
         </div>
         <div>
-          <dt>Luces prendidas</dt>
+          <dt>{tr("Luces prendidas")}</dt>
           <dd class="num">{num(s.lights_on.length)}</dd>
-          {#if s.lights}<span class="meta">de {num(s.lights)}</span>{/if}
+          {#if s.lights}<span class="meta">{tr("de {0}", num(s.lights))}</span>{/if}
         </div>
       </dl>
     {/if}

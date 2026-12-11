@@ -6,6 +6,7 @@
   import { LEVEL_GROUPS } from "../lib/logs";
   import { num, clock, hourMin, day } from "../lib/format";
   import type { LogHistogram } from "../lib/types";
+  import { tr } from "../lib/i18n";
 
   let {
     data,
@@ -115,11 +116,11 @@
 </script>
 
 <div class="hist">
-  <ul class="legend" aria-label="Niveles">
+  <ul class="legend" aria-label={tr("Niveles")}>
     {#each LEVEL_GROUPS as g, gi (g.id)}
       <li><span class="key" style="background: var({g.color})"></span>{g.label}<span class="n num">{num(totals[gi])}</span></li>
     {/each}
-    <li class="step">cada {stepText} · arrastrá para elegir un rango</li>
+    <li class="step">{tr("cada {0} · arrastrá para elegir un rango", stepText)}</li>
   </ul>
   <div class="plot" bind:clientWidth={width} style="height: {height}px">
     <svg
@@ -132,7 +133,7 @@
       aria-valuemin={0}
       aria-valuemax={Math.max(0, cols.length - 1)}
       aria-valuenow={hover ?? 0}
-      aria-valuetext={tip ? `${tip.range}: ${tip.total == null ? "sin datos" : num(tip.total) + " líneas"}` : undefined}
+      aria-valuetext={tip ? `${tip.range}: ${tip.total == null ? tr("sin datos") : num(tip.total) + tr(" líneas")}` : undefined}
       onpointerdown={down}
       onpointermove={move}
       onpointerup={up}
@@ -179,7 +180,7 @@
             <div class="row"><span class="key" style="background: var({g.color})"></span><span class="l">{g.label}</span><span class="v">{num(v)}</span></div>
           {/each}
         {:else}
-          <div class="row"><span class="l">Sin datos guardados</span></div>
+          <div class="row"><span class="l">{tr("Sin datos guardados")}</span></div>
         {/if}
       </div>
     {/if}

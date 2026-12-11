@@ -21,7 +21,8 @@ electricity bill, the hosts, the apps running on the server, Home Assistant, the
 the logs. It's a single Go binary with SQLite and a Svelte UI built in, and it replaced
 Beszel, Dozzle, Glances and Dashy on my server.
 
-The UI is in Spanish (Argentina).
+The UI comes in Spanish (Argentina) and English; switch it in Settings → General → Language.
+Alert notifications follow the same setting.
 
 ## What it does
 

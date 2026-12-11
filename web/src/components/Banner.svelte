@@ -2,6 +2,7 @@
   // Error o aviso dentro de un panel, con "Reintentar" si se puede.
   import { OctagonX, TriangleAlert, Info, RotateCw } from "@lucide/svelte";
   import type { Snippet } from "svelte";
+  import { tr } from "../lib/i18n";
 
   let {
     tone = "crit",
@@ -19,7 +20,7 @@
     {#if children}{@render children()}{/if}
   </div>
   {#if retry}
-    <button class="btn sm" onclick={retry}><RotateCw size={13} /> Reintentar</button>
+    <button class="btn sm" onclick={retry}><RotateCw size={13} /> {tr("Reintentar")}</button>
   {/if}
 </div>
 

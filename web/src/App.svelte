@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tr } from "./lib/i18n";
   import { onMount, untrack, type Component } from "svelte";
   import Sidebar from "./components/Sidebar.svelte";
   import Statusline from "./components/Statusline.svelte";
@@ -90,7 +91,7 @@
 
   // Título de la pestaña del navegador según la vista.
   $effect(() => {
-    const names: Record<string, string> = { resumen: "Resumen", energia: "Energía", facturas: "Facturas", hosts: "Hosts", host: "Host", apps: "Apps", logs: "Logs", hogar: "Hogar", red: "Red", alertas: "Alertas", seguridad: "Seguridad", settings: "Settings" };
+    const names: Record<string, string> = { resumen: tr("Resumen"), energia: tr("Energía"), facturas: tr("Facturas"), hosts: "Hosts", host: "Host", apps: "Apps", logs: "Logs", hogar: tr("Hogar"), red: tr("Red"), alertas: tr("Alertas"), seguridad: tr("Seguridad"), settings: "Settings" };
     document.title = `${names[view.v] ?? "Sentinel"} · Sentinel`;
   });
 </script>
@@ -102,10 +103,10 @@
     <span class="mark"><Logo size={40} /></span>
     {#if app.error}
       <div class="boot-err">
-        <Banner text="No se pudo hablar con el server: {app.error}" retry={loadInfo} />
+        <Banner text={tr("No se pudo hablar con el server: {0}", app.error)} retry={loadInfo} />
       </div>
     {:else}
-      <p class="muted">Conectando con el server…</p>
+      <p class="muted">{tr("Conectando con el server…")}</p>
     {/if}
   </div>
 {:else}
@@ -118,7 +119,7 @@
           {:else if view.v === "hosts"}<Hosts />
           {:else if view.v === "apps"}<Apps />
           {:else if lazy[view.v]}
-            {#if Lazy}<Lazy id={view.id} tab={view.tab} />{:else if lazyError}<Banner text="No se pudo cargar esta sección: {lazyError}" />{/if}
+            {#if Lazy}<Lazy id={view.id} tab={view.tab} />{:else if lazyError}<Banner text={tr("No se pudo cargar esta sección: {0}", lazyError)} />{/if}
           {:else if view.v === "later"}<Later label={view.label!} />
           {:else}<NotFound />
           {/if}

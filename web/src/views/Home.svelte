@@ -19,6 +19,7 @@
   import { ago, agoShort, num } from "../lib/format";
   import { domainLabel, entityIcon, entityValue, noData, shortName, activeState } from "../lib/home";
   import type { HomeArea, HomeDevice, HomeEntity, HomeStatesDelta, HomeStatus, HomeSummary } from "../lib/types";
+  import { tr } from "../lib/i18n";
 
   const status = resource(() => get<HomeStatus>("/api/home/status"), { every: 15_000 });
   const list = resource(() => get<HomeEntity[]>("/api/home/entities"), { every: 300_000 });
@@ -61,7 +62,7 @@
   const intName = (d?: string) => (d ? (sum?.integrations[d] ?? d) : "");
   const until = (t: number, now: number) => {
     const s = Math.max(0, Math.round((t - now) / 1000));
-    return s < 60 ? `en ${s} s` : `en ${Math.round(s / 60)} min`;
+    return s < 60 ? tr("en {0} s", s) : tr("en {0} min", Math.round(s / 60));
   };
 
   // ---------- filtros ----------
@@ -85,7 +86,7 @@
     for (const e of all) c.set(e.domain, (c.get(e.domain) ?? 0) + 1);
     return [...c.entries()].sort((a, b) => domainLabel(a[0]).localeCompare(domainLabel(b[0]), "es"));
   });
-  const domainOptions = $derived([{ value: "", label: "Todos los tipos" }, ...domains.map(([d, n]) => ({ value: d, label: domainLabel(d), hint: `${d} · ${n}` }))]);
+  const domainOptions = $derived([{ value: "", label: tr("Todos los tipos") }, ...domains.map(([d, n]) => ({ value: d, label: domainLabel(d), hint: `${d} · ${n}` }))]);
 
   const areaCounts = $derived.by(() => {
     const c = new Map<string, number>();
@@ -131,14 +132,14 @@
         gs.push({
           key,
           title: dev ? dev.name : domainLabel(key.slice(2)),
-          sub: dev ? [dev.manufacturer, dev.model].filter(Boolean).join(" · ") : "Sin dispositivo",
+          sub: dev ? [dev.manufacturer, dev.model].filter(Boolean).join(" · ") : tr("Sin dispositivo"),
           device: dev,
           main,
           extra,
         });
       }
       gs.sort((x, y) => Number(!x.device) - Number(!y.device) || x.title.localeCompare(y.title, "es"));
-      out.push({ id: a, name: a === NO_AREA ? "Sin área" : (areaMap.get(a)?.name ?? a), groups: gs });
+      out.push({ id: a, name: a === NO_AREA ? tr("Sin área") : (areaMap.get(a)?.name ?? a), groups: gs });
     }
     out.sort((x, y) => Number(x.id === NO_AREA) - Number(y.id === NO_AREA) || x.name.localeCompare(y.name, "es"));
     return out;
@@ -179,64 +180,64 @@
 
   const attentionCount = $derived(sum ? intGroups.length + sum.low_battery.length + sum.out_of_range.length + sum.problems.length + sum.stale.length : 0);
   const ENTRY_STATE: Record<string, string> = {
-    setup_error: "Error al arrancar",
-    setup_retry: "Reintentando arrancar",
-    migration_error: "Error al migrar",
-    failed_unload: "No se pudo descargar",
+    setup_error: tr("Error al arrancar"),
+    setup_retry: tr("Reintentando arrancar"),
+    migration_error: tr("Error al migrar"),
+    failed_unload: tr("No se pudo descargar"),
   };
 
   const connTone = $derived(!st ? "info" : st.state === "connected" ? "ok" : st.state === "connecting" ? "info" : st.state === "unconfigured" ? "warn" : "crit");
   const connLabel = $derived(
-    !st ? "Cargando…" : st.state === "connected" ? `Conectado${st.ha_version ? ` · HA ${st.ha_version}` : ""}` : st.state === "connecting" ? "Conectando…" : st.state === "unconfigured" ? "Sin configurar" : st.state === "auth_invalid" ? "Token rechazado" : "Sin conexión",
+    !st ? tr("Cargando…") : st.state === "connected" ? tr("Conectado{0}", st.ha_version ? ` · HA ${st.ha_version}` : "") : st.state === "connecting" ? tr("Conectando…") : st.state === "unconfigured" ? tr("Sin configurar") : st.state === "auth_invalid" ? tr("Token rechazado") : tr("Sin conexión"),
   );
   const missing = $derived(st?.missing ?? []);
   const hasData = $derived(all.length > 0);
-  const staleNote = $derived(st && st.state !== "connected" && st.last_data ? `datos de ${ago(st.last_data, tick.now)}` : "");
+  const staleNote = $derived(st && st.state !== "connected" && st.last_data ? tr("datos de {0}", ago(st.last_data, tick.now)) : "");
 </script>
 
-<PageHeader title="Hogar" sub="Lo que ve Home Assistant, en vivo. Solo para mirar.">
-  <StateBadge tone={connTone} label={connLabel} title={st?.user ? `Usuario de HA: ${st.user.name}${st.user.is_admin ? " (administrador)" : ""}` : undefined} />
+<PageHeader title={tr("Hogar")} sub={tr("Lo que ve Home Assistant, en vivo. Solo para mirar.")}>
+  <StateBadge tone={connTone} label={connLabel} title={st?.user ? tr("Usuario de HA: {0}{1}", st.user.name, st.user.is_admin ? tr(" (administrador)") : "") : undefined} />
   {#if st?.configured}
     <label class="inbox search">
       <Search size={14} />
-      <input placeholder="Buscar" bind:value={q} aria-label="Buscar entidades" />
+      <input placeholder={tr("Buscar")} bind:value={q} aria-label={tr("Buscar entidades")} />
     </label>
-    <div class="dom"><Select bind:value={domain} options={domainOptions} label="Filtrar por tipo" compact /></div>
+    <div class="dom"><Select bind:value={domain} options={domainOptions} label={tr("Filtrar por tipo")} compact /></div>
   {/if}
 </PageHeader>
 
 {#if status.loading}
   <div class="tiles">{#each Array(5) as _, i (i)}<StatTile label="…" value={null} loading />{/each}</div>
 {:else if status.error && !st}
-  <Banner text="No se pudo leer el estado de Hogar: {status.error}" retry={status.reload} />
+  <Banner text={tr("No se pudo leer el estado de Hogar: {0}", status.error)} retry={status.reload} />
 {:else if st && !st.configured}
   <div class="panel">
-    <Empty icon={House} title="Falta conectar Home Assistant" text="Sentinel lee Home Assistant con el token de un usuario. Alcanza con un usuario sin administrador: Sentinel solo mira, no prende ni apaga nada.">
+    <Empty icon={House} title={tr("Falta conectar Home Assistant")} text={tr("Sentinel lee Home Assistant con el token de un usuario. Alcanza con un usuario sin administrador: Sentinel solo mira, no prende ni apaga nada.")}>
       <ol class="steps">
-        <li>En Home Assistant, creá un usuario para Sentinel (Configuración → Personas → Usuarios). No hace falta que sea administrador.</li>
-        <li>Entrá a HA con ese usuario y andá a tu perfil → Seguridad → Tokens de acceso de larga duración → Crear token.</li>
-        <li>Copiá el token y pegalo en Settings → Hogar → Token de acceso. Revisá que la URL sea la de HA vista desde este equipo.</li>
+        <li>{tr("En Home Assistant, creá un usuario para Sentinel (Configuración → Personas → Usuarios). No hace falta que sea administrador.")}</li>
+        <li>{tr("Entrá a HA con ese usuario y andá a tu perfil → Seguridad → Tokens de acceso de larga duración → Crear token.")}</li>
+        <li>{tr("Copiá el token y pegalo en Settings → Hogar → Token de acceso. Revisá que la URL sea la de HA vista desde este equipo.")}</li>
       </ol>
     </Empty>
-    <div class="cta"><a class="btn sm primary" href={href("settings", "home")}><SettingsIcon size={13} /> Cargá el token en Settings → Hogar</a></div>
+    <div class="cta"><a class="btn sm primary" href={href("settings", "home")}><SettingsIcon size={13} /> {tr("Cargá el token en Settings → Hogar")}</a></div>
   </div>
 {:else if st}
   {#if st.state === "auth_invalid"}
-    <div class="gap"><Banner text="Home Assistant rechazó el token. Puede que se haya borrado o vencido: creá uno nuevo y cargalo en Settings → Hogar." /></div>
+    <div class="gap"><Banner text={tr("Home Assistant rechazó el token. Puede que se haya borrado o vencido: creá uno nuevo y cargalo en Settings → Hogar.")} /></div>
   {:else if st.state === "error"}
-    <div class="gap"><Banner text="Sin conexión con Home Assistant: {st.error}. Se reintenta solo{st.retry_at ? ` (${until(st.retry_at, tick.now)})` : ''}.{staleNote ? ` Lo que se ve son ${staleNote}.` : ''}" retry={status.reload} /></div>
+    <div class="gap"><Banner text={tr("Sin conexión con Home Assistant: {0}. Se reintenta solo{1}.{2}", st.error, st.retry_at ? ` (${until(st.retry_at, tick.now)})` : '', staleNote ? tr(" Lo que se ve son {0}.", staleNote) : '')} retry={status.reload} /></div>
   {:else if st.state === "connecting" && !hasData}
-    <div class="gap"><Banner tone="info" text="Conectando con Home Assistant en {st.url}…" /></div>
+    <div class="gap"><Banner tone="info" text={tr("Conectando con Home Assistant en {0}…", st.url)} /></div>
   {/if}
   {#if missing.length}
     <div class="gap">
       <Banner tone="warn">
         <div class="missing">
-          <strong>El usuario de HA{st.user ? ` (${st.user.name})` : ""} no puede hacer todo. Lo que depende de esto no se muestra; lo demás anda.</strong>
+          <strong>{tr("El usuario de HA{0} no puede hacer todo. Lo que depende de esto no se muestra; lo demás anda.", st.user ? ` (${st.user.name})` : "")}</strong>
           <ul>
             {#each missing as x (x.command)}
               <li>
-                {x.reason === "unauthorized" ? "No tiene permiso para" : x.reason === "unknown_command" ? "Esta versión de HA no deja" : "Falló"}
+                {x.reason === "unauthorized" ? tr("No tiene permiso para") : x.reason === "unknown_command" ? tr("Esta versión de HA no deja") : tr("Falló")}
                 {x.what || x.command}
                 <span class="meta mono">{x.command}</span>
               </li>
@@ -248,21 +249,21 @@
   {/if}
 
   <div class="tiles">
-    <StatTile label="Entidades" help="Entidades de Home Assistant que se muestran acá. Las ocultas (por HA o por Settings → Hogar → Ocultar) no cuentan." value={hasData ? { v: num(all.length), u: "" } : null} loading={list.loading} sub={sum?.hidden ? `${num(sum.hidden)} ${sum.hidden === 1 ? "oculta" : "ocultas"}` : undefined} stale={staleNote} />
-    <StatTile label="Dispositivos" help="Dispositivos del registro de HA que tienen alguna entidad visible." value={devices.data ? { v: num(devices.data.length), u: "" } : null} loading={devices.loading} sub={st.caps.devices ? (areas.data ? `en ${num(areas.data.length)} áreas` : undefined) : "Sin permiso para verlos"} />
-    <StatTile label="No disponibles" help="Entidades en unavailable: HA no tiene dato porque el equipo o la integración no responde. Abajo, agrupadas por integración." value={hasData ? { v: num(unavailable), u: "" } : null} loading={list.loading} sub={unavailNamed.length ? `en ${unavailNamed.slice(0, 2).map((g) => g.name).join(", ")}${unavailNamed.length > 2 ? ` y ${unavailNamed.length - 2} más` : ""}` : unavailable ? undefined : hasData ? "Todo responde" : undefined} />
-    <StatTile label="Batería baja" help="Sensores de batería por debajo del umbral de Settings → Hogar, o binary_sensor de batería en on." value={sum ? { v: num(sum.low_battery.length), u: "" } : null} loading={summary.loading} sub={sum ? `menos de ${num(sum.battery_low)} %` : undefined} />
-    <StatTile label="Luces prendidas" help="Entidades light en on, en vivo." value={hasData ? { v: num(lightsOn), u: "" } : null} loading={list.loading} sub={lights.length ? `de ${num(lights.length)} luces` : hasData ? "No hay luces" : undefined} />
+    <StatTile label={tr("Entidades")} help={tr("Entidades de Home Assistant que se muestran acá. Las ocultas (por HA o por Settings → Hogar → Ocultar) no cuentan.")} value={hasData ? { v: num(all.length), u: "" } : null} loading={list.loading} sub={sum?.hidden ? `${num(sum.hidden)} ${sum.hidden === 1 ? tr("oculta") : tr("ocultas")}` : undefined} stale={staleNote} />
+    <StatTile label={tr("Dispositivos")} help={tr("Dispositivos del registro de HA que tienen alguna entidad visible.")} value={devices.data ? { v: num(devices.data.length), u: "" } : null} loading={devices.loading} sub={st.caps.devices ? (areas.data ? tr("en {0} áreas", num(areas.data.length)) : undefined) : tr("Sin permiso para verlos")} />
+    <StatTile label={tr("No disponibles")} help={tr("Entidades en unavailable: HA no tiene dato porque el equipo o la integración no responde. Abajo, agrupadas por integración.")} value={hasData ? { v: num(unavailable), u: "" } : null} loading={list.loading} sub={unavailNamed.length ? tr("en {0}{1}", unavailNamed.slice(0, 2).map((g) => g.name).join(", "), unavailNamed.length > 2 ? tr(" y {0} más", unavailNamed.length - 2) : "") : unavailable ? undefined : hasData ? tr("Todo responde") : undefined} />
+    <StatTile label={tr("Batería baja")} help={tr("Sensores de batería por debajo del umbral de Settings → Hogar, o binary_sensor de batería en on.")} value={sum ? { v: num(sum.low_battery.length), u: "" } : null} loading={summary.loading} sub={sum ? tr("menos de {0} %", num(sum.battery_low)) : undefined} />
+    <StatTile label={tr("Luces prendidas")} help={tr("Entidades light en on, en vivo.")} value={hasData ? { v: num(lightsOn), u: "" } : null} loading={list.loading} sub={lights.length ? tr("de {0} luces", num(lights.length)) : hasData ? tr("No hay luces") : undefined} />
   </div>
 
   {#if sum}
     <section class="panel att">
       <div class="panel-head">
-        <h2>Necesita atención</h2>
-        {#if attentionCount}<span class="sub">{attentionCount} {attentionCount === 1 ? "cosa" : "cosas"}</span>{/if}
+        <h2>{tr("Necesita atención")}</h2>
+        {#if attentionCount}<span class="sub">{attentionCount} {attentionCount === 1 ? tr("cosa") : tr("cosas")}</span>{/if}
       </div>
       {#if !attentionCount}
-        <div class="panel-body"><StateBadge tone="ok" label="Nada para revisar: todo responde, las baterías están bien y los sensores en rango." /></div>
+        <div class="panel-body"><StateBadge tone="ok" label={tr("Nada para revisar: todo responde, las baterías están bien y los sensores en rango.")} /></div>
       {:else}
         <ul class="att-list">
           {#each intGroups as g (g.domain)}
@@ -273,13 +274,13 @@
             <li class="grp">
               <button class="row btnrow" aria-expanded={!!open[key]} onclick={() => (open[key] = !open[key])}>
                 {#if open[key]}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
-                <StateBadge tone={n || allDown ? "crit" : "warn"} label={n || allDown ? "Caída" : "No disponibles"} />
+                <StateBadge tone={n || allDown ? "crit" : "warn"} label={n || allDown ? tr("Caída") : tr("No disponibles")} />
                 <span class="what"><strong>{g.name}</strong>{#if g.domain && g.domain !== g.name.toLowerCase()}<span class="meta mono dom-id">{g.domain}</span>{/if}</span>
                 <span class="meta ellipsis">
                   {[
-                    n ? `${n} ${n === 1 ? "config entry no arranca" : "config entries no arrancan"}${n === 1 && g.entries[0].title ? ` (${g.entries[0].title})` : ""}` : "",
-                    u ? (allDown ? `las ${u.total} entidades sin dato` : `${u.unavailable} de ${u.total} entidades sin dato`) + (u.unknown ? `, ${u.unknown} sin valor todavía` : "") : "",
-                    u ? `desde ${ago(u.since, tick.now)}` : "",
+                    n ? `${n} ${n === 1 ? tr("config entry no arranca") : tr("config entries no arrancan")}${n === 1 && g.entries[0].title ? ` (${g.entries[0].title})` : ""}` : "",
+                    u ? (allDown ? tr("las {0} entidades sin dato", u.total) : tr("{0} de {1} entidades sin dato", u.unavailable, u.total)) + (u.unknown ? tr(", {0} sin valor todavía", u.unknown) : "") : "",
+                    u ? tr("desde {0}", ago(u.since, tick.now)) : "",
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -290,13 +291,13 @@
                   {#each g.entries as x, i (i)}
                     <li class="entry">
                       <StateBadge tone="crit" label={ENTRY_STATE[x.state] ?? x.state} />
-                      <span><strong>{x.title || x.name}</strong> <span class="meta">{x.reason ?? "La integración no arrancó"}</span></span>
+                      <span><strong>{x.title || x.name}</strong> <span class="meta">{x.reason ?? tr("La integración no arrancó")}</span></span>
                     </li>
                   {/each}
                   {#if u}
-                    {#if n}<li class="sub-label section-label">Entidades sin dato</li>{/if}
+                    {#if n}<li class="sub-label section-label">{tr("Entidades sin dato")}</li>{/if}
                     {#each u.entities as r (r.id)}
-                      <li><button class="link" onclick={() => (selected = r.id)}>{r.name}</button> <span class="meta mono">{r.id}</span> <span class="meta">{r.state === "unknown" ? "sin dato" : "no disponible"} {ago(r.last_changed, tick.now)}</span></li>
+                      <li><button class="link" onclick={() => (selected = r.id)}>{r.name}</button> <span class="meta mono">{r.id}</span> <span class="meta">{r.state === "unknown" ? tr("sin dato") : tr("no disponible")} {ago(r.last_changed, tick.now)}</span></li>
                     {/each}
                   {/if}
                 </ul>
@@ -306,33 +307,33 @@
           {#each sum.low_battery as r (r.id)}
             <li class="row">
               <span></span>
-              <StateBadge tone="warn" label="Batería baja" />
+              <StateBadge tone="warn" label={tr("Batería baja")} />
               <button class="what link" onclick={() => (selected = r.id)}>{r.device || r.name}</button>
-              <span class="meta"><span class="num">{r.num != null ? `${num(r.num)} %` : "en on"}</span>{r.device ? ` · ${r.name}` : ""}</span>
+              <span class="meta"><span class="num">{r.num != null ? `${num(r.num)} %` : tr("en on")}</span>{r.device ? ` · ${r.name}` : ""}</span>
             </li>
           {/each}
           {#each sum.out_of_range as r (r.id)}
             <li class="row">
               <span></span>
-              <StateBadge tone="warn" label="Fuera de rango" />
+              <StateBadge tone="warn" label={tr("Fuera de rango")} />
               <button class="what link" onclick={() => (selected = r.id)}>{r.name}</button>
-              <span class="meta"><span class="num">{r.num != null ? num(r.num, 1) : r.state} {r.unit ?? ""}</span> · regla <span class="mono">{r.rule}</span></span>
+              <span class="meta"><span class="num">{r.num != null ? num(r.num, 1) : r.state} {r.unit ?? ""}</span> {tr("· regla")} <span class="mono">{r.rule}</span></span>
             </li>
           {/each}
           {#each sum.problems as r (r.id)}
             <li class="row">
               <span></span>
-              <StateBadge tone="crit" label="Problema" />
+              <StateBadge tone="crit" label={tr("Problema")} />
               <button class="what link" onclick={() => (selected = r.id)}>{r.name}</button>
-              <span class="meta">desde {ago(r.last_changed, tick.now)}</span>
+              <span class="meta">{tr("desde {0}", ago(r.last_changed, tick.now))}</span>
             </li>
           {/each}
           {#each sum.stale as r (r.id)}
             <li class="row">
               <span></span>
-              <StateBadge tone="warn" label="Sin actualizar" />
+              <StateBadge tone="warn" label={tr("Sin actualizar")} />
               <button class="what link" onclick={() => (selected = r.id)}>{r.name}</button>
-              <span class="meta">último dato {ago(r.last_updated, tick.now)} (más de {num(sum.stale_hours)} h)</span>
+              <span class="meta">{tr("último dato {0} (más de {1} h)", ago(r.last_updated, tick.now), num(sum.stale_hours))}</span>
             </li>
           {/each}
         </ul>
@@ -341,29 +342,29 @@
   {/if}
 
   {#if st.caps.areas && areas.data?.length}
-    <nav class="areas" aria-label="Áreas">
-      <a href={href("hogar")} data-keep-scroll class="area" aria-current={!area ? "page" : undefined}>Todas <span class="meta num">{all.length}</span></a>
+    <nav class="areas" aria-label={tr("Áreas")}>
+      <a href={href("hogar")} data-keep-scroll class="area" aria-current={!area ? "page" : undefined}>{tr("Todas")} <span class="meta num">{all.length}</span></a>
       {#each areas.data as a (a.id)}
-        <a href={href("hogar", a.id)} data-keep-scroll class="area" aria-current={area === a.id ? "page" : undefined} title={a.floor ? `Piso: ${a.floor}` : undefined}>{a.name} <span class="meta num">{areaCounts.get(a.id) ?? 0}</span></a>
+        <a href={href("hogar", a.id)} data-keep-scroll class="area" aria-current={area === a.id ? "page" : undefined} title={a.floor ? tr("Piso: {0}", a.floor) : undefined}>{a.name} <span class="meta num">{areaCounts.get(a.id) ?? 0}</span></a>
       {/each}
       {#if areaCounts.get(NO_AREA)}
-        <a href={href("hogar", NO_AREA)} data-keep-scroll class="area" aria-current={area === NO_AREA ? "page" : undefined}>Sin área <span class="meta num">{areaCounts.get(NO_AREA)}</span></a>
+        <a href={href("hogar", NO_AREA)} data-keep-scroll class="area" aria-current={area === NO_AREA ? "page" : undefined}>{tr("Sin área")} <span class="meta num">{areaCounts.get(NO_AREA)}</span></a>
       {/if}
     </nav>
   {:else if hasData && !st.caps.areas}
-    <p class="meta note">Sin permiso para ver las áreas: las entidades se agrupan {st.caps.registry && st.caps.devices ? "por dispositivo" : "por tipo"}.</p>
+    <p class="meta note">{tr("Sin permiso para ver las áreas: las entidades se agrupan {0}.", st.caps.registry && st.caps.devices ? tr("por dispositivo") : tr("por tipo"))}</p>
   {/if}
 
   {#if list.loading}
     <div class="grid">{#each Array(6) as _, i (i)}<div class="panel"><span class="skeleton" style="height: 120px"></span></div>{/each}</div>
   {:else if list.error && !list.data}
-    <Banner text="No se pudo cargar la lista de entidades: {list.error}" retry={list.reload} />
+    <Banner text={tr("No se pudo cargar la lista de entidades: {0}", list.error)} retry={list.reload} />
   {:else if !hasData}
-    <div class="panel"><Empty icon={House} title="Todavía no hay entidades" text="Aparecen cuando Sentinel se conecta a Home Assistant." /></div>
+    <div class="panel"><Empty icon={House} title={tr("Todavía no hay entidades")} text={tr("Aparecen cuando Sentinel se conecta a Home Assistant.")} /></div>
   {:else if !sections.length}
     <div class="panel">
-      <Empty title="Nada para mostrar" text={q ? `Ninguna entidad coincide con "${q}".` : "No hay entidades con este filtro."} />
-      {#if area || domain || q}<div class="cta"><button class="btn sm" onclick={() => { q = ""; domain = ""; go("hogar"); }}>Ver todo</button></div>{/if}
+      <Empty title={tr("Nada para mostrar")} text={q ? tr("Ninguna entidad coincide con \"{0}\".", q) : tr("No hay entidades con este filtro.")} />
+      {#if area || domain || q}<div class="cta"><button class="btn sm" onclick={() => { q = ""; domain = ""; go("hogar"); }}>{tr("Ver todo")}</button></div>{/if}
     </div>
   {:else}
     {#each sections as s (s.id)}
@@ -378,7 +379,7 @@
                   <span class="name ellipsis" title={g.title}>{g.title}</span>
                   <span class="meta">{g.sub}</span>
                 </div>
-                {#if g.device?.unavailable}<StateBadge tone={g.device.unavailable >= g.device.entities ? "crit" : "warn"} label={g.device.unavailable >= g.device.entities ? "Offline" : `${g.device.unavailable} sin dato`} title={g.device.unavailable >= g.device.entities ? "Ninguna entidad del dispositivo tiene dato: HA no lo ve" : undefined} />{/if}
+                {#if g.device?.unavailable}<StateBadge tone={g.device.unavailable >= g.device.entities ? "crit" : "warn"} label={g.device.unavailable >= g.device.entities ? "Offline" : tr("{0} sin dato", g.device.unavailable)} title={g.device.unavailable >= g.device.entities ? tr("Ninguna entidad del dispositivo tiene dato: HA no lo ve") : undefined} />{/if}
               </div>
               <ul class="ents">
                 {#each open[k] ? [...g.main, ...g.extra] : g.main as e (e.id)}
@@ -389,13 +390,13 @@
                       <span class="eic" class:on={activeState(e.state)}><Icon size={15} /></span>
                       <span class="ename">{shortName(e.name, g.device?.name)}</span>
                       <span class="eval ellipsis" class:num={e.num != null} title={v.u ? `${v.v} ${v.u}` : v.v}>{v.v}{#if v.u}<span class="unit"> {v.u}</span>{/if}</span>
-                      <span class="eago meta" title="Último cambio {ago(e.last_changed, tick.now)}">{agoShort(e.last_changed, tick.now)}</span>
+                      <span class="eago meta" title={tr("Último cambio {0}", ago(e.last_changed, tick.now))}>{agoShort(e.last_changed, tick.now)}</span>
                     </button>
                   </li>
                 {/each}
               </ul>
               {#if g.extra.length}
-                <button class="more" onclick={() => (open[k] = !open[k])}>{open[k] ? "Ocultar diagnóstico y configuración" : `+${g.extra.length} de diagnóstico y configuración`}</button>
+                <button class="more" onclick={() => (open[k] = !open[k])}>{open[k] ? tr("Ocultar diagnóstico y configuración") : tr("+{0} de diagnóstico y configuración", g.extra.length)}</button>
               {/if}
             </div>
           {/each}
@@ -406,7 +407,7 @@
 
   {#if sum?.recent.length}
     <section class="panel recent">
-      <div class="panel-head"><h2>Últimos cambios</h2><span class="sub">sin contar sensores que miden</span></div>
+      <div class="panel-head"><h2>{tr("Últimos cambios")}</h2><span class="sub">{tr("sin contar sensores que miden")}</span></div>
       <ul>
         {#each sum.recent as c (c.id + c.ts)}
           {@const e = ents[c.id]}

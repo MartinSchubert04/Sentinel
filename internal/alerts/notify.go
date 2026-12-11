@@ -279,7 +279,7 @@ func (n *notifier) test(ctx context.Context, id string) error {
 		return errors.New(miss)
 	}
 	base := n.m.baseURL()
-	msg := message{Title: "Prueba de Sentinel", Text: "Si llegó este mensaje, el canal " + ch.Label + " anda.", Severity: "info", Test: true}
+	msg := message{Title: core.T("Prueba de Sentinel"), Text: core.Tf("Si llegó este mensaje, el canal %s anda.", ch.Label), Severity: "info", Test: true}
 	if base != "" {
 		msg.Link = base + "/#/alertas"
 	}
@@ -299,7 +299,8 @@ func (m *Module) baseURL() string {
 	return ""
 }
 
-// render arma el mensaje en castellano, corto.
+// render arma el mensaje, corto, en el idioma de core.language (core.T: las alertas se
+// guardan en castellano y se traducen al mandarlas).
 func render(items []notice, base string) message {
 	msg := message{Items: items, Severity: "info"}
 	for _, x := range items {
@@ -316,10 +317,10 @@ func render(items []notice, base string) message {
 	if len(items) == 1 {
 		a := items[0].Alert
 		if items[0].Resolved {
-			msg.Title = "Resolved: " + a.Title
-			msg.Text = "Duró " + fmtDur((a.Ended-a.Started)/1000) + "."
+			msg.Title = "Resolved: " + core.T(a.Title)
+			msg.Text = core.Tf("Duró %s.", fmtDur((a.Ended-a.Started)/1000))
 		} else {
-			msg.Title = "[" + sevLabel[a.Severity] + "] " + a.Title
+			msg.Title = "[" + sevLabel[a.Severity] + "] " + core.T(a.Title)
 			msg.Text = detail(a)
 		}
 		msg.Link = link(a.Link)
@@ -335,12 +336,12 @@ func render(items []notice, base string) message {
 	}
 	var parts []string
 	if fired > 0 {
-		parts = append(parts, plural(fired, "alerta nueva", "alertas nuevas"))
+		parts = append(parts, core.T(plural(fired, "alerta nueva", "alertas nuevas")))
 	}
 	if resolved > 0 {
-		parts = append(parts, plural(resolved, "resuelta", "resueltas"))
+		parts = append(parts, core.T(plural(resolved, "resuelta", "resueltas")))
 	}
-	msg.Title = "Sentinel: " + strings.Join(parts, " y ")
+	msg.Title = "Sentinel: " + strings.Join(parts, core.T(" y "))
 	// Primero las que dispararon, de la más grave a la menos; después las resueltas.
 	sorted := slices.Clone(items)
 	slices.SortStableFunc(sorted, func(a, b notice) int {
@@ -355,13 +356,13 @@ func render(items []notice, base string) message {
 	var lines []string
 	for i, x := range sorted {
 		if i == 10 {
-			lines = append(lines, fmt.Sprintf("… y %d más", len(sorted)-10))
+			lines = append(lines, core.Tf("… y %d más", len(sorted)-10))
 			break
 		}
 		if x.Resolved {
-			lines = append(lines, "• Resolved: "+x.Alert.Title)
+			lines = append(lines, "• Resolved: "+core.T(x.Alert.Title))
 		} else {
-			l := "• [" + sevLabel[x.Alert.Severity] + "] " + x.Alert.Title
+			l := "• [" + sevLabel[x.Alert.Severity] + "] " + core.T(x.Alert.Title)
 			if d := detail(x.Alert); d != "" {
 				l += ": " + d
 			}
@@ -376,11 +377,11 @@ func render(items []notice, base string) message {
 func detail(a Alert) string {
 	switch {
 	case a.Text != "" && a.Limit != "":
-		return a.Text + " (" + a.Limit + ")"
+		return core.T(a.Text) + " (" + core.T(a.Limit) + ")"
 	case a.Text != "":
-		return a.Text
+		return core.T(a.Text)
 	}
-	return a.Limit
+	return core.T(a.Limit)
 }
 
 func plural(n int, one, many string) string {

@@ -22,6 +22,7 @@
   import { appHasProblem, appStatus } from "../lib/status";
   import { bytesText, duration, pctText } from "../lib/format";
   import type { App, AppOverride, AppStats } from "../lib/types";
+  import { tr } from "../lib/i18n";
 
   const apps = resource(() => get<App[]>("/api/apps"), { every: 60_000 });
   const all = resource(() => get<App[]>("/api/apps?all=1"), { every: 120_000 });
@@ -41,7 +42,7 @@
   let saveError = $state("");
   let broken = $state<Record<string, boolean>>({});
 
-  const KIND: Record<string, string> = { docker: "Docker", service: "Servicio", process: "Proceso" };
+  const KIND: Record<string, string> = { docker: "Docker", service: tr("Servicio"), process: tr("Proceso") };
 
   const list = $derived.by(() => {
     const n = q.trim().toLowerCase();
@@ -57,9 +58,9 @@
 
   /** Por qué la tarjeta no abre nada. */
   function noLink(a: App): string {
-    if (!a.web) return "Es un servicio sin página web.";
-    if (a.ports.length && a.ports.every((p) => p.scope === "local")) return "Solo accesible desde el server: escucha en 127.0.0.1.";
-    return "Solo accesible desde el server: no hay un link por Tailscale. Se puede cargar uno a mano con el lápiz.";
+    if (!a.web) return tr("Es un servicio sin página web.");
+    if (a.ports.length && a.ports.every((p) => p.scope === "local")) return tr("Solo accesible desde el server: escucha en 127.0.0.1.");
+    return tr("Solo accesible desde el server: no hay un link por Tailscale. Se puede cargar uno a mano con el lápiz.");
   }
   // En la tarjeta, el primer puerto (el web si hay) y "+N": la lista entera va en el tooltip,
   // así todas las tarjetas quedan de un renglón.
@@ -89,7 +90,7 @@
   async function save() {
     if (!editing) return;
     if (words > 5) {
-      errors = { desc: "Como mucho 5 palabras." };
+      errors = { desc: tr("Como mucho 5 palabras.") };
       return;
     }
     saving = true;
@@ -97,7 +98,7 @@
     saveError = "";
     try {
       await put(`/api/apps/${encodeURIComponent(editing.id)}`, $state.snapshot(form));
-      toast("Cambios guardados");
+      toast(tr("Cambios guardados"));
       broken[editing.id] = false;
       editing = null;
       apps.reload();
@@ -111,18 +112,18 @@
   }
 </script>
 
-<PageHeader title="Apps" sub="Lo que corre en el server, con su link para abrirlo.">
+<PageHeader title="Apps" sub={tr("Lo que corre en el server, con su link para abrirlo.")}>
   <label class="inbox search">
     <Search size={14} />
-    <input placeholder="Buscar" bind:value={q} aria-label="Buscar apps" />
+    <input placeholder={tr("Buscar")} bind:value={q} aria-label={tr("Buscar apps")} />
   </label>
   <Seg
     bind:value={filter}
-    label="Filtro"
+    label={tr("Filtro")}
     options={[
-      { value: "all", label: "Todas" },
-      { value: "bad", label: counts.bad ? `Con problemas · ${counts.bad}` : "Con problemas" },
-      { value: "hidden", label: counts.hidden ? `Ocultas · ${counts.hidden}` : "Ocultas" },
+      { value: "all", label: tr("Todas") },
+      { value: "bad", label: counts.bad ? tr("Con problemas · {0}", counts.bad) : tr("Con problemas") },
+      { value: "hidden", label: counts.hidden ? tr("Ocultas · {0}", counts.hidden) : tr("Ocultas") },
     ]}
   />
 </PageHeader>
@@ -132,14 +133,14 @@
     {#each Array(8) as _, i (i)}<div class="panel card"><span class="skeleton" style="height: 68px"></span></div>{/each}
   </div>
 {:else if apps.error && !apps.data}
-  <Banner text="No se pudo cargar la lista de apps: {apps.error}" retry={apps.reload} />
+  <Banner text={tr("No se pudo cargar la lista de apps: {0}", apps.error)} retry={apps.reload} />
 {:else if !apps.data?.length}
   <div class="panel">
-    <Empty icon={LayoutGrid} title="No se encontró ninguna app" text="Sentinel lista los containers de Docker, los servicios con puertos abiertos y lo publicado con tailscale serve. Revisá el socket de Docker en Settings." action="Ir a Settings → Apps" href={href("settings", "apps")} />
+    <Empty icon={LayoutGrid} title={tr("No se encontró ninguna app")} text={tr("Sentinel lista los containers de Docker, los servicios con puertos abiertos y lo publicado con tailscale serve. Revisá el socket de Docker en Settings.")} action={tr("Ir a Settings → Apps")} href={href("settings", "apps")} />
   </div>
 {:else if !list.length}
   <div class="panel">
-    <Empty title="Nada para mostrar" text={q ? `Ninguna app coincide con "${q}".` : filter === "bad" ? "Todas las apps andan." : "No hay apps ocultas."} />
+    <Empty title={tr("Nada para mostrar")} text={q ? tr("Ninguna app coincide con \"{0}\".", q) : filter === "bad" ? tr("Todas las apps andan.") : tr("No hay apps ocultas.")} />
   </div>
 {:else}
   <div class="grid">
@@ -147,7 +148,7 @@
       {@const st = appStatus(a.state)}
       <div class="panel card" class:nolink={!a.url} class:bad={appHasProblem(a.state)}>
         {#if a.url}
-          <a class="cover" href={a.url} target="_blank" rel="noopener noreferrer" aria-label="Abrir {a.name} en otra pestaña"></a>
+          <a class="cover" href={a.url} target="_blank" rel="noopener noreferrer" aria-label={tr("Abrir {0} en otra pestaña", a.name)}></a>
         {:else}
           <span class="cover" title={noLink(a)}></span>
         {/if}
@@ -163,70 +164,70 @@
             <span class="name ellipsis">{a.name}</span>
             {#if a.url}<ExternalLink size={12} class="ext" />{/if}
           </div>
-          <span class="desc" title={a.desc || undefined}>{a.desc || "Sin descripción"}</span>
+          <span class="desc" title={a.desc || undefined}>{a.desc || tr("Sin descripción")}</span>
           <div class="foot">
             <StateBadge tone={st.tone} label={st.label} />
             <span class="meta ellipsis" title={portList(a).length > 1 ? `Ports: ${portList(a).join(", ")}` : undefined}>{KIND[a.kind] ?? a.kind}{a.ports.length ? ` · ${ports(a)}` : ""}</span>
-            {#if a.hidden}<span class="chip"><EyeOff size={11} /> Oculta</span>{/if}
+            {#if a.hidden}<span class="chip"><EyeOff size={11} /> {tr("Oculta")}</span>{/if}
           </div>
           {#if a.state !== "stopped"}
             {@const s = use(a)}
             <div class="stats num">
-              <span title="CPU: % del server entero (100 % = todos los cores al máximo)"><Cpu size={12} />{cpuText(s.cpu)}</span>
-              <span title="RAM que usa ahora"><MemoryStick size={12} />{s.ram == null ? "—" : bytesText(s.ram)}</span>
-              {#if s.uptime > 0}<span title="Uptime: arrancó hace {duration(s.uptime)}"><Clock size={12} />{upShort(s.uptime)}</span>{/if}
+              <span title={tr("CPU: % del server entero (100 % = todos los cores al máximo)")}><Cpu size={12} />{cpuText(s.cpu)}</span>
+              <span title={tr("RAM que usa ahora")}><MemoryStick size={12} />{s.ram == null ? "—" : bytesText(s.ram)}</span>
+              {#if s.uptime > 0}<span title={tr("Uptime: arrancó hace {0}", duration(s.uptime))}><Clock size={12} />{upShort(s.uptime)}</span>{/if}
             </div>
           {/if}
         </div>
-        <button class="icon-btn edit" title="Editar {a.name}" onclick={() => edit(a)}><PencilLine size={14} /></button>
+        <button class="icon-btn edit" title={tr("Editar {0}", a.name)} onclick={() => edit(a)}><PencilLine size={14} /></button>
       </div>
     {/each}
   </div>
 {/if}
 
 {#if editing}
-  <Drawer title="Editar {editing.name}" onclose={() => (editing = null)}>
+  <Drawer title={tr("Editar {0}", editing.name)} onclose={() => (editing = null)}>
     {#if saveError}<Banner text={saveError} />{/if}
-    <p class="muted small">Lo que cambies acá pisa lo que Sentinel detecta solo. Vacío = usar lo detectado (se ve de fondo en cada campo).</p>
+    <p class="muted small">{tr("Lo que cambies acá pisa lo que Sentinel detecta solo. Vacío = usar lo detectado (se ve de fondo en cada campo).")}</p>
     <label class="field">
-      <span class="label">Nombre</span>
+      <span class="label">{tr("Nombre")}</span>
       <input bind:value={form.name} placeholder={editing.auto.name} aria-invalid={!!errors.name} />
       {#if errors.name}<span class="error"><CircleAlert size={13} />{errors.name}</span>{/if}
     </label>
     <label class="field">
-      <span class="label">Descripción</span>
-      <input bind:value={form.desc} placeholder={editing.auto.desc || "Sin descripción"} aria-invalid={!!errors.desc || words > 5} maxlength="60" />
-      <span class="hint" class:over={words > 5}>Un renglón, hasta 5 palabras ({words} de 5).</span>
+      <span class="label">{tr("Descripción")}</span>
+      <input bind:value={form.desc} placeholder={editing.auto.desc || tr("Sin descripción")} aria-invalid={!!errors.desc || words > 5} maxlength="60" />
+      <span class="hint" class:over={words > 5}>{tr("Un renglón, hasta 5 palabras ({0} de 5).", words)}</span>
       {#if errors.desc}<span class="error"><CircleAlert size={13} />{errors.desc}</span>{/if}
     </label>
     <label class="field">
-      <span class="label">Ícono</span>
-      <input bind:value={form.icon} class="mono" placeholder="home-assistant o https://…" aria-invalid={!!errors.icon} />
-      <span class="hint">Un nombre de dashboard-icons (por ejemplo home-assistant) o la URL de una imagen. Si no carga, se muestra la inicial.</span>
+      <span class="label">{tr("Ícono")}</span>
+      <input bind:value={form.icon} class="mono" placeholder={tr("home-assistant o https://…")} aria-invalid={!!errors.icon} />
+      <span class="hint">{tr("Un nombre de dashboard-icons (por ejemplo home-assistant) o la URL de una imagen. Si no carga, se muestra la inicial.")}</span>
       {#if errors.icon}<span class="error"><CircleAlert size={13} />{errors.icon}</span>{/if}
     </label>
     <label class="field">
       <span class="label">Link</span>
       <input bind:value={form.url} class="mono" placeholder={editing.auto.url || "https://app.example.ts.net"} aria-invalid={!!errors.url} />
-      <span class="hint">Lo que se abre al hacer clic en la tarjeta. Vacío: la tarjeta no abre nada.</span>
+      <span class="hint">{tr("Lo que se abre al hacer clic en la tarjeta. Vacío: la tarjeta no abre nada.")}</span>
       {#if errors.url}<span class="error"><CircleAlert size={13} />{errors.url}</span>{/if}
     </label>
-    <Switch bind:checked={form.hidden}>Ocultar en la grilla y en la búsqueda</Switch>
+    <Switch bind:checked={form.hidden}>{tr("Ocultar en la grilla y en la búsqueda")}</Switch>
     <dl class="kv">
-      <dt>Tipo</dt>
+      <dt>{tr("Tipo")}</dt>
       <dd>{KIND[editing.kind] ?? editing.kind}</dd>
-      {#if editing.container}<dt>Container</dt><dd class="mono">{editing.container}{#if has("logs")} · <a href={logsHref(`unit:${editing.container}`)}>Ver logs</a>{/if}</dd>{/if}
-      {#if editing.image}<dt>Imagen</dt><dd class="mono ellipsis">{editing.image}</dd>{/if}
+      {#if editing.container}<dt>Container</dt><dd class="mono">{editing.container}{#if has("logs")} · <a href={logsHref(`unit:${editing.container}`)}>{tr("Ver logs")}</a>{/if}</dd>{/if}
+      {#if editing.image}<dt>{tr("Imagen")}</dt><dd class="mono ellipsis">{editing.image}</dd>{/if}
       {#if editing.project}<dt>Compose</dt><dd class="mono">{editing.project}</dd>{/if}
-      {#if editing.unit}<dt>Unit</dt><dd class="mono">{editing.unit}{#if has("logs")} · <a href={logsHref(`unit:${editing.unit}`)}>Ver logs</a>{/if}</dd>{/if}
+      {#if editing.unit}<dt>Unit</dt><dd class="mono">{editing.unit}{#if has("logs")} · <a href={logsHref(`unit:${editing.unit}`)}>{tr("Ver logs")}</a>{/if}</dd>{/if}
       <dt>Ports</dt>
       <dd class="mono">{editing.ports.map((p) => `${p.port}/${p.proto}${p.scope === "local" ? " (local)" : ""}`).join(", ") || "—"}</dd>
-      {#if editing.title}<dt>Título de la página</dt><dd class="ellipsis">{editing.title}</dd>{/if}
+      {#if editing.title}<dt>{tr("Título de la página")}</dt><dd class="ellipsis">{editing.title}</dd>{/if}
     </dl>
     {#snippet footer()}
       <span style="flex: 1"></span>
-      <button class="btn" onclick={() => (editing = null)}>Cancelar</button>
-      <button class="btn primary" onclick={save} disabled={saving}>{saving ? "Guardando…" : "Guardar"}</button>
+      <button class="btn" onclick={() => (editing = null)}>{tr("Cancelar")}</button>
+      <button class="btn primary" onclick={save} disabled={saving}>{saving ? tr("Guardando…") : tr("Guardar")}</button>
     {/snippet}
   </Drawer>
 {/if}

@@ -78,7 +78,7 @@ function agentState(h: HostSummary, version: string, selfUpdate: boolean | null,
 export const hosts: HostSummary[] = [
   host("server", "Server", "linux", "amd64", "server", true, 14, 52, 47),
   agentState(host("hub", "Hub", "linux", "arm64", "agent", true, 6, 38, 51), AGENT_LATEST, true),
-  agentState(host("escritorio", "Escritorio", "windows", "amd64", "agent", true, 22, 61, 44), "1.1.4", true),
+  agentState(host("escritorio", "Desktop", "windows", "amd64", "agent", true, 22, 61, 44), "1.1.4", true),
   agentState(host("nas", "NAS", "linux", "amd64", "agent", true, 3, 44, 39), "1.2.0", true, { version: AGENT_LATEST, state: "updating", requested: Math.round(Date.now() / 1000) - 40 }),
   agentState(host("notebook", "Notebook", "windows", "amd64", "agent", false, 0, 0, null), "1.1.0", false),
 ];
@@ -87,7 +87,7 @@ export const hosts: HostSummary[] = [
 
 export const plugs: Plug[] = [
   { id: "rack", name: "Rack", device_id: "bf0000000000000000aa01", ip: "192.0.2.41", version: "3.4", host_id: "server", has_key: true, state: "ok", w: 46 },
-  { id: "escritorio", name: "Escritorio", device_id: "bf0000000000000000aa02", ip: "192.0.2.42", version: "3.4", host_id: "escritorio", has_key: true, state: "ok", w: 260 },
+  { id: "escritorio", name: "Desktop", device_id: "bf0000000000000000aa02", ip: "192.0.2.42", version: "3.4", host_id: "escritorio", has_key: true, state: "ok", w: 260 },
   { id: "heladera", name: "Heladera", device_id: "bf0000000000000000aa03", ip: "192.0.2.43", version: "3.5", has_key: true, state: "ok", w: 0 },
   { id: "lavarropas", name: "Lavarropas", device_id: "bf0000000000000000aa04", ip: "192.0.2.44", version: "3.5", has_key: true, state: "off", w: 0 },
   { id: "tele", name: "Tele", device_id: "bf0000000000000000aa05", ip: "192.0.2.45", version: "3.5", has_key: false, state: "no_response", w: 0 },
@@ -95,7 +95,7 @@ export const plugs: Plug[] = [
 
 export const agents: Agent[] = [
   { id: "hub", name: "Hub", created: Math.round(Date.now() / 1000 - 86400 * 40), last_seen: 0 },
-  { id: "escritorio", name: "Escritorio", created: Math.round(Date.now() / 1000 - 86400 * 20), last_seen: 0 },
+  { id: "escritorio", name: "Desktop", created: Math.round(Date.now() / 1000 - 86400 * 20), last_seen: 0 },
   { id: "notebook", name: "Notebook", created: Math.round(Date.now() / 1000 - 86400 * 9), last_seen: Math.round(Date.now() / 1000 - 3600 * 27) },
   { id: "nas", name: "NAS", created: Math.round(Date.now() / 1000 - 86400 * 60), last_seen: 0 },
 ];
@@ -488,7 +488,7 @@ export const settings: SettingsDoc = {
     {
       id: "core",
       title: "General",
-      help: "Acceso a Sentinel, tamaño de la base y nivel del log.",
+      help: "Acceso a Sentinel, tamaño de la base, nivel del log e idioma.",
       fields: [
         {
           key: "core.allowed_hosts",
@@ -517,6 +517,17 @@ export const settings: SettingsDoc = {
             { value: "info", label: "Info" },
             { value: "warn", label: "Warn" },
             { value: "error", label: "Error" },
+          ],
+        },
+        {
+          key: "core.language",
+          label: "Idioma",
+          type: "select",
+          help: "Idioma de la interfaz y de las notificaciones de alertas. Al guardarlo, la página se recarga en el idioma nuevo (y las demás pestañas abiertas, la próxima vez que se conecten). Lo que ya quedó guardado (alertas y hallazgos viejos) se traduce al mostrarlo.",
+          default: "es",
+          options: [
+            { value: "es", label: "Español" },
+            { value: "en", label: "English" },
           ],
         },
       ],

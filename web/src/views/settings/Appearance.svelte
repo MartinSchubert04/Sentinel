@@ -4,6 +4,7 @@
   import { Palette, Check, Pipette } from "@lucide/svelte";
   import { THEMES, theme, setTheme } from "../../lib/theme.svelte";
   import { ACCENTS, accent, accentHex, setAccent } from "../../lib/accent.svelte";
+  import { tr } from "../../lib/i18n";
 
   // El blanco del tema actual, para pintar la muestra de "Blanco" y el valor inicial del
   // selector libre.
@@ -43,7 +44,7 @@
     <Palette size={15} />
     <div>
       <h2>Theme</h2>
-      <p class="sub">Colores de la interfaz. Se guarda en este navegador: cada equipo puede tener el suyo.</p>
+      <p class="sub">{tr("Colores de la interfaz. Se guarda en este navegador: cada equipo puede tener el suyo.")}</p>
     </div>
   </div>
   <div class="panel-body">
@@ -81,12 +82,12 @@
   <div class="panel-head">
     <Pipette size={15} />
     <div>
-      <h2>Acento</h2>
-      <p class="sub">El color de lo activo, el foco y el botón principal. Blanco es el de cada tema; los estados (online, error) no cambian.</p>
+      <h2>{tr("Acento")}</h2>
+      <p class="sub">{tr("El color de lo activo, el foco y el botón principal. Blanco es el de cada tema; los estados (online, error) no cambian.")}</p>
     </div>
   </div>
   <div class="panel-body accents">
-    <div class="swatches" role="radiogroup" aria-label="Color de acento" tabindex="-1" onkeydown={accentKey}>
+    <div class="swatches" role="radiogroup" aria-label={tr("Color de acento")} tabindex="-1" onkeydown={accentKey}>
       {#each ACCENTS as a (a.id)}
         {@const on = a.id === accent.value}
         <button
@@ -103,15 +104,15 @@
           <span class="nm">{a.name}</span>
         </button>
       {/each}
-      <label class="sw free" class:on={custom} title="Elegir cualquier color">
-        <input type="color" value={current} oninput={(e) => setAccent((e.currentTarget as HTMLInputElement).value)} aria-label="Color libre" />
-        <span class="nm">Otro{#if custom}&nbsp;<span class="meta">{accent.value}</span>{/if}</span>
+      <label class="sw free" class:on={custom} title={tr("Elegir cualquier color")}>
+        <input type="color" value={current} oninput={(e) => setAccent((e.currentTarget as HTMLInputElement).value)} aria-label={tr("Color libre")} />
+        <span class="nm">{tr("Otro")}{#if custom}&nbsp;<span class="meta">{accent.value}</span>{/if}</span>
       </label>
     </div>
     <div class="preview-row" aria-hidden="true">
-      <span class="btn primary sm">Guardar</span>
-      <span class="chip accent">activo</span>
-      <span class="cur">▍ fila con cursor</span>
+      <span class="btn primary sm">{tr("Guardar")}</span>
+      <span class="chip accent">{tr("activo")}</span>
+      <span class="cur">{tr("▍ fila con cursor")}</span>
     </div>
   </div>
 </section>

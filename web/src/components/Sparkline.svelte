@@ -1,6 +1,7 @@
 <script lang="ts">
   // Sparkline sin ejes (24 px). Línea en el tono de fondo, el último punto en el acento.
   // Los null cortan la línea (sin datos = hueco, no cero). Umbral opcional como punteada.
+  import { tr } from "../lib/i18n";
   let {
     values,
     height = 24,
@@ -40,7 +41,7 @@
   });
 </script>
 
-<div class="spark" style="height: {height}px" role="img" aria-label={label ?? "Tendencia"}>
+<div class="spark" style="height: {height}px" role="img" aria-label={label ?? tr("Tendencia")}>
   {#if geo}
     <svg viewBox="0 0 {W} {height}" preserveAspectRatio="none" width="100%" height={height}>
       {#if geo.th != null}

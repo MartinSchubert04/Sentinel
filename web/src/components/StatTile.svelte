@@ -5,6 +5,7 @@
   import type { Snippet } from "svelte";
   import type { Parts } from "../lib/format";
   import Sparkline from "./Sparkline.svelte";
+  import { tr } from "../lib/i18n";
 
   let {
     label,
@@ -69,7 +70,7 @@
     {/if}
     {#if children}{@render children()}{/if}
     {#if spark}
-      <div class="sp"><Sparkline values={spark} {threshold} height={20} label="Tendencia de {label}" /></div>
+      <div class="sp"><Sparkline values={spark} {threshold} height={20} label={tr("Tendencia de {0}", label)} /></div>
     {/if}
   {/if}
 </svelte:element>

@@ -13,6 +13,7 @@
   import { toast } from "../../lib/toast.svelte";
   import { has } from "../../lib/app.svelte";
   import type { HostSummary } from "../../lib/types";
+  import { tr } from "../../lib/i18n";
 
   const hosts = resource(() => get<HostSummary[]>("/api/hosts"));
 
@@ -56,7 +57,7 @@
       }
       yaml = text;
     } catch (e) {
-      if (my === seq) error = e instanceof TypeError ? "Sin respuesta del server" : (e as Error).message;
+      if (my === seq) error = e instanceof TypeError ? tr("Sin respuesta del server") : (e as Error).message;
     } finally {
       if (my === seq) loading = false;
     }
@@ -79,7 +80,7 @@
       copied = true;
       setTimeout(() => (copied = false), 2000);
     } catch {
-      toast("No se pudo copiar: seleccionalo y copialo a mano", "crit");
+      toast(tr("No se pudo copiar: seleccionalo y copialo a mano"), "crit");
     }
   }
 </script>
@@ -87,26 +88,26 @@
 <section class="panel">
   <div class="panel-head">
     <div>
-      <h2>Usar en Home Assistant</h2>
-      <p class="sub">Sensores REST de Home Assistant que leen los datos de un host desde Sentinel. Reemplazan a la integración Glances: con el mismo prefijo, los entity_id quedan iguales.</p>
+      <h2>{tr("Usar en Home Assistant")}</h2>
+      <p class="sub">{tr("Sensores REST de Home Assistant que leen los datos de un host desde Sentinel. Reemplazan a la integración Glances: con el mismo prefijo, los entity_id quedan iguales.")}</p>
     </div>
   </div>
   {#if hosts.loading}
     <div class="panel-body"><span class="skeleton" style="height: 60px"></span></div>
   {:else if hosts.error && !hosts.data}
-    <div class="panel-body"><Banner text="No se pudo cargar la lista: {hosts.error}" retry={hosts.reload} /></div>
+    <div class="panel-body"><Banner text={tr("No se pudo cargar la lista: {0}", hosts.error)} retry={hosts.reload} /></div>
   {:else if !hosts.data?.length}
-    <p class="panel-body muted">Todavía no hay hosts.</p>
+    <p class="panel-body muted">{tr("Todavía no hay hosts.")}</p>
   {:else}
     <div class="table-wrap">
       <table class="data">
-        <thead><tr><th>Host</th><th>Id</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+        <thead><tr><th>Host</th><th>Id</th><th><span class="sr-only">{tr("Acciones")}</span></th></tr></thead>
         <tbody>
           {#each hosts.data as h (h.id)}
             <tr>
               <td>{h.name}</td>
               <td class="mono muted">{h.id}</td>
-              <td class="actions"><button class="btn sm" onclick={() => open(h)}><House size={13} /> Usar en Home Assistant</button></td>
+              <td class="actions"><button class="btn sm" onclick={() => open(h)}><House size={13} /> {tr("Usar en Home Assistant")}</button></td>
             </tr>
           {/each}
         </tbody>
@@ -116,45 +117,45 @@
 </section>
 
 {#if host}
-  <Drawer title={`${host.name} en Home Assistant`} onclose={() => (host = null)} width={720}>
+  <Drawer title={tr("{0} en Home Assistant", host.name)} onclose={() => (host = null)} width={720}>
     <ol class="steps">
-      <li>Copiá el YAML de abajo a <span class="mono">config/packages/{fileName}</span> en Home Assistant. Si no usás packages, agregá a <span class="mono">configuration.yaml</span>: <span class="mono">homeassistant: packages: !include_dir_named packages</span>.</li>
-      <li>Si este host estaba en la integración Glances, quitala (Ajustes → Dispositivos y servicios → Glances → Eliminar). Así los entity_id quedan libres y los sensores nuevos los toman.</li>
-      <li>Reiniciá Home Assistant. Al lado de cada nombre del YAML está el entity_id que va a tener el sensor.</li>
+      <li>{tr("Copiá el YAML de abajo a")} <span class="mono">config/packages/{fileName}</span> {tr("en Home Assistant. Si no usás packages, agregá a")} <span class="mono">configuration.yaml</span>: <span class="mono">homeassistant: packages: !include_dir_named packages</span>.</li>
+      <li>{tr("Si este host estaba en la integración Glances, quitala (Ajustes → Dispositivos y servicios → Glances → Eliminar). Así los entity_id quedan libres y los sensores nuevos los toman.")}</li>
+      <li>{tr("Reiniciá Home Assistant. Al lado de cada nombre del YAML está el entity_id que va a tener el sensor.")}</li>
     </ol>
 
     <label class="field">
-      <span class="label">Prefijo de los nombres</span>
+      <span class="label">{tr("Prefijo de los nombres")}</span>
       <input bind:value={prefix} placeholder={host.name} />
-      <span class="hint">Va adelante de cada nombre y de él sale el entity_id. Para conservar los de Glances, poné el host que tenía configurado (por ejemplo <span class="mono">192.0.2.10</span> o <span class="mono">host.docker.internal</span>).</span>
+      <span class="hint">{tr("Va adelante de cada nombre y de él sale el entity_id. Para conservar los de Glances, poné el host que tenía configurado (por ejemplo")} <span class="mono">192.0.2.10</span> o <span class="mono">host.docker.internal</span>).</span>
     </label>
     <label class="field">
-      <span class="label">Dirección de Sentinel para Home Assistant</span>
+      <span class="label">{tr("Dirección de Sentinel para Home Assistant")}</span>
       <input bind:value={url} class="mono" placeholder="http://192.0.2.10:8787" />
-      <span class="hint">Cómo llega Home Assistant a Sentinel. Si HA corre en Docker en el mismo server, suele ser <span class="mono">http://host.docker.internal:8787</span>. Esa dirección tiene que estar en Settings → General → Nombres permitidos.</span>
+      <span class="hint">{tr("Cómo llega Home Assistant a Sentinel. Si HA corre en Docker en el mismo server, suele ser")} <span class="mono">http://host.docker.internal:8787</span>{tr(". Esa dirección tiene que estar en Settings → General → Nombres permitidos.")}</span>
     </label>
     <label class="field">
-      <span class="label">Cada cuánto lee HA</span>
+      <span class="label">{tr("Cada cuánto lee HA")}</span>
       <input type="number" min="10" max="3600" bind:value={scan} aria-invalid={!scanOk} />
-      <span class="hint">Segundos entre lecturas (<span class="mono">scan_interval</span>). Cada lectura le pide a Sentinel el detalle del host por un rato (Settings → Hosts → Detalle para Home Assistant): conviene que ese tiempo sea el doble de este.</span>
+      <span class="hint">{tr("Segundos entre lecturas (")}<span class="mono">scan_interval</span>{tr("). Cada lectura le pide a Sentinel el detalle del host por un rato (Settings → Hosts → Detalle para Home Assistant): conviene que ese tiempo sea el doble de este.")}</span>
     </label>
     {#if has("billing")}
       <div class="field">
-        <Switch bind:checked={tariff}>Sumar los sensores de la tarifa</Switch>
-        <span class="hint">Precio final del próximo kWh, impuestos de la factura y factura proyectada, de Energía → Facturas. Van una sola vez: si armás el package de otro host, apagalo ahí.</span>
+        <Switch bind:checked={tariff}>{tr("Sumar los sensores de la tarifa")}</Switch>
+        <span class="hint">{tr("Precio final del próximo kWh, impuestos de la factura y factura proyectada, de Energía → Facturas. Van una sola vez: si armás el package de otro host, apagalo ahí.")}</span>
       </div>
     {/if}
 
     <div class="field">
       <div class="yaml-head">
         <span class="label">Package</span>
-        {#if loading}<span class="muted small"><RefreshCw size={12} class="spin" /> Generando…</span>{/if}
+        {#if loading}<span class="muted small"><RefreshCw size={12} class="spin" /> {tr("Generando…")}</span>{/if}
       </div>
       {#if error}
         <Banner text={error} retry={() => host && load(host, prefix, url, scan, tariff)} />
       {:else if !yaml}
         <span class="skeleton" style="height: 240px"></span>
-        <span class="hint">Si el host no mandó todavía el detalle (discos, interfaces, sensores), se espera hasta 15 s.</span>
+        <span class="hint">{tr("Si el host no mandó todavía el detalle (discos, interfaces, sensores), se espera hasta 15 s.")}</span>
       {:else}
         <pre class="yaml">{yaml}</pre>
       {/if}
@@ -162,9 +163,9 @@
 
     {#snippet footer()}
       <span style="flex: 1"></span>
-      <button class="btn" onclick={() => (host = null)}>Cerrar</button>
+      <button class="btn" onclick={() => (host = null)}>{tr("Cerrar")}</button>
       <button class="btn primary" onclick={copy} disabled={!yaml || loading}>
-        {#if copied}<Check size={13} /> Copiado{:else}<Copy size={13} /> Copiar YAML{/if}
+        {#if copied}<Check size={13} /> {tr("Copiado")}{:else}<Copy size={13} /> {tr("Copiar YAML")}{/if}
       </button>
     {/snippet}
   </Drawer>

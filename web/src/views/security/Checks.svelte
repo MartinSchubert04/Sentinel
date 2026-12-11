@@ -12,6 +12,7 @@
   import { ago } from "../../lib/format";
   import { CAT_ICON } from "./common";
   import type { SecurityCheck } from "../../lib/types";
+  import { tr, locale } from "../../lib/i18n";
 
   let { reloadKey }: { reloadKey: string } = $props();
 
@@ -33,9 +34,9 @@
 {#if list.loading}
   <div class="panel"><div class="panel-body"><span class="skeleton" style="height: 200px"></span></div></div>
 {:else if list.error && !list.data}
-  <Banner text="No se pudieron cargar los checks: {list.error}" retry={list.reload} />
+  <Banner text={tr("No se pudieron cargar los checks: {0}", list.error)} retry={list.reload} />
 {:else if !groups.length}
-  <div class="panel"><Empty title="Todavía no se corrió ningún check" text="Aparecen después del primer escaneo. Probá con Escanear ahora." /></div>
+  <div class="panel"><Empty title={tr("Todavía no se corrió ningún check")} text={tr("Aparecen después del primer escaneo. Probá con Escanear ahora.")} /></div>
 {:else}
   {#if list.error}<div class="gap"><Banner text={list.error} retry={list.reload} /></div>{/if}
   <div class="stack">
@@ -44,7 +45,7 @@
         <div class="table-wrap">
           <table class="data">
             <thead>
-              <tr><th class="c-check">Check</th><th class="c-host">Host</th><th class="c-res">Resultado</th><th class="r c-open">Abiertos</th><th>Nota</th><th>Fuente</th><th class="r c-ago">Corrió</th></tr>
+              <tr><th class="c-check">Check</th><th class="c-host">Host</th><th class="c-res">{tr("Resultado")}</th><th class="r c-open">{tr("Abiertos")}</th><th>{tr("Nota")}</th><th>{tr("Fuente")}</th><th class="r c-ago">{tr("Corrió")}</th></tr>
             </thead>
             <tbody>
               {#each g.items as c (c.id + "|" + c.host)}
@@ -55,7 +56,7 @@
                   <td class="r c-open" class:zero={!c.open}>{c.open}</td>
                   <td class="note ellipsis" title={c.note}>{c.note ?? ""}</td>
                   <td class="src ellipsis" title={c.source}>{c.source}</td>
-                  <td class="r c-ago meta" title={c.ran_at ? new Date(c.ran_at).toLocaleString("es-AR") : "Nunca corrió"}>{c.ran_at ? ago(c.ran_at, tick.now) : "nunca"}</td>
+                  <td class="r c-ago meta" title={c.ran_at ? new Date(c.ran_at).toLocaleString(locale) : tr("Nunca corrió")}>{c.ran_at ? ago(c.ran_at, tick.now) : tr("nunca")}</td>
                 </tr>
               {/each}
             </tbody>

@@ -24,6 +24,7 @@ import (
 
 	"github.com/MartinSchubert04/sentinel/internal/core"
 	"github.com/MartinSchubert04/sentinel/internal/store"
+	"github.com/MartinSchubert04/sentinel/web"
 )
 
 // Config es lo único que no se configura desde la UI: dónde están los datos y dónde escuchar.
@@ -94,6 +95,13 @@ func newWithDB(cfg Config, db *sql.DB) (*Server, error) {
 	core.Hooks.Listen = func() []string { return listen }
 	s.compat = newLiveCompat(s.bus)
 	s.addSections(coreSections())
+	// Idioma de lo que el server manda afuera (notificaciones); la UI lo lee de /api/core/info.
+	if err := core.SetCatalog(web.APIEN); err != nil {
+		return nil, fmt.Errorf("catálogo de traducciones: %w", err)
+	}
+	setLang := func(string) { core.SetLang(store.String(s.settings.store, "core.language", "es")) }
+	setLang("")
+	s.settings.store.OnChange("core.language", setLang)
 	return s, nil
 }
 
@@ -321,7 +329,7 @@ func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"version": s.cfg.Version, "hostname": s.hostname, "tailnet": tn, "modules": names,
-		"ingest_dropped": s.dropped.Load(),
+		"ingest_dropped": s.dropped.Load(), "lang": core.Lang(),
 	})
 }
 

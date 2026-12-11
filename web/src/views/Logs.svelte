@@ -17,6 +17,7 @@
   import { num, hourMin, day } from "../lib/format";
   import { LEVEL_COLOR, hashQuery, hasFilter, toggleFilter, dropKey, tailTopic } from "../lib/logs";
   import type { LogFacet, LogFacets, LogHistogram as Hist, LogLevel, LogLine, LogSearch, LogTailEvent } from "../lib/types";
+  import { tr } from "../lib/i18n";
 
   type Preset = "15m" | "1h" | "6h" | "24h" | "7d" | "30d";
   const PRESETS: { value: Preset; label: string; ms: number }[] = [
@@ -238,23 +239,23 @@
     { key: "level", title: "Level", field: "levels" },
     { key: "host", title: "Host", field: "hosts" },
     { key: "source", title: "Source", field: "sources" },
-    { key: "unit", title: "Unit o container", field: "units" },
+    { key: "unit", title: tr("Unit o container"), field: "units" },
   ];
   const SOURCE_LABEL: Record<string, string> = { journald: "journald", docker: "Docker", sentinel: "Sentinel" };
   const dropped = $derived(facets ? Object.entries(facets.dropped.rate).filter(([, n]) => n > 0) : []);
 
   const EXAMPLES: { q: string; text: string }[] = [
-    { q: "timeout", text: "líneas con esa palabra (en el mensaje o la unit)" },
-    { q: "conex*", text: "palabras que empiezan así" },
-    { q: '"no space left"', text: "la frase exacta" },
-    { q: "error -retry", text: "con error y sin retry" },
-    { q: "host:hub", text: "de un host (host:hub|server para dos)" },
-    { q: "source:docker", text: "source: docker, journald o sentinel" },
-    { q: "unit:frigate", text: "unit o container; unit:ssh también encuentra ssh.service" },
-    { q: "unit:cron*", text: "con comodín; -unit:cron* para excluir" },
-    { q: "level:error", text: "level exacto: debug, info, notice, warn, error, crit" },
-    { q: "level:>=warn", text: "warn y peores (también >, <=, <)" },
-    { q: "since:1h", text: "solo lo último: s, m, h, d o w (since:7d)" },
+    { q: "timeout", text: tr("líneas con esa palabra (en el mensaje o la unit)") },
+    { q: "conex*", text: tr("palabras que empiezan así") },
+    { q: '"no space left"', text: tr("la frase exacta") },
+    { q: "error -retry", text: tr("con error y sin retry") },
+    { q: "host:hub", text: tr("de un host (host:hub|server para dos)") },
+    { q: "source:docker", text: tr("source: docker, journald o sentinel") },
+    { q: "unit:frigate", text: tr("unit o container; unit:ssh también encuentra ssh.service") },
+    { q: "unit:cron*", text: tr("con comodín; -unit:cron* para excluir") },
+    { q: "level:error", text: tr("level exacto: debug, info, notice, warn, error, crit") },
+    { q: "level:>=warn", text: tr("warn y peores (también >, <=, <)") },
+    { q: "since:1h", text: tr("solo lo último: s, m, h, d o w (since:7d)") },
   ];
 
   function onHelpKey(e: KeyboardEvent) {
@@ -274,9 +275,9 @@
 
 <svelte:window onkeydown={onHelpKey} />
 
-<PageHeader title="Logs" sub="Lo que escriben los hosts, sus servicios y containers, y Sentinel.">
-  <Seg label="Rango" value={custom ? ("" as Preset) : preset} options={PRESETS.map((p) => ({ value: p.value, label: p.label, title: `Últimos ${p.label}` }))} onchange={choosePreset} />
-  <button class="btn live" class:on={live} aria-pressed={live} onclick={toggleLive} title="Tail: mostrar las líneas nuevas a medida que llegan">
+<PageHeader title="Logs" sub={tr("Lo que escriben los hosts, sus servicios y containers, y Sentinel.")}>
+  <Seg label={tr("Rango")} value={custom ? ("" as Preset) : preset} options={PRESETS.map((p) => ({ value: p.value, label: p.label, title: tr("Últimos {0}", p.label) }))} onchange={choosePreset} />
+  <button class="btn live" class:on={live} aria-pressed={live} onclick={toggleLive} title={tr("Tail: mostrar las líneas nuevas a medida que llegan")}>
     {#if live && paused}<Pause size={14} />{:else}<Radio size={14} />{/if}
     {live ? (paused ? "Paused" : "Live") : "Live"}
   </button>
@@ -288,24 +289,24 @@
     <input
       class="mono"
       bind:value={draft}
-      placeholder='Buscar: error host:hub level:>=warn "frase exacta"'
+      placeholder={tr("Buscar: error host:hub level:>=warn \"frase exacta\"")}
       spellcheck="false"
       autocomplete="off"
-      aria-label="Búsqueda"
+      aria-label={tr("Búsqueda")}
       aria-invalid={!!syntax}
       aria-describedby={syntax ? "logs-syntax" : undefined}
     />
     {#if draft}
-      <button type="button" class="icon-btn clear" title="Borrar la búsqueda" onclick={() => apply("")}><X size={14} /></button>
+      <button type="button" class="icon-btn clear" title={tr("Borrar la búsqueda")} onclick={() => apply("")}><X size={14} /></button>
     {/if}
   </label>
-  <button class="btn primary" type="submit">Buscar</button>
-  <button type="button" id="logs-help-btn" class="icon-btn help" title="Cómo buscar" aria-expanded={helpOpen} aria-controls="logs-help" onclick={() => (helpOpen = !helpOpen)}>
+  <button class="btn primary" type="submit">{tr("Buscar")}</button>
+  <button type="button" id="logs-help-btn" class="icon-btn help" title={tr("Cómo buscar")} aria-expanded={helpOpen} aria-controls="logs-help" onclick={() => (helpOpen = !helpOpen)}>
     <CircleHelp size={16} />
   </button>
   {#if helpOpen}
-    <div class="helppop" id="logs-help" role="dialog" aria-label="Cómo buscar">
-      <p class="muted small">Todo se combina: tienen que cumplirse todas las condiciones. Un - adelante excluye. Hacé clic en un ejemplo para sumarlo a la búsqueda.</p>
+    <div class="helppop" id="logs-help" role="dialog" aria-label={tr("Cómo buscar")}>
+      <p class="muted small">{tr("Todo se combina: tienen que cumplirse todas las condiciones. Un - adelante excluye. Hacé clic en un ejemplo para sumarlo a la búsqueda.")}</p>
       <ul>
         {#each EXAMPLES as ex (ex.q)}
           <li>
@@ -322,25 +323,25 @@
 {/if}
 
 {#if error}
-  <div class="mb"><Banner text="No se pudieron cargar los logs: {error}" retry={load} /></div>
+  <div class="mb"><Banner text={tr("No se pudieron cargar los logs: {0}", error)} retry={load} /></div>
 {/if}
 
 <section class="panel histo">
   <div class="panel-head">
-    <h2>Volumen por nivel</h2>
+    <h2>{tr("Volumen por nivel")}</h2>
     {#if custom}
-      <span class="chip sel">{customText}<button class="chip-x" title="Volver a los últimos {PRESETS.find((p) => p.value === preset)?.label}" onclick={() => (custom = null)}><X size={12} /></button></span>
+      <span class="chip sel">{customText}<button class="chip-x" title={tr("Volver a los últimos {0}", PRESETS.find((p) => p.value === preset)?.label)} onclick={() => (custom = null)}><X size={12} /></button></span>
     {/if}
     <span class="grow"></span>
     {#if total}
-      <span class="sub num">{total.approx ? "≈ " : ""}{num(total.n)} {total.n === 1 ? "línea" : "líneas"}{took ? ` · ${took} ms` : ""}</span>
+      <span class="sub num">{total.approx ? "≈ " : ""}{num(total.n)} {total.n === 1 ? tr("línea") : tr("líneas")}{took ? ` · ${took} ms` : ""}</span>
     {/if}
   </div>
   <div class="panel-body">
     {#if hist}
       <LogHistogram data={hist} onselect={select} />
     {:else if syntax}
-      <p class="muted small">Corregí la búsqueda para ver el volumen.</p>
+      <p class="muted small">{tr("Corregí la búsqueda para ver el volumen.")}</p>
     {:else}
       <span class="skeleton" style="height: 130px"></span>
     {/if}
@@ -348,7 +349,7 @@
 </section>
 
 <div class="body">
-  <aside class="facets" aria-label="Filtros">
+  <aside class="facets" aria-label={tr("Filtros")}>
     {#if facets}
       {#each FACETS as f (f.key)}
         {@const items = facets[f.field] as LogFacet[]}
@@ -356,35 +357,34 @@
         <section class="facet">
           <h3 class="section-label">{f.title}</h3>
           {#if !items.length}
-            <p class="muted small">Nada en este rango.</p>
+            <p class="muted small">{tr("Nada en este rango.")}</p>
           {/if}
           <ul>
             {#each shown as it (it.value)}
               {@const on = hasFilter(q, f.key, it.value)}
               <li>
-                <button class="fitem" class:on aria-pressed={on} onclick={() => onfilter(f.key, it.value)} title={on ? `Sacar ${f.key}:${it.value} de la búsqueda` : `Agregar ${f.key}:${it.value} a la búsqueda`}>
+                <button class="fitem" class:on aria-pressed={on} onclick={() => onfilter(f.key, it.value)} title={on ? tr("Sacar {0}:{1} de la búsqueda", f.key, it.value) : tr("Agregar {0}:{1} a la búsqueda", f.key, it.value)}>
                   <span class="box" aria-hidden="true"></span>
                   {#if f.key === "level"}<span class="dot" style="background: var({LEVEL_COLOR[it.value as LogLevel]})"></span>{/if}
-                  <span class="v ellipsis mono">{f.key === "source" ? (SOURCE_LABEL[it.value] ?? it.value) : it.value || "(sin unit)"}</span>
+                  <span class="v ellipsis mono">{f.key === "source" ? (SOURCE_LABEL[it.value] ?? it.value) : it.value || tr("(sin unit)")}</span>
                   <span class="n num">{num(it.n)}</span>
                 </button>
               </li>
             {/each}
           </ul>
           {#if f.key === "unit" && items.length > 12}
-            <button class="btn ghost sm" onclick={() => (showAllUnits = !showAllUnits)}>{showAllUnits ? "Ver menos" : `Ver todas (${items.length})`}</button>
+            <button class="btn ghost sm" onclick={() => (showAllUnits = !showAllUnits)}>{showAllUnits ? tr("Ver menos") : tr("Ver todas ({0})", items.length)}</button>
           {/if}
         </section>
       {/each}
       {#if facets.approx}
-        <p class="muted small note">Con texto, las cantidades salen de las últimas 50.000 líneas que coinciden.</p>
+        <p class="muted small note">{tr("Con texto, las cantidades salen de las últimas 50.000 líneas que coinciden.")}</p>
       {/if}
       {#if dropped.length || facets.dropped.queue}
-        <p class="dropped small" title="Desde que arrancó el server. El tope se cambia en Settings → Logs.">
+        <p class="dropped small" title={tr("Desde que arrancó el server. El tope se cambia en Settings → Logs.")}>
           <TriangleAlert size={13} />
           <span>
-            Descartadas por el tope de líneas por segundo:
-            {dropped.map(([h, n]) => `${h} ${num(n)}`).join(", ") || "ninguna"}{facets.dropped.queue ? `; por escritura atrasada: ${num(facets.dropped.queue)}` : ""}.
+            {tr("Descartadas por el tope de líneas por segundo: {0}{1}.", dropped.map(([h, n]) => `${h} ${num(n)}`).join(", ") || tr("ninguna"), facets.dropped.queue ? tr("; por escritura atrasada: {0}", num(facets.dropped.queue)) : "")}
             <a href={href("settings", "logs")}>Settings → Logs</a>
           </span>
         </p>
@@ -399,15 +399,15 @@
       <div class="pad">{#each [0, 1, 2, 3, 4, 5] as i (i)}<span class="skeleton" style="height: 18px; margin: 8px 0"></span>{/each}</div>
     {:else if !lines.length}
       {#if syntax}
-        <Empty icon={CircleAlert} title="La búsqueda tiene un error" text="Corregila arriba; el botón ? tiene ejemplos de la sintaxis." />
+        <Empty icon={CircleAlert} title={tr("La búsqueda tiene un error")} text={tr("Corregila arriba; el botón ? tiene ejemplos de la sintaxis.")} />
       {:else if q || custom}
-        <Empty icon={ScrollText} title="Ninguna línea coincide" text="Probá con un rango más largo, sacá algún filtro o revisá la búsqueda (el botón ? tiene ejemplos)." />
+        <Empty icon={ScrollText} title={tr("Ninguna línea coincide")} text={tr("Probá con un rango más largo, sacá algún filtro o revisá la búsqueda (el botón ? tiene ejemplos).")} />
       {:else}
         <Empty
           icon={ScrollText}
-          title="Todavía no hay logs en este rango"
-          text='Los hosts mandan sus logs (journald y Docker) si está activo "Pedir logs a los agentes". Los mensajes de Sentinel entran siempre.'
-          action="Ir a Settings → Hosts"
+          title={tr("Todavía no hay logs en este rango")}
+          text={tr("Los hosts mandan sus logs (journald y Docker) si está activo \"Pedir logs a los agentes\". Los mensajes de Sentinel entran siempre.")}
+          action={tr("Ir a Settings → Hosts")}
           href={href("settings", "hosts")}
         />
       {/if}
@@ -416,7 +416,7 @@
       {#if paused}
         <div class="paused" role="status">
           <Pause size={14} />
-          <span>Pausado mientras mirás más arriba{pending.length ? ` · ${num(pending.length)} ${pending.length === 1 ? "línea nueva" : "líneas nuevas"}` : ""}</span>
+          <span>{tr("Pausado mientras mirás más arriba{0}", pending.length ? ` · ${num(pending.length)} ${pending.length === 1 ? tr("línea nueva") : tr("líneas nuevas")}` : "")}</span>
           <button class="btn sm primary" onclick={follow}><ArrowDown size={14} />Follow</button>
         </div>
       {/if}
@@ -425,7 +425,7 @@
 </div>
 
 {#snippet moreHead()}
-  <button class="btn sm" onclick={loadMore} disabled={loadingMore}>{loadingMore ? "Cargando…" : "Cargar más"}</button>
+  <button class="btn sm" onclick={loadMore} disabled={loadingMore}>{loadingMore ? tr("Cargando…") : tr("Cargar más")}</button>
 {/snippet}
 
 <style>

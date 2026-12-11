@@ -13,6 +13,7 @@
   import { fadeQuick, pop } from "../lib/motion";
   import type { App, HostSummary } from "../lib/types";
   import type { Component } from "svelte";
+  import { tr } from "../lib/i18n";
 
   interface Item {
     key: string;
@@ -28,12 +29,12 @@
 
   // Sinónimos de cada página, para encontrarla aunque no se escriba el nombre exacto.
   const KEYS: Record<string, string> = {
-    resumen: "inicio home tablero",
-    energia: "consumo potencia enchufes kwh watts luz",
-    facturas: "luz tarifa precio factura proyeccion subsidio",
-    hosts: "equipos pc server hub cpu ram temperatura temp",
-    apps: "servicios docker contenedores containers links",
-    seguridad: "security hallazgos findings vulnerabilidades cve puertos ssh firewall score",
+    resumen: tr("inicio home tablero"),
+    energia: tr("consumo potencia enchufes kwh watts luz"),
+    facturas: tr("luz tarifa precio factura proyeccion subsidio"),
+    hosts: tr("equipos pc server hub cpu ram temperatura temp"),
+    apps: tr("servicios docker contenedores containers links"),
+    seguridad: tr("security hallazgos findings vulnerabilidades cve puertos ssh firewall score"),
   };
 
   let q = $state("");
@@ -54,7 +55,7 @@
   const all = $derived<Item[]>([
     ...NAV.filter((n) => !n.module || has(n.module)).map((n) => ({
       key: "nav-" + n.id,
-      group: "Secciones",
+      group: tr("Secciones"),
       label: n.label,
       icon: n.icon,
       keys: KEYS[n.id],
@@ -62,20 +63,20 @@
     })),
     {
       key: "nav-settings",
-      group: "Secciones",
+      group: tr("Secciones"),
       label: "Settings",
       icon: Settings,
-      keys: "configuracion ajustes opciones",
+      keys: tr("configuracion ajustes opciones"),
       run: () => go("settings"),
     },
     ...(has("security")
       ? [
-          { key: "sec-checks", group: "Secciones", label: "Seguridad: Checks", icon: ShieldCheck, keys: "security chequeos lo que se miro", run: () => go("seguridad", "checks") },
+          { key: "sec-checks", group: tr("Secciones"), label: tr("Seguridad: Checks"), icon: ShieldCheck, keys: tr("security chequeos lo que se miro"), run: () => go("seguridad", "checks") },
           {
             key: "sec-scan",
-            group: "Secciones",
-            label: "Seguridad: Escanear ahora",
-            hint: security.data?.running ? "Ya está escaneando" : "Corre todos los checks",
+            group: tr("Secciones"),
+            label: tr("Seguridad: Escanear ahora"),
+            hint: security.data?.running ? tr("Ya está escaneando") : tr("Corre todos los checks"),
             icon: security.data?.running ? Shield : RefreshCw,
             keys: "security scan escanear",
             run: () => {
@@ -97,7 +98,7 @@
       key: "app-" + a.id,
       group: "Apps",
       label: a.name,
-      hint: a.url ? a.desc : "Solo accesible desde el server",
+      hint: a.url ? a.desc : tr("Solo accesible desde el server"),
       icon: a.url ? ExternalLink : LayoutGrid,
       external: !!a.url,
       run: () => (a.url ? window.open(a.url, "_blank", "noopener") : go("apps")),
@@ -114,8 +115,8 @@
       key: "theme-" + t.id,
       group: "Theme",
       label: `Theme: ${t.name}`,
-      keys: "tema apariencia colores",
-      hint: t.id === theme.id ? "El actual" : t.desc,
+      keys: tr("tema apariencia colores"),
+      hint: t.id === theme.id ? tr("El actual") : t.desc,
       icon: Palette,
       run: () => setTheme(t.id),
     })),
@@ -165,16 +166,16 @@
 </script>
 
 <div class="scrim" role="presentation" onclick={close} transition:fadeQuick></div>
-<div class="palette" role="dialog" aria-modal="true" aria-label="Buscar" transition:pop>
+<div class="palette" role="dialog" aria-modal="true" aria-label={tr("Buscar")} transition:pop>
   <div class="win prompt">
-    <span class="title">Buscar</span>
+    <span class="title">{tr("Buscar")}</span>
     <span class="caret" aria-hidden="true">&gt;</span>
     <input
       bind:this={input}
       bind:value={q}
       oninput={() => (active = 0)}
       onkeydown={onKey}
-      placeholder="sección, host o app…"
+      placeholder={tr("sección, host o app…")}
       role="combobox"
       aria-expanded="true"
       aria-controls="palette-list"
@@ -183,7 +184,7 @@
     <span class="count">{shown.length}/{all.length}</span>
   </div>
   <div class="win results">
-    <span class="title">Resultados</span>
+    <span class="title">{tr("Resultados")}</span>
     <div class="list" id="palette-list" role="listbox" bind:this={listEl}>
       {#each shown as it, i (it.key)}
         {#if i === 0 || shown[i - 1].group !== it.group}
@@ -204,14 +205,14 @@
           <span class="ic"><it.icon size={14} /></span>
           <span class="label ellipsis">{it.label}</span>
           {#if it.hint}<span class="hint ellipsis">{it.hint}</span>{/if}
-          {#if i === active}<span class="enter"><CornerDownLeft size={12} />{it.external ? "abrir" : "ir"}</span>{/if}
+          {#if i === active}<span class="enter"><CornerDownLeft size={12} />{it.external ? tr("abrir") : tr("ir")}</span>{/if}
         </div>
       {:else}
-        <div class="none"><span class="tilde" aria-hidden="true">~</span>No hay nada que se llame "{q}".</div>
+        <div class="none"><span class="tilde" aria-hidden="true">~</span>{tr("No hay nada que se llame \"{0}\".", q)}</div>
       {/each}
     </div>
     <div class="keys" aria-hidden="true">
-      <span><kbd>↑</kbd><kbd>↓</kbd> moverse</span><span><kbd>Enter</kbd> ir</span><span><kbd>Esc</kbd> cerrar</span>
+      <span><kbd>↑</kbd><kbd>↓</kbd> {tr("moverse")}</span><span><kbd>Enter</kbd> {tr("ir")}</span><span><kbd>Esc</kbd> {tr("cerrar")}</span>
     </div>
   </div>
 </div>

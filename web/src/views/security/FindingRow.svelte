@@ -10,6 +10,7 @@
   import { ago } from "../../lib/format";
   import { linkLabel } from "./common";
   import type { SecurityFinding } from "../../lib/types";
+  import { tr, locale } from "../../lib/i18n";
 
   let {
     f,
@@ -24,14 +25,14 @@
   let busy = $state(false);
   let reasonEl = $state<HTMLTextAreaElement>();
 
-  const when = (ts: number) => `${new Date(ts).toLocaleString("es-AR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })} (${ago(ts, tick.now)})`;
+  const when = (ts: number) => `${new Date(ts).toLocaleString(locale, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })} (${ago(ts, tick.now)})`;
 
   async function copy() {
     try {
       await navigator.clipboard.writeText(f.command ?? "");
-      toast("Copiado");
+      toast(tr("Copiado"));
     } catch {
-      toast("No se pudo copiar: el navegador no dio permiso", "crit", 4000);
+      toast(tr("No se pudo copiar: el navegador no dio permiso"), "crit", 4000);
     }
   }
 
@@ -49,7 +50,7 @@
     try {
       const nf = await post<SecurityFinding>(`/api/security/findings/${encodeURIComponent(f.id)}/accept`, { reason: r });
       accepting = false;
-      toast("Accepted: no cuenta para el score");
+      toast(tr("Accepted: no cuenta para el score"));
       onchanged(nf);
     } catch (err) {
       toast(errText(err), "crit", 5000);
@@ -62,7 +63,7 @@
     busy = true;
     try {
       const nf = await post<SecurityFinding>(`/api/security/findings/${encodeURIComponent(f.id)}/unaccept`);
-      toast("Unaccept: vuelve a contar");
+      toast(tr("Unaccept: vuelve a contar"));
       onchanged(nf);
     } catch (err) {
       toast(errText(err), "crit", 5000);
@@ -91,7 +92,7 @@
       {#if f.state === "accepted"}<span class="chip" title={f.accepted_reason}><Check size={12} /> Accepted</span>
       {:else if f.state === "resolved"}<span class="chip ok">Resolved</span>{/if}
     </span>
-    <span class="seen meta" title="Última vez visto">{f.state === "resolved" && f.resolved_at ? `resolved ${ago(f.resolved_at, tick.now)}` : `visto ${ago(f.last_seen, tick.now)}`}</span>
+    <span class="seen meta" title={tr("Última vez visto")}>{f.state === "resolved" && f.resolved_at ? `resolved ${ago(f.resolved_at, tick.now)}` : tr("visto {0}", ago(f.last_seen, tick.now))}</span>
   </button>
 
   {#if open}
@@ -99,20 +100,20 @@
       <p class="detail prose">{f.detail}</p>
 
       <div class="fix">
-        <h4 class="section-label">Cómo arreglarlo</h4>
+        <h4 class="section-label">{tr("Cómo arreglarlo")}</h4>
         <p class="prose">{f.fix}</p>
         {#if f.command}
           <div class="cmd">
             <pre>{f.command}</pre>
-            <button class="btn sm" type="button" onclick={copy} title="Copiar el comando"><Copy size={13} /> Copiar</button>
+            <button class="btn sm" type="button" onclick={copy} title={tr("Copiar el comando")}><Copy size={13} /> {tr("Copiar")}</button>
           </div>
         {/if}
       </div>
 
       <dl class="kv">
-        <dt>Primera vez</dt>
+        <dt>{tr("Primera vez")}</dt>
         <dd class="num">{when(f.first_seen)}</dd>
-        <dt>Última vez</dt>
+        <dt>{tr("Última vez")}</dt>
         <dd class="num">{when(f.last_seen)}</dd>
         {#if f.state === "resolved" && f.resolved_at}
           <dt>Resolved</dt>
@@ -127,15 +128,15 @@
         <span class="grow"></span>
         {#if f.state === "accepted"}
           <p class="reason prose"><span class="muted">Accepted {f.accepted_at ? ago(f.accepted_at, tick.now) : ""}:</span> {f.accepted_reason}</p>
-          <button class="btn sm" type="button" disabled={busy} onclick={unaccept} title="Que vuelva a contar para el score y a avisar"><Undo2 size={13} /> Unaccept</button>
+          <button class="btn sm" type="button" disabled={busy} onclick={unaccept} title={tr("Que vuelva a contar para el score y a avisar")}><Undo2 size={13} /> Unaccept</button>
         {:else if f.state === "open" && !accepting}
-          <button class="btn sm" type="button" onclick={startAccept} title="Lo sé y lo dejo así: deja de contar para el score">Accept…</button>
+          <button class="btn sm" type="button" onclick={startAccept} title={tr("Lo sé y lo dejo así: deja de contar para el score")}>Accept…</button>
         {/if}
       </div>
 
       {#if accepting}
         <form class="accept field" onsubmit={accept}>
-          <label class="label" for="ar-{f.id}">Motivo del accept <span class="meta">(obligatorio)</span></label>
+          <label class="label" for="ar-{f.id}">{tr("Motivo del accept")} <span class="meta">{tr("(obligatorio)")}</span></label>
           <textarea
             id="ar-{f.id}"
             bind:this={reasonEl}
@@ -148,8 +149,8 @@
           <div class="accept-foot">
             <span class="meta num">{[...reason].length}/{MAX}</span>
             <span class="grow"></span>
-            <button class="btn sm" type="button" onclick={() => (accepting = false)}>Cancelar</button>
-            <button class="btn sm primary" type="submit" disabled={!reason.trim() || busy}>Guardar</button>
+            <button class="btn sm" type="button" onclick={() => (accepting = false)}>{tr("Cancelar")}</button>
+            <button class="btn sm primary" type="submit" disabled={!reason.trim() || busy}>{tr("Guardar")}</button>
           </div>
         </form>
       {/if}
@@ -166,7 +167,7 @@
   }
   .line {
     display: grid;
-    grid-template-columns: 14px 64px minmax(0, 1fr) minmax(0, min(340px, 24%)) 84px 150px;
+    grid-template-columns: 14px 72px minmax(0, 1fr) minmax(0, min(340px, 24%)) 84px 150px;
     align-items: center;
     gap: 10px;
     width: 100%;
@@ -307,7 +308,7 @@
   }
   @media (max-width: 760px) {
     .line {
-      grid-template-columns: 14px 64px minmax(0, 1fr) auto;
+      grid-template-columns: 14px 72px minmax(0, 1fr) auto;
     }
     .where,
     .seen {

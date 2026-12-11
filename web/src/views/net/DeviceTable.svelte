@@ -10,6 +10,7 @@
   import { num } from "../../lib/format";
   import { KINDS, kindIcon, kindLabel, sourceLabel, fold, ipKey, seenText, NEVER_SEEN } from "../../lib/net";
   import type { NetDevice, NetKind } from "../../lib/types";
+  import { tr } from "../../lib/i18n";
 
   let { devices, loading, onopen, onedit }: { devices: NetDevice[]; loading: boolean; onopen: (id: string) => void; onedit: (d: NetDevice) => void } = $props();
 
@@ -22,11 +23,11 @@
   let sort = $state<{ col: Col; asc: boolean }>({ col: "name", asc: true });
 
   const kindOptions = $derived([
-    { value: "", label: "Todos los tipos" },
+    { value: "", label: tr("Todos los tipos") },
     ...KINDS.filter((k) => devices.some((d) => d.kind === k)).map((k) => ({ value: k as string, label: kindLabel(k), hint: String(devices.filter((d) => d.kind === k).length) })),
   ]);
   const sourceOptions = $derived([
-    { value: "", label: "Todas las fuentes" },
+    { value: "", label: tr("Todas las fuentes") },
     ...[...new Set(devices.flatMap((d) => d.sources ?? []))].sort().map((s) => ({ value: s as string, label: sourceLabel(s), hint: String(devices.filter((d) => d.sources?.includes(s)).length) })),
   ]);
 
@@ -76,64 +77,64 @@
 <div class="filters">
   <label class="inbox search">
     <Search size={14} />
-    <input placeholder="Buscar nombre, IP, MAC o fabricante" bind:value={q} aria-label="Buscar equipos" />
+    <input placeholder={tr("Buscar nombre, IP, MAC o fabricante")} bind:value={q} aria-label={tr("Buscar equipos")} />
   </label>
-  <div class="sel"><Select bind:value={kind} options={kindOptions} label="Filtrar por tipo" compact /></div>
-  <div class="sel"><Select bind:value={source} options={sourceOptions} label="Filtrar por fuente" compact /></div>
-  <Seg bind:value={onl} label="Estado" options={[{ value: "all", label: "Todos" }, { value: "on", label: "Online" }, { value: "off", label: "Offline" }]} />
+  <div class="sel"><Select bind:value={kind} options={kindOptions} label={tr("Filtrar por tipo")} compact /></div>
+  <div class="sel"><Select bind:value={source} options={sourceOptions} label={tr("Filtrar por fuente")} compact /></div>
+  <Seg bind:value={onl} label={tr("Estado")} options={[{ value: "all", label: tr("Todos") }, { value: "on", label: "Online" }, { value: "off", label: "Offline" }]} />
   <span class="grow"></span>
-  <Seg bind:value={group} label="Agrupar" options={[{ value: "kind", label: "Por tipo" }, { value: "none", label: "Sin agrupar" }]} />
+  <Seg bind:value={group} label={tr("Agrupar")} options={[{ value: "kind", label: tr("Por tipo") }, { value: "none", label: tr("Sin agrupar") }]} />
 </div>
 
 <section class="panel">
   {#if loading}
     <div class="pad">{#each Array(8) as _, i (i)}<span class="skeleton" style="height: 22px; margin: 6px 0"></span>{/each}</div>
   {:else if !filtered.length}
-    <Empty title="Nada para mostrar" text={devices.length ? "Ningún equipo coincide con los filtros." : "Todavía no hay equipos."} />
+    <Empty title={tr("Nada para mostrar")} text={devices.length ? tr("Ningún equipo coincide con los filtros.") : tr("Todavía no hay equipos.")} />
   {:else}
     <div class="table-wrap">
       <table class="data">
         <thead>
           <tr>
             <th aria-sort={ariaSort("name")}><button class="sort" onclick={() => setSort("name")}>Device {#if sort.col === "name"}{#if sort.asc}<ArrowUp size={11} />{:else}<ArrowDown size={11} />{/if}{/if}</button></th>
-            <th>Estado</th>
-            <th>Tipo</th>
-            <th aria-sort={ariaSort("vendor")}><button class="sort" onclick={() => setSort("vendor")}>Fabricante {#if sort.col === "vendor"}{#if sort.asc}<ArrowUp size={11} />{:else}<ArrowDown size={11} />{/if}{/if}</button></th>
+            <th>{tr("Estado")}</th>
+            <th>{tr("Tipo")}</th>
+            <th aria-sort={ariaSort("vendor")}><button class="sort" onclick={() => setSort("vendor")}>{tr("Fabricante")} {#if sort.col === "vendor"}{#if sort.asc}<ArrowUp size={11} />{:else}<ArrowDown size={11} />{/if}{/if}</button></th>
             <th aria-sort={ariaSort("ip")}><button class="sort" onclick={() => setSort("ip")}>IP {#if sort.col === "ip"}{#if sort.asc}<ArrowUp size={11} />{:else}<ArrowDown size={11} />{/if}{/if}</button></th>
             <th>MAC</th>
-            <th aria-sort={ariaSort("last")}><button class="sort" onclick={() => setSort("last")}>Última vez {#if sort.col === "last"}{#if sort.asc}<ArrowUp size={11} />{:else}<ArrowDown size={11} />{/if}{/if}</button></th>
-            <th>Fuentes</th>
-            <th><span class="sr-only">Editar</span></th>
+            <th aria-sort={ariaSort("last")}><button class="sort" onclick={() => setSort("last")}>{tr("Última vez")} {#if sort.col === "last"}{#if sort.asc}<ArrowUp size={11} />{:else}<ArrowDown size={11} />{/if}{/if}</button></th>
+            <th>{tr("Fuentes")}</th>
+            <th><span class="sr-only">{tr("Editar")}</span></th>
           </tr>
         </thead>
         <tbody>
           {#each groups as g (g.kind)}
             {#if g.kind}
               {@const GI = kindIcon(g.kind)}
-              <tr class="grp"><td colspan="9"><GI size={13} /> {kindLabel(g.kind)} <span class="meta num">{g.rows.filter((d) => d.online).length} de {g.rows.length} online</span></td></tr>
+              <tr class="grp"><td colspan="9"><GI size={13} /> {kindLabel(g.kind)} <span class="meta num">{tr("{0} de {1} online", g.rows.filter((d) => d.online).length, g.rows.length)}</span></td></tr>
             {/if}
             {#each g.rows as d (d.id)}
               {@const Icon = kindIcon(d.kind)}
               <tr class="row" class:off={!d.online} onclick={() => onopen(d.id)}>
                 <td>
                   <div class="namecell">
-                  <button class="name" onclick={(e) => { e.stopPropagation(); onopen(d.id); }} title={d.hostname ? `Nombre en la red: ${d.hostname}` : undefined}>
+                  <button class="name" onclick={(e) => { e.stopPropagation(); onopen(d.id); }} title={d.hostname ? tr("Nombre en la red: {0}", d.hostname) : undefined}>
                     <span class="ic"><Icon size={15} /></span>
                     <span class="ellipsis">{d.name}</span>
-                    {#if d.tailscale && d.net === "lan"}<span class="ts" title="También está en el tailnet"><Cloud size={12} /></span>{/if}
+                    {#if d.tailscale && d.net === "lan"}<span class="ts" title={tr("También está en el tailnet")}><Cloud size={12} /></span>{/if}
                   </button>
-                  {#if d.override}<span class="chip" title="Nombre o tipo puestos a mano">editado</span>{/if}
+                  {#if d.override}<span class="chip" title={tr("Nombre o tipo puestos a mano")}>{tr("editado")}</span>{/if}
                   </div>
                 </td>
                 <td><StateBadge tone={d.online ? "ok" : "off"} label={d.online ? "Online" : "Offline"} /></td>
-                <td class="kind" title={d.override?.kind ? `Puesto a mano. Automático: ${kindLabel(d.auto_kind)}` : d.kind_why}>{kindLabel(d.kind)}</td>
+                <td class="kind" title={d.override?.kind ? tr("Puesto a mano. Automático: {0}", kindLabel(d.auto_kind)) : d.kind_why}>{kindLabel(d.kind)}</td>
                 <td class="ellipsis vendor">{d.vendor ?? ""}</td>
                 <td class="mono">{d.ip ?? ""}{#if (d.ips?.length ?? 0) > 1}<span class="meta" title={d.ips.join("\n")}> +{d.ips.length - 1}</span>{/if}</td>
-                <td class="mono mac">{d.mac ?? ""}{#if (d.macs?.length ?? 0) > 1}<span class="meta" title={`Otras interfaces del mismo equipo:\n${d.macs.slice(1).join("\n")}`}> +{d.macs.length - 1}</span>{/if}{#if d.random_mac}<span class="chip" title="MAC privada (aleatoria): los celulares la cambian cada tanto, así que el fabricante no se sabe y puede aparecer como equipo nuevo.">privada</span>{/if}</td>
-                <td class="meta num" title={d.last_seen ? undefined : NEVER_SEEN}>{d.online ? "ahora" : seenText(d.last_seen, tick.now)}</td>
+                <td class="mono mac">{d.mac ?? ""}{#if (d.macs?.length ?? 0) > 1}<span class="meta" title={tr("Otras interfaces del mismo equipo:\n{0}", d.macs.slice(1).join("\n"))}> +{d.macs.length - 1}</span>{/if}{#if d.random_mac}<span class="chip" title={tr("MAC privada (aleatoria): los celulares la cambian cada tanto, así que el fabricante no se sabe y puede aparecer como equipo nuevo.")}>{tr("privada")}</span>{/if}</td>
+                <td class="meta num" title={d.last_seen ? undefined : NEVER_SEEN}>{d.online ? tr("ahora") : seenText(d.last_seen, tick.now)}</td>
                 <td class="srcs meta" title={(d.sources ?? []).map(sourceLabel).join("\n")}>{(d.sources ?? []).length}</td>
                 <td class="edit">
-                  <button class="icon-btn" title="Editar nombre y tipo" onclick={(e) => { e.stopPropagation(); onedit(d); }}><Pencil size={13} /></button>
+                  <button class="icon-btn" title={tr("Editar nombre y tipo")} onclick={(e) => { e.stopPropagation(); onedit(d); }}><Pencil size={13} /></button>
                 </td>
               </tr>
             {/each}
@@ -141,7 +142,7 @@
         </tbody>
       </table>
     </div>
-    <p class="foot meta">{num(filtered.length)} de {num(devices.length)} equipos. El tráfico de cada equipo no se ve: los equipos de la LAN hablan con internet por el router, no por el server.</p>
+    <p class="foot meta">{tr("{0} de {1} equipos. El tráfico de cada equipo no se ve: los equipos de la LAN hablan con internet por el router, no por el server.", num(filtered.length), num(devices.length))}</p>
   {/if}
 </section>
 

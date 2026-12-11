@@ -24,6 +24,7 @@
   import { bytes, bytesText, rate, rateText, pct, pctText, temp, watts, join, duration, num, toMs, day, hourMin, dayYear, ago, shortCpu } from "../lib/format";
   import { containerStatus, hostStatus, OS_LABEL } from "../lib/status";
   import type { HostDetail, HostFull, HostHistory, HostMetrics, HostRange, Sensor } from "../lib/types";
+  import { tr } from "../lib/i18n";
 
   let { id }: { id: string } = $props();
 
@@ -88,7 +89,7 @@
     const series: { label: string; color: string }[] = [];
     if (hp.some((p) => p.w != null)) {
       ys.push(hp.map((p) => p.w ?? null));
-      series.push({ label: "Enchufe", color: "--s3" });
+      series.push({ label: tr("Enchufe"), color: "--s3" });
     }
     if (hp.some((p) => p.cpu_w != null)) {
       ys.push(hp.map((p) => p.cpu_w));
@@ -106,23 +107,23 @@
   // (Windows) son los que más usan, ya contados dentro de las partes: van en una lista
   // aparte. "commit" y "commit_limit" (Windows) son la memoria comprometida, que no es RAM.
   const RAM_LABEL: Record<string, string> = {
-    so: "Sistema",
+    so: tr("Sistema"),
     contenedores: "Containers",
     docker: "Docker",
-    servicios: "Servicios",
-    sesiones: "Sesiones",
-    procesos: "Procesos",
-    apps: "Programas",
-    otros: "Otros",
-    kernel: "Kernel y resto",
-    modificada: "Modificada",
+    servicios: tr("Servicios"),
+    sesiones: tr("Sesiones"),
+    procesos: tr("Procesos"),
+    apps: tr("Programas"),
+    otros: tr("Otros"),
+    kernel: tr("Kernel y resto"),
+    modificada: tr("Modificada"),
     cache: "Cache",
   };
   const RAM_COLOR: Record<string, string> = { so: "--s1", contenedores: "--s2", docker: "--s3", servicios: "--s1", sesiones: "--s4", procesos: "--s2", apps: "--s3", otros: "--s4", kernel: "--s5", modificada: "--s6", cache: "--s-other" };
   const RAM_HELP: Record<string, string> = {
-    kernel: "Lo que está en uso y no es de un grupo de arriba: kernel, drivers, memoria compartida entre programas.",
-    modificada: "Páginas que hay que escribir al disco antes de poder reusarlas. Cuenta como en uso.",
-    cache: "Caché de disco (en Windows, la lista en espera): no cuenta como en uso y se libera sola.",
+    kernel: tr("Lo que está en uso y no es de un grupo de arriba: kernel, drivers, memoria compartida entre programas."),
+    modificada: tr("Páginas que hay que escribir al disco antes de poder reusarlas. Cuenta como en uso."),
+    cache: tr("Caché de disco (en Windows, la lista en espera): no cuenta como en uso y se libera sola."),
   };
   const ORDER = ["so", "contenedores", "docker", "servicios", "sesiones", "procesos", "apps", "otros", "kernel", "modificada", "cache"];
   const isTop = (k: string) => k.startsWith("unit:") || k.startsWith("proc:");
@@ -141,7 +142,7 @@
     const parts = keys.map((k) => ({ key: k, label: RAM_LABEL[k] ?? k, color: RAM_COLOR[k] ?? "--s7", bytes: ram[k], help: RAM_HELP[k] ?? "" }));
     const used = parts.reduce((a, p) => a + p.bytes, 0);
     const rest = m.ram_total - used;
-    return [...parts, ...(rest > 0 ? [{ key: "libre", label: "Libre", color: "", bytes: rest, help: "" }] : [])];
+    return [...parts, ...(rest > 0 ? [{ key: "libre", label: tr("Libre"), color: "", bytes: rest, help: "" }] : [])];
   });
   const ramTop = $derived(
     Object.entries(detail?.ram ?? {})
@@ -204,11 +205,11 @@
 >
   {#if st}<StateBadge tone={st.tone} label={st.label} />{/if}
   {#if host}<AgentVersion {host} />{/if}
-  {#if has("logs")}<a class="btn sm" href={logsHref(`host:${id}`)}>Ver logs</a>{/if}
+  {#if has("logs")}<a class="btn sm" href={logsHref(`host:${id}`)}>{tr("Ver logs")}</a>{/if}
 </PageHeader>
 
 {#if full.error && !full.data}
-  <Banner text={full.error.includes("404") || full.error.includes("No existe") ? `No hay ningún host "${id}".` : `No se pudo cargar el host: ${full.error}`} retry={full.reload} />
+  <Banner text={full.error.includes("404") || full.error.includes("No existe") ? tr("No hay ningún host \"{0}\".", id) : tr("No se pudo cargar el host: {0}", full.error)} retry={full.reload} />
 {:else}
   <div class="tiles" class:stale={host && !host.online}>
     <StatTile
@@ -219,66 +220,66 @@
       subTitle={detail?.cpu_name || undefined}
       oneLine
     />
-    <StatTile label="RAM" value={m && host?.online ? bytes(m.ram_used) : null} loading={full.loading} sub={m ? `de ${bytesText(m.ram_total)}${m.swap_total ? ` · swap ${bytesText(m.swap_used)}` : ""}` : undefined}>
-      {#if m}<div class="tile-meter"><Meter value={m.ram_used} max={m.ram_total} label="RAM usada" height={4} /></div>{/if}
+    <StatTile label="RAM" value={m && host?.online ? bytes(m.ram_used) : null} loading={full.loading} sub={m ? tr("de {0}{1}", bytesText(m.ram_total), m.swap_total ? ` · swap ${bytesText(m.swap_used)}` : "") : undefined}>
+      {#if m}<div class="tile-meter"><Meter value={m.ram_used} max={m.ram_total} label={tr("RAM usada")} height={4} /></div>{/if}
     </StatTile>
     <StatTile
       label="Temp"
-      help="Temperatura de la CPU o del SoC, la que informa el host. Abajo, la de la GPU si tiene."
+      help={tr("Temperatura de la CPU o del SoC, la que informa el host. Abajo, la de la GPU si tiene.")}
       value={m?.temp_c != null && host?.online ? temp(m.temp_c) : null}
       loading={full.loading}
       sub={[m?.gpu && host?.online ? `GPU ${join(temp(m.gpu.temp_c))}` : "", m?.fan_rpm != null ? `fan ${num(m.fan_rpm)} RPM` : ""].filter(Boolean).join(" · ") || undefined}
     />
     <StatTile
-      label="Potencia"
-      help="Del enchufe del host si tiene; si no, lo que informa el host (CPU y GPU)."
+      label={tr("Potencia")}
+      help={tr("Del enchufe del host si tiene; si no, lo que informa el host (CPU y GPU).")}
       value={host?.online ? watts(host.power_w) : null}
       loading={full.loading}
       sub={m ? [m.cpu_w != null ? `CPU ${join(watts(m.cpu_w))}` : "", m.gpu ? `GPU ${join(watts(m.gpu.power_w))}` : ""].filter(Boolean).join(" · ") || undefined : undefined}
     />
-    <StatTile label="Red RX" value={m && host?.online ? rate(m.net_rx) : null} loading={full.loading} sub={m ? `TX ${rateText(m.net_tx)}` : undefined} />
-    <StatTile label="Disco" value={m ? pct(m.disk_total ? (m.disk_used / m.disk_total) * 100 : null) : null} loading={full.loading} sub={m ? `${bytesText(m.disk_used)} de ${bytesText(m.disk_total)}${root ? ` · ${root.mount}` : ""}` : undefined}>
-      {#if m}<div class="tile-meter"><Meter value={m.disk_used} max={m.disk_total} label="Disco usado" height={4} /></div>{/if}
+    <StatTile label={tr("Red RX")} value={m && host?.online ? rate(m.net_rx) : null} loading={full.loading} sub={m ? `TX ${rateText(m.net_tx)}` : undefined} />
+    <StatTile label={tr("Disco")} value={m ? pct(m.disk_total ? (m.disk_used / m.disk_total) * 100 : null) : null} loading={full.loading} sub={m ? tr("{0} de {1}{2}", bytesText(m.disk_used), bytesText(m.disk_total), root ? ` · ${root.mount}` : "") : undefined}>
+      {#if m}<div class="tile-meter"><Meter value={m.disk_used} max={m.disk_total} label={tr("Disco usado")} height={4} /></div>{/if}
     </StatTile>
   </div>
 
   {#if host && !host.online}
-    <div class="gap"><Banner tone="warn" text="El host no manda datos {host.last_seen ? ago(host.last_seen, tick.now) : 'desde hace un rato'}. Lo que ves es lo último que llegó." /></div>
+    <div class="gap"><Banner tone="warn" text={tr("El host no manda datos {0}. Lo que ves es lo último que llegó.", host.last_seen ? ago(host.last_seen, tick.now) : tr("desde hace un rato"))} /></div>
   {/if}
 
   <section class="panel gap">
     <div class="panel-head">
-      <h2>Historia</h2>
+      <h2>{tr("Historia")}</h2>
       <span class="grow"></span>
-      <Seg bind:value={range} label="Rango de la historia" options={[{ value: "1h", label: "1 h" }, { value: "24h", label: "24 h" }, { value: "7d", label: "7 d" }, { value: "30d", label: "30 d" }, { value: "12m", label: "12 m" }]} />
+      <Seg bind:value={range} label={tr("Rango de la historia")} options={[{ value: "1h", label: "1 h" }, { value: "24h", label: "24 h" }, { value: "7d", label: "7 d" }, { value: "30d", label: "30 d" }, { value: "12m", label: "12 m" }]} />
     </div>
     <div class="panel-body charts">
       {#if history.loading}
         <span class="skeleton" style="height: 180px"></span>
       {:else if history.error && !history.data}
-        <Banner text="No se pudo cargar la historia: {history.error}" retry={history.reload} />
+        <Banner text={tr("No se pudo cargar la historia: {0}", history.error)} retry={history.reload} />
       {:else if hp.length < 2}
         <Empty
-          title="Todavía no hay historia"
+          title={tr("Todavía no hay historia")}
           text={hp.length === 1 && range !== "1h"
-            ? `Hay un solo punto en este rango (${range === "24h" ? "uno cada 10 minutos" : range === "7d" ? "uno por hora" : range === "30d" ? "uno cada 6 horas" : "uno por día"}): el gráfico aparece con el segundo. En 1 h se ve antes.`
-            : "Se guarda un punto por minuto desde que el host empezó a mandar datos."}
+            ? tr("Hay un solo punto en este rango ({0}): el gráfico aparece con el segundo. En 1 h se ve antes.", range === "24h" ? tr("uno cada 10 minutos") : range === "7d" ? tr("uno por hora") : range === "30d" ? tr("uno cada 6 horas") : tr("uno por día"))
+            : tr("Se guarda un punto por minuto desde que el host empezó a mandar datos.")}
         />
       {:else}
         <div>
-          <h3 class="ch">CPU y RAM</h3>
-          <TimeChart label="CPU y RAM en porcentaje" x={hx} ys={[hp.map((p) => p.cpu), hp.map((p) => (p.ram_used != null && p.ram_total ? (p.ram_used / p.ram_total) * 100 : null))]} series={[{ label: "CPU", color: "--s1" }, { label: "RAM", color: "--s2" }]} height={170} yMax={100} fmtY={(v) => num(v)} fmtTip={(v) => pctText(v, 1)} {fmtX} unit="%" />
+          <h3 class="ch">{tr("CPU y RAM")}</h3>
+          <TimeChart label={tr("CPU y RAM en porcentaje")} x={hx} ys={[hp.map((p) => p.cpu), hp.map((p) => (p.ram_used != null && p.ram_total ? (p.ram_used / p.ram_total) * 100 : null))]} series={[{ label: "CPU", color: "--s1" }, { label: "RAM", color: "--s2" }]} height={170} yMax={100} fmtY={(v) => num(v)} fmtTip={(v) => pctText(v, 1)} {fmtX} unit="%" />
         </div>
         {#if tempChart.series.length}
         <div>
           <h3 class="ch">Temp</h3>
-          <TimeChart label="Temperatura de la CPU y de la GPU" x={hx} ys={tempChart.ys} series={tempChart.series} height={170} yMin={20} threshold={{ value: tempWarn, label: `${tempWarn} °C` }} fmtY={(v) => num(v)} fmtTip={(v) => join(temp(v))} {fmtX} unit="°C" />
+          <TimeChart label={tr("Temperatura de la CPU y de la GPU")} x={hx} ys={tempChart.ys} series={tempChart.series} height={170} yMin={20} threshold={{ value: tempWarn, label: `${tempWarn} °C` }} fmtY={(v) => num(v)} fmtTip={(v) => join(temp(v))} {fmtX} unit="°C" />
         </div>
         {/if}
         {#if powerChart.series.length}
         <div>
-          <h3 class="ch">Potencia</h3>
-          <TimeChart label="Potencia del enchufe del host y de CPU y GPU que informa el host" x={hx} ys={powerChart.ys} series={powerChart.series} height={170} fmtY={(v) => num(v)} fmtTip={(v) => join(watts(v))} {fmtX} unit="W" />
+          <h3 class="ch">{tr("Potencia")}</h3>
+          <TimeChart label={tr("Potencia del enchufe del host y de CPU y GPU que informa el host")} x={hx} ys={powerChart.ys} series={powerChart.series} height={170} fmtY={(v) => num(v)} fmtTip={(v) => join(watts(v))} {fmtX} unit="W" />
         </div>
         {/if}
       {/if}
@@ -288,23 +289,23 @@
   {#if !detail}
     <section class="panel gap">
       <Empty
-        title={host?.online ? "Esperando el detalle" : "Sin detalle"}
-        text={host?.online ? "Cores, procesos, discos y containers llegan mientras mirás este host. Si no aparecen en unos segundos, el agente puede ser de una versión vieja." : "El detalle se pide al host mientras lo mirás, y ahora está offline."}
+        title={host?.online ? tr("Esperando el detalle") : tr("Sin detalle")}
+        text={host?.online ? tr("Cores, procesos, discos y containers llegan mientras mirás este host. Si no aparecen en unos segundos, el agente puede ser de una versión vieja.") : tr("El detalle se pide al host mientras lo mirás, y ahora está offline.")}
       />
     </section>
   {:else}
-    {#if detailStale}<div class="gap"><Banner tone="warn" text="El detalle no se actualiza {ago(detailTs, tick.now)}." /></div>{/if}
+    {#if detailStale}<div class="gap"><Banner tone="warn" text={tr("El detalle no se actualiza {0}.", ago(detailTs, tick.now))} /></div>{/if}
     {#snippet disksPanel()}
       <section class="panel">
-        <div class="panel-head"><h2>Discos</h2></div>
+        <div class="panel-head"><h2>{tr("Discos")}</h2></div>
         <div class="table-wrap">
           <table class="data disks">
-            <thead><tr><th>Montaje</th><th>Uso</th><th class="r">Libre</th><th class="r">Read</th><th class="r">Write</th></tr></thead>
+            <thead><tr><th>{tr("Montaje")}</th><th>{tr("Uso")}</th><th class="r">{tr("Libre")}</th><th class="r">Read</th><th class="r">Write</th></tr></thead>
             <tbody>
               {#each detail?.disks ?? [] as d (d.mount)}
                 <tr>
                   <td title="{d.dev} · {d.fs}"><span class="mono">{d.mount}</span> <span class="meta dmeta">{d.dev} · {d.fs}</span></td>
-                  <td class="use"><Meter value={d.used} max={d.total} label="Uso de {d.mount}" height={5} /><span class="num">{pctText(d.total ? (d.used / d.total) * 100 : 0)}</span></td>
+                  <td class="use"><Meter value={d.used} max={d.total} label={tr("Uso de {0}", d.mount)} height={5} /><span class="num">{pctText(d.total ? (d.used / d.total) * 100 : 0)}</span></td>
                   <td class="r">{bytesText(d.total - d.used)}</td>
                   <td class="r">{rateText(d.read)}</td>
                   <td class="r">{rateText(d.write)}</td>
@@ -323,7 +324,7 @@
         <section class="panel">
           <div class="panel-head">
             <h2>Cores</h2>
-            <span class="sub">{detail.cores.length} · el más cargado al {pctText(coreMax)}</span>
+            <span class="sub">{tr("{0} · el más cargado al {1}", detail.cores.length, pctText(coreMax))}</span>
           </div>
           <div class="panel-body cores">
             {#each detail.cores as c, i (i)}
@@ -341,10 +342,10 @@
           <section class="panel">
             <div class="panel-head"><h2>GPU</h2><span class="sub">{g.name}</span></div>
             <div class="panel-body gpu">
-              <div><span class="ml">Uso</span><span class="num mv">{pctText(g.util)}</span><Meter value={g.util} label="Uso de la GPU" height={4} /></div>
-              <div><span class="ml">Memoria</span><span class="num mv">{bytesText(g.mem_used)} <span class="meta">de {bytesText(g.mem_total)}</span></span><Meter value={g.mem_used} max={g.mem_total} label="Memoria de la GPU" height={4} /></div>
+              <div><span class="ml">{tr("Uso")}</span><span class="num mv">{pctText(g.util)}</span><Meter value={g.util} label={tr("Uso de la GPU")} height={4} /></div>
+              <div><span class="ml">{tr("Memoria")}</span><span class="num mv">{bytesText(g.mem_used)} <span class="meta">{tr("de {0}", bytesText(g.mem_total))}</span></span><Meter value={g.mem_used} max={g.mem_total} label={tr("Memoria de la GPU")} height={4} /></div>
               <div><span class="ml">Temp</span><span class="num mv">{join(temp(g.temp_c))}</span></div>
-              <div><span class="ml">Potencia</span><span class="num mv">{join(watts(g.power_w))}</span></div>
+              <div><span class="ml">{tr("Potencia")}</span><span class="num mv">{join(watts(g.power_w))}</span></div>
               {#if g.fan_pct != null}<div><span class="ml">Fan</span><span class="num mv">{pctText(g.fan_pct)}</span></div>{/if}
             </div>
           </section>
@@ -354,12 +355,12 @@
       <div class="col">
         <section class="panel">
           <div class="panel-head">
-            <h2>Memoria</h2>
-            {#if m}<span class="sub">{bytesText(m.ram_used)} de {bytesText(m.ram_total)}</span>{/if}
+            <h2>{tr("Memoria")}</h2>
+            {#if m}<span class="sub">{tr("{0} de {1}", bytesText(m.ram_used), bytesText(m.ram_total))}</span>{/if}
           </div>
           <div class="panel-body">
             {#if ramParts.length && m}
-              <div class="segbar" role="img" aria-label="Uso de la memoria: {ramParts.map((p) => `${p.label} ${bytesText(p.bytes)}`).join(', ')}">
+              <div class="segbar" role="img" aria-label={tr("Uso de la memoria: {0}", ramParts.map((p) => `${p.label} ${bytesText(p.bytes)}`).join(', '))}>
                 {#each ramParts as p (p.key)}
                   <span class="segp" class:free={!p.color} style="flex: {p.bytes} 1 0; {p.color ? `background: var(${p.color})` : ''}" title="{p.label}: {bytesText(p.bytes)}"></span>
                 {/each}
@@ -375,7 +376,7 @@
                 {/each}
               </ul>
               {#if ramTop.length}
-                <h3 class="section-label top-label">Los que más usan</h3>
+                <h3 class="section-label top-label">{tr("Los que más usan")}</h3>
                 <ul class="ram-legend">
                   {#each ramTop as p (p.key)}
                     <li>
@@ -388,12 +389,12 @@
                 </ul>
               {/if}
               {#if commit}
-                <p class="muted commit" title="Memoria que los programas reservaron y Windows garantiza (RAM más archivo de paginación). Si llega al límite, los programas no pueden pedir más.">
-                  Commit: {bytesText(commit.used)}{commit.limit ? ` de ${bytesText(commit.limit)}` : ""}
+                <p class="muted commit" title={tr("Memoria que los programas reservaron y Windows garantiza (RAM más archivo de paginación). Si llega al límite, los programas no pueden pedir más.")}>
+                  Commit: {bytesText(commit.used)}{commit.limit ? tr(" de {0}", bytesText(commit.limit)) : ""}
                 </p>
               {/if}
             {:else}
-              <p class="muted">El host no informa el desglose de la memoria.</p>
+              <p class="muted">{tr("El host no informa el desglose de la memoria.")}</p>
             {/if}
           </div>
         </section>
@@ -403,17 +404,17 @@
 
     <section class="panel gap">
       <div class="panel-head">
-        <h2>Procesos</h2>
-        <span class="sub">{procs.length} de los que más usan</span>
+        <h2>{tr("Procesos")}</h2>
+        <span class="sub">{tr("{0} de los que más usan", procs.length)}</span>
         <span class="grow"></span>
         <label class="inbox filter">
           <Search size={13} />
-          <input placeholder="Nombre, PID o container" bind:value={procQ} aria-label="Filtrar procesos" />
+          <input placeholder={tr("Nombre, PID o container")} bind:value={procQ} aria-label={tr("Filtrar procesos")} />
         </label>
       </div>
       <div class="proc-head" role="row">
         <span>PID</span>
-        <span>Nombre</span>
+        <span>{tr("Nombre")}</span>
         <span>Container</span>
         <button class="sort" class:on={procSort === "cpu"} onclick={() => (procSort = "cpu")} aria-pressed={procSort === "cpu"}>CPU <ArrowDownUp size={11} /></button>
         <button class="sort" class:on={procSort === "rss"} onclick={() => (procSort = "rss")} aria-pressed={procSort === "rss"}>RAM <ArrowDownUp size={11} /></button>
@@ -431,7 +432,7 @@
           {/snippet}
         </VirtualList>
       {:else}
-        <p class="panel-body muted">{procQ ? `Ningún proceso coincide con "${procQ}".` : "El host no informó procesos."}</p>
+        <p class="panel-body muted">{procQ ? tr("Ningún proceso coincide con \"{0}\".", procQ) : tr("El host no informó procesos.")}</p>
       {/if}
     </section>
 
@@ -439,11 +440,11 @@
       <section class="panel gap">
         <div class="panel-head">
           <h2>Containers</h2>
-          <span class="sub">{detail.containers.filter((c) => c.state === "running").length} de {detail.containers.length} running</span>
+          <span class="sub">{tr("{0} de {1} running", detail.containers.filter((c) => c.state === "running").length, detail.containers.length)}</span>
         </div>
         <div class="table-wrap">
           <table class="data">
-            <thead><tr><th>Nombre</th><th>Estado</th><th>Imagen</th><th class="r">CPU</th><th class="r">RAM</th><th class="r">RX</th><th class="r">TX</th><th class="r">Uptime</th></tr></thead>
+            <thead><tr><th>{tr("Nombre")}</th><th>{tr("Estado")}</th><th>{tr("Imagen")}</th><th class="r">CPU</th><th class="r">RAM</th><th class="r">RX</th><th class="r">TX</th><th class="r">Uptime</th></tr></thead>
             <tbody>
               {#each detail.containers as c (c.id)}
                 {@const cs = containerStatus(c.state, c.health)}
@@ -467,7 +468,7 @@
 
     {#if sensorGroups.length}
       <section class="panel gap">
-        <div class="panel-head"><h2>Sensores</h2></div>
+        <div class="panel-head"><h2>{tr("Sensores")}</h2></div>
         <div class="panel-body sensors">
           {#each sensorGroups as g (g.chip)}
             <div class="sgroup">
@@ -479,7 +480,7 @@
                       <td>{s.label}</td>
                       <td class="r">{s.kind === "voltage" ? num(s.value, 2) : num(s.value)} <span class="unit">{s.unit}</span></td>
                       <td class="tone">
-                        {#if s.kind === "temp" && s.value >= tempWarn}<StateBadge tone="warn" label="Alta" />{/if}
+                        {#if s.kind === "temp" && s.value >= tempWarn}<StateBadge tone="warn" label={tr("Alta")} />{/if}
                       </td>
                     </tr>
                   {/each}
@@ -492,10 +493,10 @@
     {/if}
 
     <section class="panel gap">
-      <div class="panel-head"><h2>Interfaces de red</h2></div>
+      <div class="panel-head"><h2>{tr("Interfaces de red")}</h2></div>
       <div class="table-wrap">
         <table class="data">
-          <thead><tr><th>Nombre</th><th>Estado</th><th>IPs</th><th class="r">RX</th><th class="r">TX</th></tr></thead>
+          <thead><tr><th>{tr("Nombre")}</th><th>{tr("Estado")}</th><th>IPs</th><th class="r">RX</th><th class="r">TX</th></tr></thead>
           <tbody>
             {#snippet ifrow(f: (typeof ifaces)[number], sub = false)}
               <tr class:sub>
@@ -512,7 +513,7 @@
                 <td colspan="3">
                   <button class="expander" onclick={() => (showDocker = !showDocker)} aria-expanded={showDocker}>
                     {#if showDocker}<ChevronDown size={14} />{:else}<ChevronRight size={14} />{/if}
-                    {dockerIfaces.length} {dockerIfaces.length === 1 ? "red" : "redes"} de Docker
+                    {tr("{0} {1} de Docker", dockerIfaces.length, dockerIfaces.length === 1 ? "red" : tr("redes"))}
                   </button>
                 </td>
                 <td class="r">{rateText(dockerIfaces.reduce((a, f) => a + f.rx, 0))}</td>

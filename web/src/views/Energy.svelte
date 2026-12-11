@@ -19,6 +19,7 @@
   import { watts, kwh, money, moneyText, join, ago, toMs, num, pctText, clock, day, dayYear, month, hourMin, pointMs } from "../lib/format";
   import { deviceStatus } from "../lib/status";
   import type { Device, PowerHistory, PowerSummary, Range } from "../lib/types";
+  import { tr } from "../lib/i18n";
 
   type R = "live" | Range;
   let device = $state(new URLSearchParams(location.hash.split("?")[1] ?? "").get("d") ?? "");
@@ -29,7 +30,7 @@
   // Barras, la energía por día o por mes; Tabla, la de las barras (o la de las líneas en 24 h y 7 d).
   type View = "line" | "bars" | "table";
   const VIEWS: Record<Range, View[]> = { "24h": ["line", "table"], "7d": ["line", "table"], "30d": ["line", "bars", "table"], "12m": ["line", "bars", "table"] };
-  const VIEW_META = { line: { label: "Líneas", icon: ChartLine }, bars: { label: "Barras", icon: ChartColumn }, table: { label: "Tabla", icon: Table2 } };
+  const VIEW_META = { line: { label: tr("Líneas"), icon: ChartLine }, bars: { label: tr("Barras"), icon: ChartColumn }, table: { label: tr("Tabla"), icon: Table2 } };
   const VIEW_KEY = "sentinel.energy.view";
   function loadViews(): Partial<Record<Range, View>> {
     try {
@@ -74,11 +75,11 @@
   const lineOk = $derived(!!line.data && line.data.range === range && line.data.device === device);
 
   /** Lo que miden los enchufes, todos juntos: no es toda la casa (eso es la factura). */
-  const ALL = "Total medido";
+  const ALL = tr("Total medido");
 
 
   const meta = $derived(devices.data ?? power.meta);
-  const options = $derived([{ value: "", label: ALL, hint: "La suma de los enchufes" }, ...meta.map((d) => ({ value: d.id, label: d.name, hint: d.host_id ? `Enchufe del host ${d.host_id}` : "Enchufe" }))]);
+  const options = $derived([{ value: "", label: ALL, hint: tr("La suma de los enchufes") }, ...meta.map((d) => ({ value: d.id, label: d.name, hint: d.host_id ? tr("Enchufe del host {0}", d.host_id) : tr("Enchufe") }))]);
   const sel = $derived(meta.find((d) => d.id === device));
   const liveDev = $derived(power.devices.find((d) => d.id === device));
   const nowW = $derived(device ? (liveDev && liveDev.state === "ok" ? liveDev.w : null) : power.totalW);
@@ -136,10 +137,10 @@
   // En 30 d y 12 m la línea es el promedio de cada bucket; el máximo (la hora más alta) es una
   // banda tenue del color del total, desde el promedio hasta el máximo.
   const series = $derived.by<ChartSeries[]>(() => {
-    if (isBars) return [{ label: "Energía", color: "--s1" }];
-    const main: ChartSeries[] = [{ label: chart.cpu ? "Total" : "Potencia", color: "--s1", fill: true }];
-    if (chart.max) main.push({ label: chart.cpu ? "Total máx" : "Máx", color: "--s1", band: true });
-    if (chart.cpu) main.push({ label: "CPU", color: "--s2" }, { label: "GPU", color: "--s3" }, { label: "Resto", color: "--s4" });
+    if (isBars) return [{ label: tr("Energía"), color: "--s1" }];
+    const main: ChartSeries[] = [{ label: chart.cpu ? "Total" : tr("Potencia"), color: "--s1", fill: true }];
+    if (chart.max) main.push({ label: chart.cpu ? tr("Total máx") : tr("Máx"), color: "--s1", band: true });
+    if (chart.cpu) main.push({ label: "CPU", color: "--s2" }, { label: "GPU", color: "--s3" }, { label: tr("Resto"), color: "--s4" });
     return main;
   });
   const ys = $derived(isBars ? [hist.kwh] : [chart.w, ...(chart.max ? [chart.max] : []), ...(chart.cpu ? [chart.cpu, chart.gpu ?? [], rest ?? []] : [])]);
@@ -158,11 +159,11 @@
   const fmtX = $derived((ms: number) => (fromLine ? (range === "30d" ? `${day(ms)} ${hourMin(ms)}` : dayYear(ms)) : fmtHist(ms)));
   const rangeLabel = $derived(
     {
-      live: "Últimos 15 minutos, en vivo",
-      "24h": "Últimas 24 horas",
-      "7d": "Últimos 7 días",
-      "30d": fromLine ? "Últimos 30 días, cada 2 h" : "Últimos 30 días, por día",
-      "12m": fromLine ? "Últimos 12 meses, por día" : "Últimos 12 meses, por mes",
+      live: tr("Últimos 15 minutos, en vivo"),
+      "24h": tr("Últimas 24 horas"),
+      "7d": tr("Últimos 7 días"),
+      "30d": fromLine ? tr("Últimos 30 días, cada 2 h") : tr("Últimos 30 días, por día"),
+      "12m": fromLine ? tr("Últimos 12 meses, por día") : tr("Últimos 12 meses, por mes"),
     }[range],
   );
   const loadingChart = $derived(range === "live" ? seed.loading && chart.x.length < 2 : history.loading || (fromLine && !lineOk && !line.error));
@@ -196,11 +197,11 @@
   }
 </script>
 
-<PageHeader title="Energía" sub="Lo que miden los enchufes, en total y por equipo, con su costo. El consumo de toda la casa sale de la factura.">
-  <div class="dev"><Select bind:value={device} {options} label="Equipo o enchufe" /></div>
+<PageHeader title={tr("Energía")} sub={tr("Lo que miden los enchufes, en total y por equipo, con su costo. El consumo de toda la casa sale de la factura.")}>
+  <div class="dev"><Select bind:value={device} {options} label={tr("Equipo o enchufe")} /></div>
   <Seg
     bind:value={range}
-    label="Rango de tiempo"
+    label={tr("Rango de tiempo")}
     options={[
       { value: "live", label: "Live" },
       { value: "24h", label: "24 h" },
@@ -213,42 +214,42 @@
 
 {#if devices.data && devices.data.length === 0}
   <div class="panel">
-    <Empty icon={Plug} title="No hay enchufes configurados" text="Sentinel mide el consumo con enchufes inteligentes Tuya en la red local. Agregá uno con su IP, id y clave local." action="Agregar un enchufe" href={href("settings", "power")} />
+    <Empty icon={Plug} title={tr("No hay enchufes configurados")} text={tr("Sentinel mide el consumo con enchufes inteligentes Tuya en la red local. Agregá uno con su IP, id y clave local.")} action={tr("Agregar un enchufe")} href={href("settings", "power")} />
   </div>
 {:else}
   <div class="tiles">
     <StatTile
-      label="Ahora"
+      label={tr("Ahora")}
       value={power.ready ? watts(nowW) : null}
       loading={!power.ready && !stale}
       {stale}
-      sub={sel && liveDev && liveDev.state !== "ok" ? deviceStatus(liveDev.state).label : device ? sel?.name : `${ALL} (${meta.length} ${meta.length === 1 ? "enchufe" : "enchufes"})`}
-      help={device ? undefined : "La suma de lo que miden los enchufes ahora. No es el consumo de toda la casa: ese sale de la factura."}
+      sub={sel && liveDev && liveDev.state !== "ok" ? deviceStatus(liveDev.state).label : device ? sel?.name : `${ALL} (${meta.length} ${meta.length === 1 ? tr("enchufe") : tr("enchufes")})`}
+      help={device ? undefined : tr("La suma de lo que miden los enchufes ahora. No es el consumo de toda la casa: ese sale de la factura.")}
     />
-    <StatTile label="Hoy" value={today ? kwh(today.kwh) : null} loading={summary.loading} sub={today ? moneyText(today.cost) : undefined} help="Desde las 0 h. El costo usa el precio marginal de la última factura." />
-    <StatTile label="Este mes" value={monthAmt ? kwh(monthAmt.kwh) : null} loading={summary.loading} sub={monthAmt ? moneyText(monthAmt.cost) : undefined} />
+    <StatTile label={tr("Hoy")} value={today ? kwh(today.kwh) : null} loading={summary.loading} sub={today ? moneyText(today.cost) : undefined} help={tr("Desde las 0 h. El costo usa el precio marginal de la última factura.")} />
+    <StatTile label={tr("Este mes")} value={monthAmt ? kwh(monthAmt.kwh) : null} loading={summary.loading} sub={monthAmt ? moneyText(monthAmt.cost) : undefined} />
     {#if !device}
       <StatTile
-        label="Proyección del mes"
-        help="Lo que midieron los enchufes hasta hoy, llevado a los días que tiene el mes. No es la próxima factura: esa incluye toda la casa, cargos fijos e impuestos (Resumen y Facturas)."
+        label={tr("Proyección del mes")}
+        help={tr("Lo que midieron los enchufes hasta hoy, llevado a los días que tiene el mes. No es la próxima factura: esa incluye toda la casa, cargos fijos e impuestos (Resumen y Facturas).")}
         value={summary.data ? (summary.data.forecast.cost != null ? money(summary.data.forecast.cost) : kwh(summary.data.forecast.kwh)) : null}
         prefix={summary.data?.forecast.cost != null}
         loading={summary.loading}
-        sub={summary.data ? (summary.data.forecast.cost != null ? `${join(kwh(summary.data.forecast.kwh))} · solo lo medido` : "Sin precio: falta cargar una factura") : undefined}
+        sub={summary.data ? (summary.data.forecast.cost != null ? tr("{0} · solo lo medido", join(kwh(summary.data.forecast.kwh))) : tr("Sin precio: falta cargar una factura")) : undefined}
       />
     {:else}
       <StatTile
-        label="Parte del consumo del mes"
+        label={tr("Parte del consumo del mes")}
         value={monthAmt && summary.data ? { v: num(summary.data.month.total.kwh ? (monthAmt.kwh / summary.data.month.total.kwh) * 100 : 0), u: "%" } : null}
         loading={summary.loading}
-        sub={summary.data ? `de ${join(kwh(summary.data.month.total.kwh))} medidos` : undefined}
+        sub={summary.data ? tr("de {0} medidos", join(kwh(summary.data.month.total.kwh))) : undefined}
       />
     {/if}
   </div>
 
   <section class="panel chart-panel">
     <div class="panel-head">
-      <h2>{isBars ? "Energía" : "Potencia"} · {sel?.name ?? ALL}</h2>
+      <h2>{isBars ? tr("Energía") : tr("Potencia")} · {sel?.name ?? ALL}</h2>
       <span class="sub">{rangeLabel}</span>
       <span class="grow"></span>
       {#if rangeTotal}
@@ -260,8 +261,8 @@
         <button
           class="btn sm ghost"
           onclick={cycleView}
-          aria-label="Cambiar a la vista {VIEW_META[nextView].label}"
-          title="Vista: {VIEW_META[view].label} ({all.indexOf(view) + 1} de {all.length}). Pasa a {VIEW_META[nextView].label}."
+          aria-label={tr("Cambiar a la vista {0}", VIEW_META[nextView].label)}
+          title={tr("Vista: {0} ({1} de {2}). Pasa a {3}.", VIEW_META[view].label, all.indexOf(view) + 1, all.length, VIEW_META[nextView].label)}
         >
           <NextIcon size={14} />
           {VIEW_META[nextView].label}
@@ -270,19 +271,19 @@
     </div>
     <div class="panel-body">
       {#if chartErr}
-        <div class="gap"><Banner text="No se pudo cargar la historia: {chartErr}" retry={history.error ? history.reload : line.reload} /></div>
+        <div class="gap"><Banner text={tr("No se pudo cargar la historia: {0}", chartErr)} retry={history.error ? history.reload : line.reload} /></div>
       {/if}
       {#if loadingChart}
         <span class="skeleton" style="height: 260px"></span>
       {:else if (view === "table" ? hist.x.length : chart.x.length) < 2}
         <Empty
-          title={range === "live" ? "Juntando datos" : "Sin datos en este rango"}
-          text={range === "live" ? "No hay mediciones de los últimos 15 minutos. Llega un dato cada pocos segundos." : "Todavía no hay mediciones guardadas para este equipo en este rango."}
+          title={range === "live" ? tr("Juntando datos") : tr("Sin datos en este rango")}
+          text={range === "live" ? tr("No hay mediciones de los últimos 15 minutos. Llega un dato cada pocos segundos.") : tr("Todavía no hay mediciones guardadas para este equipo en este rango.")}
         />
       {:else if view === "table"}
         <div class="table-wrap" style="max-height: 320px">
           <table class="data">
-            <thead><tr><th>Fecha</th><th class="r">Potencia media</th><th class="r">Energía</th><th class="r">Costo</th></tr></thead>
+            <thead><tr><th>{tr("Fecha")}</th><th class="r">{tr("Potencia media")}</th><th class="r">{tr("Energía")}</th><th class="r">{tr("Costo")}</th></tr></thead>
             <tbody>
               {#each hist.x as t, i (t)}
                 <tr><td>{fmtHist(t)}</td><td class="r">{join(watts(hist.w[i]))}</td><td class="r">{join(kwh(hist.kwh[i]))}</td><td class="r">{moneyText(hist.cost[i])}</td></tr>
@@ -293,7 +294,7 @@
       {:else}
         <div class:busy={busyChart}>
           <TimeChart
-            label="{isBars ? 'Energía' : 'Potencia'} de {sel?.name ?? 'los enchufes, sumados'}: {rangeLabel}"
+            label={tr("{0} de {1}: {2}", isBars ? tr("Energía") : tr("Potencia"), sel?.name ?? tr("los enchufes, sumados"), rangeLabel)}
             x={isBars ? hist.x : chart.x}
             {ys}
             {series}
@@ -312,33 +313,33 @@
 
   <section class="panel">
     <div class="panel-head">
-      <h2>Por equipo</h2>
-      <span class="sub">hoy y en lo que va del mes</span>
+      <h2>{tr("Por equipo")}</h2>
+      <span class="sub">{tr("hoy y en lo que va del mes")}</span>
     </div>
     {#if summary.loading}
       <div class="panel-body"><span class="skeleton" style="height: 160px"></span></div>
     {:else if summary.error && !summary.data}
-      <div class="panel-body"><Banner text="No se pudo cargar el resumen: {summary.error}" retry={summary.reload} /></div>
+      <div class="panel-body"><Banner text={tr("No se pudo cargar el resumen: {0}", summary.error)} retry={summary.reload} /></div>
     {:else}
       <div class="table-wrap">
         <table class="data">
           <thead>
             <tr>
-              <th>Equipo</th>
-              <th>Estado</th>
-              <th class="r">Ahora</th>
-              <th class="r">Hoy</th>
-              <th class="r">Hoy $</th>
-              <th class="r">Mes</th>
-              <th class="r">Mes $</th>
-              <th>Parte del mes</th>
+              <th>{tr("Equipo")}</th>
+              <th>{tr("Estado")}</th>
+              <th class="r">{tr("Ahora")}</th>
+              <th class="r">{tr("Hoy")}</th>
+              <th class="r">{tr("Hoy $")}</th>
+              <th class="r">{tr("Mes")}</th>
+              <th class="r">{tr("Mes $")}</th>
+              <th>{tr("Parte del mes")}</th>
             </tr>
           </thead>
           <tbody>
             {#each rows as r (r.id)}
               {@const st = deviceStatus(r.state)}
               <tr class:selected={r.id === device}>
-                <td><button class="linklike" onclick={() => pick(r.id)} title="Ver {r.name} en el gráfico">{r.name}</button>{#if r.kind === "host"}<span class="meta"> · estimado</span>{/if}</td>
+                <td><button class="linklike" onclick={() => pick(r.id)} title={tr("Ver {0} en el gráfico", r.name)}>{r.name}</button>{#if r.kind === "host"}<span class="meta"> {tr("· estimado")}</span>{/if}</td>
                 <td><StateBadge tone={st.tone} label={st.label} /></td>
                 <td class="r">{join(watts(r.w))}</td>
                 <td class="r">{join(kwh(r.today.kwh))}</td>
@@ -355,7 +356,7 @@
           {#if summary.data}
             <tfoot>
               <tr>
-                <td colspan="3" title="La suma de los enchufes. El consumo de toda la casa sale de la factura.">{ALL}</td>
+                <td colspan="3" title={tr("La suma de los enchufes. El consumo de toda la casa sale de la factura.")}>{ALL}</td>
                 <td class="r">{join(kwh(summary.data.today.total.kwh))}</td>
                 <td class="r">{moneyText(summary.data.today.total.cost)}</td>
                 <td class="r">{join(kwh(summary.data.month.total.kwh))}</td>

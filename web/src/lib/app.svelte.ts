@@ -1,6 +1,7 @@
 // Estado general: /api/core/info (versión, host, módulos) y qué secciones hay.
 import { get, errText } from "./api";
 import type { Info } from "./types";
+import { syncLang } from "./i18n";
 
 export const app = $state({
   info: null as Info | null,
@@ -15,6 +16,7 @@ export async function loadInfo() {
   try {
     app.info = await get<Info>("/api/core/info");
     app.error = "";
+    syncLang(app.info.lang);
   } catch (e) {
     app.error = errText(e);
   }

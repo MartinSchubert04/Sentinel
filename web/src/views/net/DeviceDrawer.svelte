@@ -18,6 +18,7 @@
   import { ago, bytesText, rateText, dayYear, hourMin, num, day } from "../../lib/format";
   import { kindIcon, kindLabel, sourceLabel, NAME_FROM, endpointName, attrText, hourly, seenText, NEVER_SEEN } from "../../lib/net";
   import type { NetDevice, NetDeviceDetail, NetEndpoint } from "../../lib/types";
+  import { tr } from "../../lib/i18n";
 
   let {
     id,
@@ -43,9 +44,9 @@
     try {
       scanned = await post<NetDevice>(`/api/net/device/${encodeURIComponent(id)}/scan`);
       onsaved(scanned);
-      toast(`Escaneo terminado: ${scanned.ports.length} ${scanned.ports.length === 1 ? "puerto abierto" : "puertos abiertos"}`);
+      toast(tr("Escaneo terminado: {0} {1}", scanned.ports.length, scanned.ports.length === 1 ? tr("puerto abierto") : tr("puertos abiertos")));
     } catch (e) {
-      toast(`No se pudo escanear: ${errText(e)}`, "crit");
+      toast(tr("No se pudo escanear: {0}", errText(e)), "crit");
     } finally {
       scanning = false;
     }
@@ -74,26 +75,26 @@
   const other = (e: NetEndpoint) => (e.kind === "device" && e.device_id ? (devices.get(e.device_id)?.name ?? endpointName(e)) : endpointName(e));
 
   const HA_ATTR: Record<string, string> = {
-    connection: "Conexión",
-    connection_type: "Conexión",
-    band: "Banda",
-    ssid: "Red Wi-Fi",
-    signal: "Señal",
-    signal_strength: "Señal",
-    rssi: "Señal (RSSI)",
+    connection: tr("Conexión"),
+    connection_type: tr("Conexión"),
+    band: tr("Banda"),
+    ssid: tr("Red Wi-Fi"),
+    signal: tr("Señal"),
+    signal_strength: tr("Señal"),
+    rssi: tr("Señal (RSSI)"),
     up_speed: "Up",
     down_speed: "Down",
-    tx_rate: "Velocidad de enlace (envío)",
-    rx_rate: "Velocidad de enlace (recepción)",
-    online_time: "Tiempo conectado",
-    traffic_usage: "Tráfico",
+    tx_rate: tr("Velocidad de enlace (envío)"),
+    rx_rate: tr("Velocidad de enlace (recepción)"),
+    online_time: tr("Tiempo conectado"),
+    traffic_usage: tr("Tráfico"),
   };
   const VALUE: Record<string, string> = { wired: "Cable", wireless: "Wi-Fi", wifi: "Wi-Fi", ethernet: "Cable" };
 </script>
 
 <Drawer title={d?.name ?? "Device"} {onclose} width={720}>
   {#if !d}
-    {#if det.error}<Banner text="No se pudo cargar el equipo: {det.error}" retry={det.reload} />{:else}<span class="skeleton" style="height: 200px"></span>{/if}
+    {#if det.error}<Banner text={tr("No se pudo cargar el equipo: {0}", det.error)} retry={det.reload} />{:else}<span class="skeleton" style="height: 200px"></span>{/if}
   {:else}
     {@const Icon = kindIcon(d.kind)}
     <div class="head">
@@ -101,13 +102,13 @@
       <div class="titles">
         <div class="row1">
           <StateBadge tone={d.online ? "ok" : "off"} label={d.online ? "Online" : d.last_seen ? `Offline ${ago(d.last_seen, tick.now)}` : "Offline"} />
-          <span class="meta">{kindLabel(d.kind)}{d.override?.kind ? " (puesto a mano)" : ""}</span>
-          {#if d.gateway}<span class="chip">puerta de enlace</span>{/if}
-          {#if d.self}<span class="chip">este server</span>{/if}
+          <span class="meta">{kindLabel(d.kind)}{d.override?.kind ? tr(" (puesto a mano)") : ""}</span>
+          {#if d.gateway}<span class="chip">{tr("puerta de enlace")}</span>{/if}
+          {#if d.self}<span class="chip">{tr("este server")}</span>{/if}
         </div>
-        <span class="meta why">{d.override?.kind ? `Automático: ${kindLabel(d.auto_kind)}. ` : ""}Por qué: {d.kind_why || "sin pistas"}.</span>
+        <span class="meta why">{tr("{0}Por qué: {1}.", d.override?.kind ? tr("Automático: {0}. ", kindLabel(d.auto_kind)) : "", d.kind_why || tr("sin pistas"))}</span>
       </div>
-      <button class="btn sm" onclick={() => (editing = !editing)} aria-expanded={editing}><Pencil size={13} /> Editar</button>
+      <button class="btn sm" onclick={() => (editing = !editing)} aria-expanded={editing}><Pencil size={13} /> {tr("Editar")}</button>
     </div>
 
     {#if editing}
@@ -117,18 +118,18 @@
     {/if}
 
     <section>
-      <h3 class="section-label">Datos</h3>
+      <h3 class="section-label">{tr("Datos")}</h3>
       <dl class="kv">
         <dt>IP</dt><dd class="mono">{d.ips.length ? d.ips.join(" · ") : "—"}</dd>
-        <dt>MAC</dt><dd class="mono">{d.mac ?? "—"}{#if d.random_mac}<span class="chip" title="Bit de administración local: los celulares usan MAC privadas y la cambian cada tanto.">privada</span>{/if}</dd>
-        {#if (d.macs?.length ?? 0) > 1}<dt>Otras interfaces</dt><dd class="mono" title="El mismo equipo visto con otra placa de red (por ejemplo la Wi-Fi): mismo nombre que un host de Sentinel o que el equipo de la misma IP.">{d.macs.slice(1).join(" · ")}</dd>{/if}
-        <dt>Fabricante</dt><dd>{d.vendor || (d.random_mac ? "No se sabe (MAC privada)" : "—")}</dd>
-        <dt>Nombre en la red</dt><dd class="mono">{d.hostname ?? "—"}</dd>
-        <dt>Nombre</dt><dd>{d.name}<span class="meta"> · {d.override?.name ? "puesto a mano" : `sale de ${NAME_FROM[d.name_from] ?? d.name_from}`}</span></dd>
-        <dt>Visto por primera vez</dt><dd>{dayYear(d.first_seen)} {hourMin(d.first_seen)}</dd>
-        <dt>Última vez</dt><dd title={d.last_seen ? undefined : NEVER_SEEN}>{d.last_seen ? seenText(d.last_seen, tick.now) : "— (ninguna fuente lo vio desde que Sentinel mira la red)"}</dd>
-        <dt>Fuentes</dt><dd>{d.sources.map(sourceLabel).join(", ") || "—"}</dd>
-        {#if d.host_id}<dt>Sentinel</dt><dd><a href={href("hosts", d.host_id)}>Ver en Hosts <ExternalLink size={11} /></a></dd>{/if}
+        <dt>MAC</dt><dd class="mono">{d.mac ?? "—"}{#if d.random_mac}<span class="chip" title={tr("Bit de administración local: los celulares usan MAC privadas y la cambian cada tanto.")}>{tr("privada")}</span>{/if}</dd>
+        {#if (d.macs?.length ?? 0) > 1}<dt>{tr("Otras interfaces")}</dt><dd class="mono" title={tr("El mismo equipo visto con otra placa de red (por ejemplo la Wi-Fi): mismo nombre que un host de Sentinel o que el equipo de la misma IP.")}>{d.macs.slice(1).join(" · ")}</dd>{/if}
+        <dt>{tr("Fabricante")}</dt><dd>{d.vendor || (d.random_mac ? tr("No se sabe (MAC privada)") : "—")}</dd>
+        <dt>{tr("Nombre en la red")}</dt><dd class="mono">{d.hostname ?? "—"}</dd>
+        <dt>{tr("Nombre")}</dt><dd>{d.name}<span class="meta"> · {d.override?.name ? tr("puesto a mano") : tr("sale de {0}", NAME_FROM[d.name_from] ?? d.name_from)}</span></dd>
+        <dt>{tr("Visto por primera vez")}</dt><dd>{dayYear(d.first_seen)} {hourMin(d.first_seen)}</dd>
+        <dt>{tr("Última vez")}</dt><dd title={d.last_seen ? undefined : NEVER_SEEN}>{d.last_seen ? seenText(d.last_seen, tick.now) : tr("— (ninguna fuente lo vio desde que Sentinel mira la red)")}</dd>
+        <dt>{tr("Fuentes")}</dt><dd>{d.sources.map(sourceLabel).join(", ") || "—"}</dd>
+        {#if d.host_id}<dt>Sentinel</dt><dd><a href={href("hosts", d.host_id)}>{tr("Ver en Hosts")} <ExternalLink size={11} /></a></dd>{/if}
       </dl>
     </section>
 
@@ -137,14 +138,14 @@
       <section>
         <h3 class="section-label"><Cloud size={12} /> Tailscale</h3>
         <dl class="kv">
-          <dt>Estado</dt><dd><StateBadge tone={t.online ? "ok" : "off"} label={t.online ? "Online en el tailnet" : "Offline en el tailnet"} /></dd>
-          <dt>Nombre</dt><dd class="mono">{t.dns_name || t.host_name}</dd>
-          <dt>Sistema</dt><dd>{t.os || "—"}</dd>
+          <dt>{tr("Estado")}</dt><dd><StateBadge tone={t.online ? "ok" : "off"} label={t.online ? tr("Online en el tailnet") : tr("Offline en el tailnet")} /></dd>
+          <dt>{tr("Nombre")}</dt><dd class="mono">{t.dns_name || t.host_name}</dd>
+          <dt>{tr("Sistema")}</dt><dd>{t.os || "—"}</dd>
           <dt>IPs</dt><dd class="mono">{t.ips.join(" · ")}</dd>
-          <dt>Camino</dt><dd>{t.self ? "Es este server" : t.direct ? "Directo" : t.relay ? `Por el relay ${t.relay}` : "—"}</dd>
-          {#if t.exit_node || t.exit_node_option}<dt>Exit node</dt><dd>{t.exit_node ? "El server sale a internet por este equipo" : "Se ofrece como exit node"}</dd>{/if}
-          {#if !t.self}<dt>Tráfico con el server</dt><dd class="num">recibido {bytesText(t.rx_bytes)} · enviado {bytesText(t.tx_bytes)}</dd>{/if}
-          {#if t.last_seen && !t.online}<dt>Visto en el tailnet</dt><dd>{ago(t.last_seen, tick.now)}</dd>{/if}
+          <dt>{tr("Camino")}</dt><dd>{t.self ? tr("Es este server") : t.direct ? tr("Directo") : t.relay ? tr("Por el relay {0}", t.relay) : "—"}</dd>
+          {#if t.exit_node || t.exit_node_option}<dt>Exit node</dt><dd>{t.exit_node ? tr("El server sale a internet por este equipo") : tr("Se ofrece como exit node")}</dd>{/if}
+          {#if !t.self}<dt>{tr("Tráfico con el server")}</dt><dd class="num">{tr("recibido {0} · enviado {1}", bytesText(t.rx_bytes), bytesText(t.tx_bytes))}</dd>{/if}
+          {#if t.last_seen && !t.online}<dt>{tr("Visto en el tailnet")}</dt><dd>{ago(t.last_seen, tick.now)}</dd>{/if}
         </dl>
       </section>
     {/if}
@@ -152,30 +153,30 @@
     {#if d.ha}
       {@const attrs = Object.entries(d.ha.attrs ?? {}).filter(([k, v]) => HA_ATTR[k] && attrText(v))}
       <section>
-        <h3 class="section-label">Router (por Home Assistant)</h3>
+        <h3 class="section-label">{tr("Router (por Home Assistant)")}</h3>
         <dl class="kv">
-          <dt>Entidad</dt><dd class="mono">{d.ha.entity_id}</dd>
-          <dt>Estado</dt><dd>{d.ha.state === "home" ? "Conectado al router" : d.ha.state === "not_home" ? "No está en el router" : d.ha.state}</dd>
+          <dt>{tr("Entidad")}</dt><dd class="mono">{d.ha.entity_id}</dd>
+          <dt>{tr("Estado")}</dt><dd>{d.ha.state === "home" ? tr("Conectado al router") : d.ha.state === "not_home" ? tr("No está en el router") : d.ha.state}</dd>
           {#each attrs as [k, v] (k)}<dt>{HA_ATTR[k]}</dt><dd class="num">{VALUE[String(v).toLowerCase()] ?? attrText(v)}</dd>{/each}
         </dl>
-        {#if attrs.some(([k]) => k === "up_speed" || k === "down_speed")}<p class="meta small">Velocidades según el router, como las publica la integración en Home Assistant.</p>{/if}
+        {#if attrs.some(([k]) => k === "up_speed" || k === "down_speed")}<p class="meta small">{tr("Velocidades según el router, como las publica la integración en Home Assistant.")}</p>{/if}
       </section>
     {/if}
 
     <section>
-      <h3 class="section-label">Online en los últimos 7 días</h3>
+      <h3 class="section-label">{tr("Online en los últimos 7 días")}</h3>
       {#if x}
-        <div class="pres" role="img" aria-label="Presencia por hora en los últimos 7 días">
+        <div class="pres" role="img" aria-label={tr("Presencia por hora en los últimos 7 días")}>
           <span></span>
           {#each [0, 6, 12, 18] as h (h)}<span class="hh" style="grid-column: {h + 2} / span 6">{h} h</span>{/each}
           {#each grid as r (r.day)}
             <span class="dname meta">{day(r.day)}</span>
             {#each r.cells as c (c.t)}
-              <span class="cell" class:future={c.v == null} style={c.v ? `--v: ${0.25 + c.v * 0.75}` : undefined} title={c.v == null ? "" : `${day(c.t)} ${hourMin(c.t)}: ${c.v ? `${num(c.v * 60)} min conectado` : "sin registro"}`}></span>
+              <span class="cell" class:future={c.v == null} style={c.v ? `--v: ${0.25 + c.v * 0.75}` : undefined} title={c.v == null ? "" : `${day(c.t)} ${hourMin(c.t)}: ${c.v ? tr("{0} min conectado", num(c.v * 60)) : tr("sin registro")}`}></span>
             {/each}
           {/each}
         </div>
-        <p class="meta small">Cada cuadrito es una hora; más intenso, más tiempo conectado (de a 10 minutos). Vacío: no hubo señal.</p>
+        <p class="meta small">{tr("Cada cuadrito es una hora; más intenso, más tiempo conectado (de a 10 minutos). Vacío: no hubo señal.")}</p>
       {:else}
         <span class="skeleton" style="height: 120px"></span>
       {/if}
@@ -183,29 +184,29 @@
 
     {#if d.net === "lan"}
       <section>
-        <h3 class="section-label">DNS en 24 h{#if x?.dns_from} <span class="since">· desde las {hourMin(x.dns_from)}</span>{/if}</h3>
+        <h3 class="section-label">{tr("DNS en 24 h")}{#if x?.dns_from} <span class="since">{tr("· desde las {0}", hourMin(x.dns_from))}</span>{/if}</h3>
         {#if x?.dns_error}<Banner tone="warn" text={x.dns_error} />{/if}
         {#if x && (x.dns_hours.length || x.queries.length)}
-          <p class="meta small num">{num(dnsTotal.q)} consultas, {num(dnsTotal.b)} bloqueadas{x.dns_from ? ` desde las ${hourMin(x.dns_from)} (cuando Sentinel empezó a leer el registro de AdGuard)` : ""}. Los dominios y las últimas consultas salen de las que Sentinel ya leyó.</p>
+          <p class="meta small num">{tr("{0} consultas, {1} bloqueadas{2}. Los dominios y las últimas consultas salen de las que Sentinel ya leyó.", num(dnsTotal.q), num(dnsTotal.b), x.dns_from ? tr(" desde las {0} (cuando Sentinel empezó a leer el registro de AdGuard)", hourMin(x.dns_from)) : "")}</p>
           {#if x.dns_hours.length}
-            <TimeChart label="Consultas DNS por hora de este equipo" kind="bars" x={dns.x} ys={[dns.y]} series={[{ label: "Consultas", color: "--s1" }]} height={130} fmtY={(v) => num(v)} fmtTip={(v) => `${num(v)} consultas`} fmtX={(ms) => hourMin(ms)} />
+            <TimeChart label={tr("Consultas DNS por hora de este equipo")} kind="bars" x={dns.x} ys={[dns.y]} series={[{ label: tr("Consultas"), color: "--s1" }]} height={130} fmtY={(v) => num(v)} fmtTip={(v) => tr("{0} consultas", num(v))} fmtX={(ms) => hourMin(ms)} />
           {/if}
           <div class="two">
-            <div><h4>Más pedidos</h4><BarList label="Dominios más pedidos" items={x.top_domains.map((t) => ({ label: t.domain, n: t.n }))} empty="Sin consultas." /></div>
-            <div><h4>Bloqueados</h4><BarList label="Dominios bloqueados" items={x.top_blocked.map((t) => ({ label: t.domain, n: t.n }))} empty="Nada bloqueado." /></div>
+            <div><h4>{tr("Más pedidos")}</h4><BarList label={tr("Dominios más pedidos")} items={x.top_domains.map((t) => ({ label: t.domain, n: t.n }))} empty={tr("Sin consultas.")} /></div>
+            <div><h4>{tr("Bloqueados")}</h4><BarList label={tr("Dominios bloqueados")} items={x.top_blocked.map((t) => ({ label: t.domain, n: t.n }))} empty={tr("Nada bloqueado.")} /></div>
           </div>
           {#if x.queries.length}
-            <h4>Últimas consultas</h4>
+            <h4>{tr("Últimas consultas")}</h4>
             <QueryTable queries={x.queries.slice(0, 30)} {devices} showClient={false} />
           {/if}
         {:else if x && !x.dns_error}
-          <p class="meta small">Sin consultas DNS de este equipo: o no hay AdGuard (Settings → Red) o el equipo usa otro DNS.</p>
+          <p class="meta small">{tr("Sin consultas DNS de este equipo: o no hay AdGuard (Settings → Red) o el equipo usa otro DNS.")}</p>
         {/if}
       </section>
     {/if}
 
     <section>
-      <h3 class="section-label">Conexiones que pasan por el server</h3>
+      <h3 class="section-label">{tr("Conexiones que pasan por el server")}</h3>
       {#if x?.conns.length}
         <ul class="conns">
           {#each x.conns.slice(0, 30) as c, i (i)}
@@ -218,7 +219,7 @@
           {/each}
         </ul>
       {:else if x}
-        <p class="meta small">Ninguna ahora. Solo se ve lo que este equipo habla con el server (o a través de él): el resto de su tráfico va por el router.</p>
+        <p class="meta small">{tr("Ninguna ahora. Solo se ve lo que este equipo habla con el server (o a través de él): el resto de su tráfico va por el router.")}</p>
       {/if}
     </section>
 
@@ -227,8 +228,8 @@
         <h3 class="section-label">Open ports</h3>
         <span class="grow"></span>
         {#if d.ip}
-          <button class="btn sm" onclick={scan} disabled={scanning} title="Corre nmap contra este equipo (los 100 puertos más comunes). Tarda hasta un minuto y es solo a pedido: Sentinel nunca escanea puertos solo.">
-            <Radar size={13} /> {scanning ? "Escaneando… (hasta 1 min)" : portsAt ? "Volver a escanear" : "Port scan"}
+          <button class="btn sm" onclick={scan} disabled={scanning} title={tr("Corre nmap contra este equipo (los 100 puertos más comunes). Tarda hasta un minuto y es solo a pedido: Sentinel nunca escanea puertos solo.")}>
+            <Radar size={13} /> {scanning ? tr("Escaneando… (hasta 1 min)") : portsAt ? tr("Volver a escanear") : "Port scan"}
           </button>
         {/if}
       </div>
@@ -238,11 +239,11 @@
             {#each ports as p (p.proto + p.port)}<li><span class="mono">{p.port}/{p.proto}</span> <span class="meta">{p.service ?? ""}</span></li>{/each}
           </ul>
         {:else}
-          <p class="meta small">Ninguno abierto entre los 100 más comunes.</p>
+          <p class="meta small">{tr("Ninguno abierto entre los 100 más comunes.")}</p>
         {/if}
-        <p class="meta small">Escaneado {ago(portsAt, tick.now)}. Los puertos ayudan a saber el tipo (impresora, cámara, tele...).</p>
+        <p class="meta small">{tr("Escaneado {0}. Los puertos ayudan a saber el tipo (impresora, cámara, tele...).", ago(portsAt, tick.now))}</p>
       {:else}
-        <p class="meta small">Nunca se escaneó. El escaneo es a pedido y solo mira los 100 puertos más comunes.</p>
+        <p class="meta small">{tr("Nunca se escaneó. El escaneo es a pedido y solo mira los 100 puertos más comunes.")}</p>
       {/if}
     </section>
   {/if}

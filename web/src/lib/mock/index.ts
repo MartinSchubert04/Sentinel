@@ -563,8 +563,12 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
   await wait(p === "/api/billing/parse" ? 1100 : 80 + Math.random() * 180);
 
   // core
-  if (p === "/api/core/info") return json(D.info);
-  if (p === "/api/core/settings" && method === "GET") return json(D.settings);
+  // El idioma lo elige la página (?lang= o Settings → General): el mock dice que es ese.
+  if (p === "/api/core/info") return json({ ...D.info, lang: localStorage.getItem("sentinel.lang") === "en" ? "en" : "es" });
+  if (p === "/api/core/settings" && method === "GET") {
+    D.settings.values["core.language"] = localStorage.getItem("sentinel.lang") === "en" ? "en" : "es";
+    return json(D.settings);
+  }
   if (p === "/api/core/settings" && method === "PUT") {
     const errors: Record<string, string> = {};
     const ok: Record<string, unknown> = {};

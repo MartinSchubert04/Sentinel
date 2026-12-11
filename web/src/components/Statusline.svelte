@@ -16,6 +16,7 @@
   import { has } from "../lib/app.svelte";
   import { alerts, SEV_LABEL } from "../lib/alerts.svelte";
   import { href } from "../lib/router.svelte";
+  import { tr } from "../lib/i18n";
 
   // tailnet.host ya es el nombre completo de Tailscale (equipo.tailnet.ts.net).
   const host = $derived(app.info ? app.info.tailnet?.host || app.info.hostname : "—");
@@ -26,7 +27,7 @@
         ? { cls: "info", text: "connecting…" }
         : { cls: "crit", text: "reconnecting…" },
   );
-  const lastTitle = $derived(stream.lastTs ? `Último dato recibido ${ago(stream.lastTs, tick.now)}` : "Todavía no llegó ningún dato");
+  const lastTitle = $derived(stream.lastTs ? tr("Último dato recibido {0}", ago(stream.lastTs, tick.now)) : tr("Todavía no llegó ningún dato"));
   // La versión del server ya puede traer la "v" (v0.1.2): no se agrega dos veces.
   const vtag = (v: string) => (v.startsWith("v") ? v : `v${v}`);
   const version = $derived(app.info?.version ? vtag(app.info.version) : "—");
@@ -48,13 +49,13 @@
   const path = $derived(route.parts.length ? `~/${route.parts.join("/")}` : "~");
 </script>
 
-<footer class="statusline" aria-label="Estado de la conexión">
-  <span class="seg a" title="Sección actual">{mode.toUpperCase()}</span>
-  <span class="seg b ellipsis" title="Ruta de esta vista">{path}</span>
+<footer class="statusline" aria-label={tr("Estado de la conexión")}>
+  <span class="seg a" title={tr("Sección actual")}>{mode.toUpperCase()}</span>
+  <span class="seg b ellipsis" title={tr("Ruta de esta vista")}>{path}</span>
   <span class="seg c">
     <!-- La latencia solo si se pudo medir (en la misma máquina da 0 y no dice nada). -->
     {#if stream.latency != null && stream.latency >= 1}
-      <span title="Demora entre que el server publica un dato y que llega acá">lat {stream.latency} ms</span>
+      <span title={tr("Demora entre que el server publica un dato y que llega acá")}>lat {stream.latency} ms</span>
       <span class="sep" aria-hidden="true">│</span>
     {/if}
     <span class:late title={lastTitle}>
@@ -68,9 +69,9 @@
     <a
       class="seg al"
       href={href("alertas")}
-      title={d.total ? `${d.total} abiertas, ${firing} firing${d.top ? ` (la más grave: ${SEV_LABEL[d.top]})` : ""}` : "No hay alertas abiertas"}
+      title={d.total ? tr("{0} abiertas, {1} firing{2}", d.total, firing, d.top ? tr(" (la más grave: {0})", SEV_LABEL[d.top]) : "") : tr("No hay alertas abiertas")}
     >
-      {#if d.total}<span class="dot {firing ? d.top : 'off'}"></span>{d.total} {d.total === 1 ? "alerta" : "alertas"}{:else}sin alertas{/if}
+      {#if d.total}<span class="dot {firing ? d.top : 'off'}"></span>{d.total} {d.total === 1 ? tr("alerta") : tr("alertas")}{:else}{tr("sin alertas")}{/if}
     </a>
   {/if}
   {#if app.newVersion}
@@ -78,16 +79,16 @@
       type="button"
       class="seg up"
       onclick={() => location.reload()}
-      title="El server ya tiene Sentinel {vtag(app.newVersion)} y esta página es de la {version}. Recargá para usar la nueva (lo que no guardaste se pierde)."
+      title={tr("El server ya tiene Sentinel {0} y esta página es de la {1}. Recargá para usar la nueva (lo que no guardaste se pierde).", vtag(app.newVersion), version)}
     >
       <span class="dot"></span>update · reload
     </button>
   {/if}
-  <span class="seg x ellipsis" title="Server de Sentinel">{host}</span>
-  <span class="seg y" title="Versión de Sentinel">{version}</span>
+  <span class="seg x ellipsis" title={tr("Server de Sentinel")}>{host}</span>
+  <span class="seg y" title={tr("Versión de Sentinel")}>{version}</span>
   <span
     class="seg z {status.cls}"
-    title={stream.status === "reconnecting" && stream.downSince ? `Sin conexión con el server ${ago(stream.downSince, tick.now)}` : "Conexión en vivo con el server (SSE)"}
+    title={stream.status === "reconnecting" && stream.downSince ? tr("Sin conexión con el server {0}", ago(stream.downSince, tick.now)) : tr("Conexión en vivo con el server (SSE)")}
   >
     <span class="dot"></span>{status.text}
   </span>

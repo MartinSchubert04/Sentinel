@@ -11,6 +11,7 @@
   import { subscribe } from "../lib/stream.svelte";
   import { href } from "../lib/router.svelte";
   import type { SecurityFindingsEvent } from "../lib/types";
+  import { tr } from "../lib/i18n";
 
   let { tab }: { tab?: string } = $props();
   const view = $derived(tab === "checks" ? "checks" : "hallazgos");
@@ -37,12 +38,12 @@
   const focus = new URLSearchParams(location.hash.split("?")[1] ?? "").get("f") ?? "";
 </script>
 
-<PageHeader title="Seguridad" sub="Qué está expuesto o desactualizado en la casa y cómo arreglarlo. Solo mira: no cambia nada.">
+<PageHeader title={tr("Seguridad")} sub={tr("Qué está expuesto o desactualizado en la casa y cómo arreglarlo. Solo mira: no cambia nada.")}>
   <Seg
-    label="Vista"
+    label={tr("Vista")}
     value={view}
     options={[
-      { value: "hallazgos", label: "Hallazgos" },
+      { value: "hallazgos", label: tr("Hallazgos") },
       { value: "checks", label: "Checks" },
     ]}
     onchange={(v) => (location.hash = v === "checks" ? href("seguridad", "checks") : href("seguridad"))}

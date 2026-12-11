@@ -7,6 +7,7 @@
   import { toast } from "../../lib/toast.svelte";
   import { KINDS, kindLabel, NAME_FROM } from "../../lib/net";
   import type { NetDevice } from "../../lib/types";
+  import { tr } from "../../lib/i18n";
 
   let { device, onsaved, oncancel }: { device: NetDevice; onsaved: (d: NetDevice) => void; oncancel: () => void } = $props();
 
@@ -19,7 +20,7 @@
   let error = $state("");
 
   const kindOptions = $derived([
-    { value: "", label: `Automático: ${kindLabel(device.auto_kind)}`, hint: device.kind_why },
+    { value: "", label: tr("Automático: {0}", kindLabel(device.auto_kind)), hint: device.kind_why },
     ...KINDS.map((k) => ({ value: k as string, label: kindLabel(k) })),
   ]);
   const dirty = $derived(name.trim() !== (device.override?.name ?? "") || kind !== (device.override?.kind ?? ""));
@@ -30,7 +31,7 @@
     error = "";
     try {
       const d = await put<NetDevice>(`/api/net/device/${encodeURIComponent(device.id)}`, reset ? { name: "", kind: "" } : { name: name.trim(), kind });
-      toast(reset ? "Volvió a lo automático" : "Guardado");
+      toast(reset ? tr("Volvió a lo automático") : tr("Guardado"));
       onsaved(d);
     } catch (e) {
       if (e instanceof ApiError && e.errors) errors = e.errors;
@@ -49,25 +50,25 @@
   }}
 >
   <label class="field">
-    <span class="label">Nombre</span>
+    <span class="label">{tr("Nombre")}</span>
     <input bind:value={name} placeholder={device.auto_name} maxlength="64" aria-invalid={!!errors.name} />
-    <span class="hint">Vacío: {device.auto_name ? `"${device.auto_name}"` : "el automático"}{device.name_from && device.name_from !== "user" ? ` (sale de ${NAME_FROM[device.name_from] ?? device.name_from})` : ""}.</span>
+    <span class="hint">{tr("Vacío: {0}{1}.", device.auto_name ? `"${device.auto_name}"` : tr("el automático"), device.name_from && device.name_from !== "user" ? tr(" (sale de {0})", NAME_FROM[device.name_from] ?? device.name_from) : "")}</span>
     {#if errors.name}<span class="error"><CircleAlert size={13} />{errors.name}</span>{/if}
   </label>
   <div class="field">
-    <span class="label">Tipo</span>
-    <Select bind:value={kind} options={kindOptions} label="Tipo de equipo" />
-    <span class="hint">Automático: {kindLabel(device.auto_kind)}. {device.kind_why ? `Por qué: ${device.kind_why}.` : ""}</span>
+    <span class="label">{tr("Tipo")}</span>
+    <Select bind:value={kind} options={kindOptions} label={tr("Tipo de equipo")} />
+    <span class="hint">{tr("Automático: {0}. {1}", kindLabel(device.auto_kind), device.kind_why ? tr("Por qué: {0}.", device.kind_why) : "")}</span>
     {#if errors.kind}<span class="error"><CircleAlert size={13} />{errors.kind}</span>{/if}
   </div>
   {#if error && !Object.keys(errors).length}<p class="err">{error}</p>{/if}
   <div class="actions">
     {#if device.override}
-      <button type="button" class="btn sm ghost" disabled={saving} onclick={() => save(true)} title="Borra el nombre y el tipo puestos a mano.">Volver a automático</button>
+      <button type="button" class="btn sm ghost" disabled={saving} onclick={() => save(true)} title={tr("Borra el nombre y el tipo puestos a mano.")}>{tr("Volver a automático")}</button>
     {/if}
     <span class="grow"></span>
-    <button type="button" class="btn sm" onclick={oncancel}>Cancelar</button>
-    <button type="submit" class="btn sm primary" disabled={saving || !dirty}>{saving ? "Guardando…" : "Guardar"}</button>
+    <button type="button" class="btn sm" onclick={oncancel}>{tr("Cancelar")}</button>
+    <button type="submit" class="btn sm primary" disabled={saving || !dirty}>{saving ? tr("Guardando…") : tr("Guardar")}</button>
   </div>
 </form>
 

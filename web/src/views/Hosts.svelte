@@ -18,6 +18,7 @@
   import { pctText, join, temp, watts } from "../lib/format";
   import { hostStatus, OS_LABEL } from "../lib/status";
   import type { HostHistory, HostSummary } from "../lib/types";
+  import { tr } from "../lib/i18n";
 
   const hosts = resource(() => get<HostSummary[]>("/api/hosts"), { every: 60_000 });
   let hist = $state<Record<string, (number | null)[]>>({});
@@ -54,7 +55,7 @@
   async function updateAll() {
     const list = outdated;
     const latest = list[0]?.latest ?? "";
-    if (!(await ask({ title: `¿Actualizar ${list.length} agentes a ${vtag(latest)}?`, body: `${list.map((h) => h.name).join(", ")}. Cada uno baja la versión del release de GitHub, verifica el SHA-256 y se reinicia solo.`, confirm: "Update all" }))) return;
+    if (!(await ask({ title: tr("¿Actualizar {0} agentes a {1}?", list.length, vtag(latest)), body: tr("{0}. Cada uno baja la versión del release de GitHub, verifica el SHA-256 y se reinicia solo.", list.map((h) => h.name).join(", ")), confirm: "Update all" }))) return;
     updatingAll = true;
     const failed: string[] = [];
     for (const h of list) {
@@ -65,15 +66,15 @@
       }
     }
     updatingAll = false;
-    if (failed.length) toast(`No se pudo pedir el update a ${failed.join("; ")}`, "crit", 8000);
-    else toast(`Update pedido a ${list.length} agentes`, "info");
+    if (failed.length) toast(tr("No se pudo pedir el update a {0}", failed.join("; ")), "crit", 8000);
+    else toast(tr("Update pedido a {0} agentes", list.length), "info");
   }
 </script>
 
-<PageHeader title="Hosts" sub="El server y los hosts con el agente instalado.">
+<PageHeader title="Hosts" sub={tr("El server y los hosts con el agente instalado.")}>
   {#if outdated.length > 1}
-    <button class="btn sm" onclick={updateAll} disabled={updatingAll} title="Pide el update a la última versión a los {outdated.length} agentes atrasados que se pueden actualizar desde acá.">
-      <Download size={13} /> {updatingAll ? "Pidiendo…" : `Update all (${outdated.length})`}
+    <button class="btn sm" onclick={updateAll} disabled={updatingAll} title={tr("Pide el update a la última versión a los {0} agentes atrasados que se pueden actualizar desde acá.", outdated.length)}>
+      <Download size={13} /> {updatingAll ? tr("Pidiendo…") : `Update all (${outdated.length})`}
     </button>
   {/if}
 </PageHeader>
@@ -83,10 +84,10 @@
     {#each [1, 2, 3] as i (i)}<div class="panel card"><span class="skeleton" style="height: 150px"></span></div>{/each}
   </div>
 {:else if hosts.error && !hosts.data}
-  <Banner text="No se pudo cargar la lista de hosts: {hosts.error}" retry={hosts.reload} />
+  <Banner text={tr("No se pudo cargar la lista de hosts: {0}", hosts.error)} retry={hosts.reload} />
 {:else if !cards.length}
   <div class="panel">
-    <Empty icon={Server} title="No hay hosts" text="El server se mide solo. Para sumar otra PC o el hub, dalo de alta en Settings y corré el comando de instalación del agente." action="Agregar un host" href={href("settings", "hosts")} />
+    <Empty icon={Server} title={tr("No hay hosts")} text={tr("El server se mide solo. Para sumar otra PC o el hub, dalo de alta en Settings y corré el comando de instalación del agente.")} action={tr("Agregar un host")} href={href("settings", "hosts")} />
   </div>
 {:else}
   <div class="grid">
@@ -101,11 +102,11 @@
             <span class="meta mono">
               {OS_LABEL[h.os] ?? h.os} · {h.arch}{h.kind === "server" ? " · server" : ""}
               {#if av.kind === "updating"}
-                <span class="chip info upd" title="Actualizando el agente a {vtag(av.latest)}"><LoaderCircle size={11} /> Updating</span>
+                <span class="chip info upd" title={tr("Actualizando el agente a {0}", vtag(av.latest))}><LoaderCircle size={11} /> Updating</span>
               {:else if av.kind === "failed"}
-                <span class="chip crit upd" title="Falló el update a {vtag(av.latest)}: {av.error ?? 'sin motivo'}">Failed</span>
+                <span class="chip crit upd" title={tr("Falló el update a {0}: {1}", vtag(av.latest), av.error ?? tr("sin motivo"))}>Failed</span>
               {:else if ["behind", "manual", "offline"].includes(av.kind)}
-                <span class="chip warn upd" title="Agente {vtag(av.version)}; la última es {vtag(av.latest)}{av.kind === 'manual' ? '. Necesita un update manual una vez (ver el detalle del host)' : ''}.">{vtag(av.version)} → {vtag(av.latest)}</span>
+                <span class="chip warn upd" title={tr("Agente {0}; la última es {1}{2}.", vtag(av.version), vtag(av.latest), av.kind === 'manual' ? tr(". Necesita un update manual una vez (ver el detalle del host)") : '')}>{vtag(av.version)} → {vtag(av.latest)}</span>
               {/if}
             </span>
           </div>
@@ -115,26 +116,26 @@
           <div class="m">
             <span class="ml"><Cpu size={13} /> CPU</span>
             <span class="mv num">{h.online ? pctText(h.cpu) : "—"}</span>
-            <Meter value={h.online ? h.cpu : null} label="CPU de {h.name}" height={4} />
+            <Meter value={h.online ? h.cpu : null} label={tr("CPU de {0}", h.name)} height={4} />
           </div>
           <div class="m">
             <span class="ml"><MemoryStick size={13} /> RAM</span>
             <span class="mv num">{h.online ? pctText(h.ram) : "—"}</span>
-            <Meter value={h.online ? h.ram : null} label="RAM de {h.name}" height={4} />
+            <Meter value={h.online ? h.ram : null} label={tr("RAM de {0}", h.name)} height={4} />
           </div>
           <div class="m">
             <span class="ml"><Thermometer size={13} /> Temp</span>
             <span class="mv num">{h.online ? join(temp(h.temp ?? h.metrics?.gpu?.temp_c)) : "—"}</span>
-            {#if h.online && h.metrics?.gpu}<span class="meta num">{h.temp != null ? `GPU ${join(temp(h.metrics.gpu.temp_c))}` : "de la GPU"}</span>{/if}
+            {#if h.online && h.metrics?.gpu}<span class="meta num">{h.temp != null ? `GPU ${join(temp(h.metrics.gpu.temp_c))}` : tr("de la GPU")}</span>{/if}
           </div>
           <div class="m">
-            <span class="ml"><Zap size={13} /> Potencia</span>
+            <span class="ml"><Zap size={13} /> {tr("Potencia")}</span>
             <span class="mv num">{h.online ? join(watts(h.power_w)) : "—"}</span>
           </div>
         </div>
         <div class="spark">
           <span class="meta">CPU, 24 h</span>
-          <Sparkline values={[...(hist[h.id] ?? []), h.online ? h.cpu : null]} min={0} max={100} label="CPU de {h.name} en las últimas 24 horas" />
+          <Sparkline values={[...(hist[h.id] ?? []), h.online ? h.cpu : null]} min={0} max={100} label={tr("CPU de {0} en las últimas 24 horas", h.name)} />
         </div>
       </a>
     {/each}

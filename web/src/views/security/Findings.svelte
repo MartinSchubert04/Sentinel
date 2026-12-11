@@ -13,6 +13,7 @@
   import { SEC_CATEGORIES } from "../../lib/security.svelte";
   import { CAT_ICON } from "./common";
   import type { SecSeverity, SecState, SecurityFinding } from "../../lib/types";
+  import { tr } from "../../lib/i18n";
 
   let { reloadKey, focus = "" }: { reloadKey: string; focus?: string } = $props();
 
@@ -38,7 +39,7 @@
 
   // Los hosts del filtro salen de lo que trajo la lista (sin el filtro de host).
   const hosts = $derived([...new Set((list.data ?? []).map((f) => f.host))].sort());
-  const hostOpts = $derived([{ value: "", label: "Todos los hosts" }, ...hosts.map((h) => ({ value: h, label: h })), ...(host && !hosts.includes(host) ? [{ value: host, label: host }] : [])]);
+  const hostOpts = $derived([{ value: "", label: tr("Todos los hosts") }, ...hosts.map((h) => ({ value: h, label: h })), ...(host && !hosts.includes(host) ? [{ value: host, label: host }] : [])]);
   const shown = $derived((list.data ?? []).filter((f) => !host || f.host === host));
   const groups = $derived(SEC_CATEGORIES.map((c) => ({ ...c, items: shown.filter((f) => f.category === c.id) })).filter((g) => g.items.length));
 
@@ -80,37 +81,37 @@
     label="Severity"
     bind:value={sev}
     options={[
-      { value: "", label: "Todas" },
-      { value: "warn", label: "Warn y critical" },
+      { value: "", label: tr("Todas") },
+      { value: "warn", label: tr("Warn y critical") },
       { value: "crit", label: "Critical" },
     ]}
   />
   <Seg
-    label="Estado"
+    label={tr("Estado")}
     bind:value={stateF}
     options={[
-      { value: "open", label: "Abiertos", title: "Los que cuentan para el score" },
-      { value: "accepted", label: "Accepted", title: "Los que se dejaron así a propósito: se ven pero no cuentan" },
-      { value: "resolved", label: "Resolved", title: "Los que ya no aparecen en el último escaneo" },
-      { value: "", label: "Todos" },
+      { value: "open", label: tr("Abiertos"), title: tr("Los que cuentan para el score") },
+      { value: "accepted", label: "Accepted", title: tr("Los que se dejaron así a propósito: se ven pero no cuentan") },
+      { value: "resolved", label: "Resolved", title: tr("Los que ya no aparecen en el último escaneo") },
+      { value: "", label: tr("Todos") },
     ]}
   />
   <div class="host-sel"><Select compact bind:value={host} options={hostOpts} label="Host" /></div>
   <span class="grow"></span>
-  {#if list.data}<span class="meta num">{shown.length} {shown.length === 1 ? "hallazgo" : "hallazgos"}</span>{/if}
+  {#if list.data}<span class="meta num">{shown.length} {shown.length === 1 ? tr("hallazgo") : tr("hallazgos")}</span>{/if}
 </div>
 
 {#if list.loading}
   <div class="panel"><div class="panel-body"><span class="skeleton" style="height: 160px"></span></div></div>
 {:else if list.error && !list.data}
-  <Banner text="No se pudieron cargar los hallazgos: {list.error}" retry={list.reload} />
+  <Banner text={tr("No se pudieron cargar los hallazgos: {0}", list.error)} retry={list.reload} />
 {:else if !groups.length}
   <div class="panel">
     {#if filtered}
-      <Empty title="Ningún hallazgo coincide con los filtros" text={stateF === "accepted" ? "No hay hallazgos con accept." : stateF === "resolved" ? "Todavía no se resolvió ninguno." : "Probá con otra severity, otro estado u otro host."} />
+      <Empty title={tr("Ningún hallazgo coincide con los filtros")} text={stateF === "accepted" ? tr("No hay hallazgos con accept.") : stateF === "resolved" ? tr("Todavía no se resolvió ninguno.") : tr("Probá con otra severity, otro estado u otro host.")} />
     {:else}
-      <Empty title="No hay hallazgos abiertos" text="El último escaneo no encontró nada para arreglar. En Checks está todo lo que se miró.">
-        <StateBadge tone="ok" label="Todo en orden" />
+      <Empty title={tr("No hay hallazgos abiertos")} text={tr("El último escaneo no encontró nada para arreglar. En Checks está todo lo que se miró.")}>
+        <StateBadge tone="ok" label={tr("Todo en orden")} />
       </Empty>
     {/if}
   </div>

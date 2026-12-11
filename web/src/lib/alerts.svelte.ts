@@ -6,6 +6,7 @@ import { subscribe } from "./stream.svelte";
 import { clearNavCount, setNavCount } from "./navcounts.svelte";
 import type { Tone } from "../components/StateBadge.svelte";
 import type { Alert, AlertsActive, Severity } from "./types";
+import { tr, locale } from "./i18n";
 
 export const alerts = $state({ ready: false, data: { alerts: [], counts: { info: 0, warn: 0, crit: 0 }, total: 0, top: "" } as AlertsActive });
 
@@ -18,8 +19,8 @@ function navCount(d: AlertsActive) {
     text: String(d.total),
     tone: d.top === "crit" || d.top === "warn" ? d.top : undefined,
     title: firing
-      ? `${d.total} ${d.total === 1 ? "abierta" : "abiertas"}, ${firing} firing (la más grave: ${SEV_LABEL[d.top as Severity]})`
-      : `${d.total} ${d.total === 1 ? "abierta" : "abiertas"}, todas con mute o ack`,
+      ? tr("{0} {1}, {2} firing (la más grave: {3})", d.total, d.total === 1 ? tr("abierta") : tr("abiertas"), firing, SEV_LABEL[d.top as Severity])
+      : tr("{0} {1}, todas con mute o ack", d.total, d.total === 1 ? tr("abierta") : tr("abiertas")),
   });
 }
 
@@ -50,8 +51,8 @@ export const unhandled = (a: Alert) => a.state === "firing";
 export function stateLabel(a: Alert, now = Date.now()): string {
   switch (a.state) {
     case "silenced":
-      if (a.silenced_resolve) return "Muted hasta que se resuelva";
-      return `Muted ${a.silenced_until ? "hasta las " + new Date(a.silenced_until).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }) : ""}`.trim();
+      if (a.silenced_resolve) return tr("Muted hasta que se resuelva");
+      return `Muted ${a.silenced_until ? tr("hasta las ") + new Date(a.silenced_until).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit", hour12: false }) : ""}`.trim();
     case "acknowledged":
       return "Acked";
     case "resolved":
@@ -72,21 +73,21 @@ const LEGACY_TEXT: Record<string, string> = {
   "con errores": "unhealthy",
   andando: "running",
   "en pausa": "paused",
-  "sin respuesta": "no contesta",
+  "sin respuesta": tr("no contesta"),
 };
 const LEGACY_RULE: Record<string, string> = {
   "Equipo desconectado": "Host offline",
-  "Temperatura alta": "Temp alta",
-  "App o contenedor parado": "App o container parado",
-  "Enchufe sin respuesta": "Enchufe offline",
+  "Temperatura alta": tr("Temp alta"),
+  "App o contenedor parado": tr("App o container parado"),
+  "Enchufe sin respuesta": tr("Enchufe offline"),
   "Home Assistant desconectado": "Home Assistant offline",
 };
 const LEGACY_TITLE: [RegExp, string][] = [
   [/^Equipo (.+) desconectado$/, "Host $1 offline"],
-  [/^Enchufe (.+) sin respuesta$/, "Enchufe $1 offline"],
-  [/^Contenedor (.+) de (.+) parado$/, "Container $1 de $2 parado"],
+  [/^Enchufe (.+) sin respuesta$/, tr("Enchufe $1 offline")],
+  [/^Contenedor (.+) de (.+) parado$/, tr("Container $1 de $2 parado")],
   [/^Home Assistant desconectado$/, "Home Assistant offline"],
-  [/^Temperatura alta en (.+)$/, "Temp alta en $1"],
+  [/^Temperatura alta en (.+)$/, tr("Temp alta en $1")],
 ];
 
 export function normalizeLegacy(a: Alert): Alert {

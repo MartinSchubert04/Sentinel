@@ -15,6 +15,7 @@
   import { toast } from "../../lib/toast.svelte";
   import { num } from "../../lib/format";
   import type { AlertKind, AlertRule, AlertRules, AlertRuleView, Severity } from "../../lib/types";
+  import { tr } from "../../lib/i18n";
 
   const doc = resource(() => get<AlertRules>("/api/alerts/rules"));
 
@@ -75,13 +76,13 @@
 
   function addLogRule() {
     const base = doc.data!.logs_rule;
-    const meta = doc.data!.rules.find((r) => r.kind === "logs")?.meta ?? ({ kind: "logs", title: "Patrón en logs", help: "", source: "logs", threshold: true, unit: "líneas" } as AlertKind);
+    const meta = doc.data!.rules.find((r) => r.kind === "logs")?.meta ?? ({ kind: "logs", title: tr("Patrón en logs"), help: "", source: "logs", threshold: true, unit: tr("líneas") } as AlertKind);
     draft.push({
       ...structuredClone($state.snapshot(base) as AlertRule),
       id: "",
       name: "",
       query: "",
-      title: "Patrón en logs",
+      title: tr("Patrón en logs"),
       meta,
       active: 0,
       forMin: 0,
@@ -103,15 +104,15 @@
     for (const [i, d] of draft.entries()) {
       if (d.kind !== "logs") continue;
       if (!d.name?.trim()) {
-        errors[`${ekey(d, i)}.name`] = "Falta el nombre.";
+        errors[`${ekey(d, i)}.name`] = tr("Falta el nombre.");
         ok = false;
       }
       if (!(Number(d.windowMin) >= 1 && Number(d.windowMin) <= 1440)) {
-        errors[`${ekey(d, i)}.window`] = "Entre 1 y 1440 minutos.";
+        errors[`${ekey(d, i)}.window`] = tr("Entre 1 y 1440 minutos.");
         ok = false;
       }
       if (!d.query?.trim()) {
-        errors[`${ekey(d, i)}.query`] = "Falta la búsqueda.";
+        errors[`${ekey(d, i)}.query`] = tr("Falta la búsqueda.");
         ok = false;
         continue;
       }
@@ -134,14 +135,14 @@
     error = "";
     try {
       if (!(await checkQueries())) {
-        error = "Hay reglas de logs con errores. No se guardó nada.";
+        error = tr("Hay reglas de logs con errores. No se guardó nada.");
         return;
       }
       const r = await put<AlertRules>("/api/alerts/rules", draft.map(toRule));
       doc.set(r);
       draft = r.rules.map(toDraft);
       saved = sig(draft);
-      toast("Reglas guardadas");
+      toast(tr("Reglas guardadas"));
     } catch (e) {
       if (e instanceof ApiError && e.errors) errors = e.errors;
       error = errText(e);
@@ -158,12 +159,12 @@
   {#if msg}<span class="error"><CircleAlert size={13} />{msg}</span>{/if}
 {/snippet}
 
-<Section title="Reglas" icon={ListChecks} sub={doc.data ? `${draft.filter((d) => d.enabled).length} de ${draft.length} prendidas` : ""} flush>
-  <p class="intro">Cada regla se evalúa sola; "For" es cuánto tiene que durar antes de pasar a firing. Los avisos salen por los canales de <a href={href("settings", "alerts")}>Settings → Alertas</a>.</p>
+<Section title={tr("Reglas")} icon={ListChecks} sub={doc.data ? tr("{0} de {1} prendidas", draft.filter((d) => d.enabled).length, draft.length) : ""} flush>
+  <p class="intro">{tr("Cada regla se evalúa sola; \"For\" es cuánto tiene que durar antes de pasar a firing. Los avisos salen por los canales de")} <a href={href("settings", "alerts")}>{tr("Settings → Alertas")}</a>.</p>
   {#if doc.loading}
     <div class="panel-body"><span class="skeleton" style="height: 300px"></span></div>
   {:else if doc.error && !doc.data}
-    <div class="panel-body"><Banner text="No se pudieron cargar las reglas: {doc.error}" retry={doc.reload} /></div>
+    <div class="panel-body"><Banner text={tr("No se pudieron cargar las reglas: {0}", doc.error)} retry={doc.reload} /></div>
   {:else}
     {#if error}<div class="panel-body"><Banner text={error} /></div>{/if}
     <ul class="rules">
@@ -172,52 +173,52 @@
         {@const off = !has(SOURCE_MODULE[m.source] ?? m.source)}
         <li class:disabled={!d.enabled}>
           <div class="head">
-            <Switch bind:checked={d.enabled} label="Prender o apagar: {d.kind === 'logs' ? d.name || 'regla de logs' : d.title}" />
+            <Switch bind:checked={d.enabled} label={tr("Prender o apagar: {0}", d.kind === 'logs' ? d.name || tr("regla de logs") : d.title)} />
             <div class="name">
               {#if d.kind === "logs"}
-                <span class="kind"><ScrollText size={13} /> Patrón en logs</span>
+                <span class="kind"><ScrollText size={13} /> {tr("Patrón en logs")}</span>
               {:else}
                 <span class="t">{d.title}</span>
               {/if}
               <span class="help" title={m.help + (m.hysteresis ? " " + m.hysteresis : "")}><CircleHelp size={13} /></span>
-              {#if d.active}<span class="chip warn" title="Alertas abiertas de esta regla">{d.active} {d.active === 1 ? "abierta" : "abiertas"}</span>{/if}
-              {#if off}<span class="chip" title="El server no tiene el módulo de donde sale el dato">Sin datos</span>{/if}
+              {#if d.active}<span class="chip warn" title={tr("Alertas abiertas de esta regla")}>{d.active} {d.active === 1 ? tr("abierta") : tr("abiertas")}</span>{/if}
+              {#if off}<span class="chip" title={tr("El server no tiene el módulo de donde sale el dato")}>{tr("Sin datos")}</span>{/if}
             </div>
             <span class="grow"></span>
-            <div class="sev"><Select compact bind:value={d.severity} options={SEV} label="Severity de {d.title}" /></div>
+            <div class="sev"><Select compact bind:value={d.severity} options={SEV} label={tr("Severity de {0}", d.title)} /></div>
             {#if d.kind === "logs"}
-              <button class="icon-btn del" title="Borrar esta regla" aria-label="Borrar esta regla" onclick={() => draft.splice(i, 1)}><Trash2 size={14} /></button>
+              <button class="icon-btn del" title={tr("Borrar esta regla")} aria-label={tr("Borrar esta regla")} onclick={() => draft.splice(i, 1)}><Trash2 size={14} /></button>
             {/if}
           </div>
           <p class="desc">{m.help}</p>
           <div class="fields">
             {#if d.kind === "logs"}
               <label class="field name-f">
-                <span class="label">Nombre</span>
-                <input bind:value={d.name} placeholder="Errores de nginx" maxlength="60" aria-invalid={!!errors[`${ekey(d, i)}.name`]} />
+                <span class="label">{tr("Nombre")}</span>
+                <input bind:value={d.name} placeholder={tr("Errores de nginx")} maxlength="60" aria-invalid={!!errors[`${ekey(d, i)}.name`]} />
                 {@render err(errors[`${ekey(d, i)}.name`])}
               </label>
               <label class="field query-f">
-                <span class="label">Búsqueda (sintaxis de Logs)</span>
+                <span class="label">{tr("Búsqueda (sintaxis de Logs)")}</span>
                 <input class="mono" bind:value={d.query} placeholder="level:>=error unit:nginx" spellcheck="false" aria-invalid={!!errors[`${ekey(d, i)}.query`]} />
                 {@render err(errors[`${ekey(d, i)}.query`])}
               </label>
             {/if}
             {#if m.threshold}
               <label class="field small">
-                <span class="label">{d.kind === "logs" ? "Más de" : "Umbral"}</span>
+                <span class="label">{d.kind === "logs" ? tr("Más de") : tr("Umbral")}</span>
                 <span class="inbox"><input type="number" bind:value={d.threshold} min={m.min} max={m.max} aria-invalid={!!errors[`${ekey(d, i)}.threshold`]} /><span>{m.unit}</span></span>
                 {@render err(errors[`${ekey(d, i)}.threshold`])}
               </label>
             {:else if d.kind === "host_temp"}
               <div class="field">
-                <span class="label">Umbral</span>
+                <span class="label">{tr("Umbral")}</span>
                 <span class="static num">{num(doc.data?.temp_warn ?? 80)} °C <a class="meta" href={href("settings", "hosts")}>Settings → Hosts</a></span>
               </div>
             {/if}
             {#if d.kind === "logs"}
               <label class="field small">
-                <span class="label">En</span>
+                <span class="label">{tr("En")}</span>
                 <span class="inbox"><input type="number" bind:value={d.windowMin} min="1" max="1440" step="1" aria-invalid={!!errors[`${ekey(d, i)}.window`]} /><span>min</span></span>
                 {@render err(errors[`${ekey(d, i)}.window`])}
               </label>
@@ -230,8 +231,8 @@
             {/if}
             {#if m.exclude}
               <label class="field ex-f">
-                <span class="label">Excluir</span>
-                <input bind:value={d.excludeText} placeholder={m.exclude} title="{m.exclude}, separados por coma. Vale * como comodín." />
+                <span class="label">{tr("Excluir")}</span>
+                <input bind:value={d.excludeText} placeholder={m.exclude} title={tr("{0}, separados por coma. Vale * como comodín.", m.exclude)} />
                 {@render err(errors[`${ekey(d, i)}.exclude`])}
               </label>
             {/if}
@@ -240,10 +241,10 @@
       {/each}
     </ul>
     <div class="actions" class:on={dirty}>
-      {#if has("logs")}<button class="btn sm" onclick={addLogRule}><Plus size={14} /> Agregar regla de logs</button>{/if}
-      <span class="meta">{dirty ? "Hay cambios sin guardar." : "Sin cambios."}</span>
-      <button class="btn sm" onclick={discard} disabled={!dirty || saving}>Descartar</button>
-      <button class="btn sm primary" onclick={save} disabled={!dirty || saving}><Save size={13} /> {saving ? "Guardando…" : "Guardar"}</button>
+      {#if has("logs")}<button class="btn sm" onclick={addLogRule}><Plus size={14} /> {tr("Agregar regla de logs")}</button>{/if}
+      <span class="meta">{dirty ? tr("Hay cambios sin guardar.") : tr("Sin cambios.")}</span>
+      <button class="btn sm" onclick={discard} disabled={!dirty || saving}>{tr("Descartar")}</button>
+      <button class="btn sm primary" onclick={save} disabled={!dirty || saving}><Save size={13} /> {saving ? tr("Guardando…") : tr("Guardar")}</button>
     </div>
   {/if}
 </Section>

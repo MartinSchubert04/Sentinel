@@ -13,6 +13,7 @@
   import { appHasProblem } from "../lib/status";
   import { href, route } from "../lib/router.svelte";
   import type { App, HostSummary } from "../lib/types";
+  import { tr } from "../lib/i18n";
 
   const items = $derived(NAV.filter((n) => !n.module || has(n.module)));
   // En pantallas angostas la barra queda siempre achicada (y sin botón para expandirla).
@@ -44,7 +45,7 @@
       get<HostSummary[]>("/api/hosts")
         .then((h) => {
           const on = h.filter((x) => x.online).length;
-          setNavCount("hosts", { text: `${on}/${h.length}`, tone: on < h.length ? "crit" : undefined, title: `${on} de ${h.length} online` });
+          setNavCount("hosts", { text: `${on}/${h.length}`, tone: on < h.length ? "crit" : undefined, title: tr("{0} de {1} online", on, h.length) });
         })
         .catch(() => {});
     if (has("apps"))
@@ -54,7 +55,7 @@
           const bad = shown.filter((x) => appHasProblem(x.state)).length;
           setNavCount(
             "apps",
-            bad ? { text: `${bad}!`, tone: "warn", title: `${bad} con problemas de ${shown.length}` } : { text: String(shown.length), title: `${shown.length} running` },
+            bad ? { text: `${bad}!`, tone: "warn", title: tr("{0} con problemas de {1}", bad, shown.length) } : { text: String(shown.length), title: `${shown.length} running` },
           );
         })
         .catch(() => {});
@@ -67,20 +68,20 @@
   });
 </script>
 
-<nav class="sidebar" class:collapsed aria-label="Secciones">
+<nav class="sidebar" class:collapsed aria-label={tr("Secciones")}>
   <a class="brand" href={href()} title={collapsed ? "Sentinel" : undefined}>
     <span class="logo"><Logo size={20} /></span>
     <span class="name">sentinel</span>
     <span class="host ellipsis">{app.info?.hostname ?? ""}</span>
   </a>
 
-  <button class="item search" onclick={() => (app.paletteOpen = true)} title={collapsed ? "Buscar (Ctrl+K)" : undefined}>
+  <button class="item search" onclick={() => (app.paletteOpen = true)} title={collapsed ? tr("Buscar (Ctrl+K)") : undefined}>
     <span class="ic"><Search size={14} /></span>
-    <span class="lbl">Buscar…</span>
+    <span class="lbl">{tr("Buscar…")}</span>
     <kbd>Ctrl K</kbd>
   </button>
 
-  <div class="tree-label">Secciones</div>
+  <div class="tree-label">{tr("Secciones")}</div>
   <ul>
     {#each items as n, i (n.id)}
       {@const c = navCounts[n.id]}
@@ -108,7 +109,7 @@
       <span class="lbl">{SETTINGS.label}</span>
     </a>
     {#if !narrow}
-      <button class="icon-btn toggle" onclick={toggleSidebar} title={collapsed ? "Expandir barra" : "Achicar barra"} aria-label={collapsed ? "Expandir barra" : "Achicar barra"} aria-expanded={!collapsed}>
+      <button class="icon-btn toggle" onclick={toggleSidebar} title={collapsed ? tr("Expandir barra") : tr("Achicar barra")} aria-label={collapsed ? tr("Expandir barra") : tr("Achicar barra")} aria-expanded={!collapsed}>
         {#if collapsed}<PanelLeftOpen size={14} strokeWidth={1.8} />{:else}<PanelLeftClose size={14} strokeWidth={1.8} />{/if}
       </button>
     {/if}

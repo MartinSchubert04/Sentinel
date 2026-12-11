@@ -161,6 +161,32 @@ func TestOnChange(t *testing.T) {
 	}
 }
 
+// El idioma sale de core.language: lo dice /api/core/info y lo usa core.T (notificaciones).
+func TestLanguage(t *testing.T) {
+	defer core.SetLang("es")
+	_, h := newTest(t)
+	lang := func() string {
+		var info struct{ Lang string }
+		json.Unmarshal(do(h, "GET", "/api/core/info", "localhost", "").Body.Bytes(), &info)
+		return info.Lang
+	}
+	if l := lang(); l != "es" {
+		t.Errorf("por defecto: %q", l)
+	}
+	if w := do(h, "PUT", "/api/core/settings", "localhost", `{"core.language": "en"}`); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if l := lang(); l != "en" {
+		t.Errorf("después de cambiarlo: %q", l)
+	}
+	if got := core.T("Disco casi lleno en hub"); got != "Disk almost full on hub" {
+		t.Errorf("core.T con el catálogo embebido: %q", got)
+	}
+	if w := do(h, "PUT", "/api/core/settings", "localhost", `{"core.language": "fr"}`); w.Code != 400 {
+		t.Errorf("un idioma que no está: %d", w.Code)
+	}
+}
+
 func TestSSE(t *testing.T) {
 	s, h := newTest(t)
 	old := keepalive

@@ -56,6 +56,25 @@ diría un sysadmin argentino).
   settings, mensajes de los avisos) siguen el mismo criterio, y el mock los copia igual
   (`alerts-fixture.json` es la salida del server).
 
+### Inglés
+
+`core.language` (Settings → General → Idioma) pasa la interfaz y las notificaciones a inglés.
+El código se escribe en castellano y el texto en castellano es la clave:
+
+- **UI**: `tr("Guardar")`, `tr("Hace {0}", x)` (`web/src/lib/i18n.ts`) buscan en
+  `web/src/lib/i18n/en.json`. Un texto que no está ahí sale en castellano.
+- **Lo que manda el server** (títulos de alertas y hallazgos, `Label` y `Help` de los
+  settings, errores): la UI lo traduce al recibirlo (`trDeep` en `api.ts` y en el stream) con
+  `web/src/lib/i18n/api-en.json`. Las claves son textos exactos o formatos de fmt
+  (`"Disco casi lleno en %s"`); el inglés puede reordenar con `%[2]s`. Los logs no se traducen.
+- **Notificaciones**: `core.T` / `core.Tf` usan el mismo `api-en.json` (embebido en `web`).
+- **Textos nuevos**: si se agrega o se cambia un texto en castellano, se agrega o se cambia su
+  clave en el JSON que corresponde. El mock tiene los suyos aparte (`lib/mock/en.json`), y
+  `?lang=en` en el mock elige el idioma sin pasar por Settings.
+- El idioma lo elige el server; el navegador lo guarda en `localStorage` para arrancar sin
+  esperar y recarga la página si no coincide. Los números y fechas siguen el idioma
+  (`es-AR` / `en-US`).
+
 | Antes | Ahora | Dónde |
 |---|---|---|
 | Reconocer / Reconocida / Quitar reconocida | Ack / Acked / Unack | Alertas |

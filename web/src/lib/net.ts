@@ -4,6 +4,7 @@ import { Router, Server, Cpu, Monitor, Laptop, Smartphone, Tv, Gamepad2, Plug, C
 import type { Component } from "svelte";
 import { ago } from "./format";
 import type { NetDevice, NetEndpoint, NetKind, NetMapNode, NetSource } from "./types";
+import { tr } from "./i18n";
 
 type Icon = Component<{ size?: number; strokeWidth?: number }>;
 
@@ -15,14 +16,14 @@ export const KIND_LABEL: Record<NetKind, string> = {
   server: "Server",
   raspberry: "Raspberry Pi",
   pc: "PC",
-  laptop: "Notebook",
-  phone: "Celular o tablet",
-  tv: "Tele o media",
-  console: "Consola",
-  iot: "IoT / enchufe",
-  camera: "Cámara",
-  printer: "Impresora",
-  other: "Otro",
+  laptop: tr("Notebook"),
+  phone: tr("Celular o tablet"),
+  tv: tr("Tele o media"),
+  console: tr("Consola"),
+  iot: tr("IoT / enchufe"),
+  camera: tr("Cámara"),
+  printer: tr("Impresora"),
+  other: tr("Otro"),
 };
 
 const KIND_ICON: Record<string, Icon> = {
@@ -48,20 +49,20 @@ export const kindLabel = (k: string) => KIND_LABEL[k as NetKind] ?? k;
 export const kindIcon = (k: string): Icon => KIND_ICON[k] ?? CircleQuestionMark;
 
 export const SOURCE_LABEL: Record<string, string> = {
-  neigh: "Vecinos (ARP)",
-  nmap: "Escaneo nmap",
+  neigh: tr("Vecinos (ARP)"),
+  nmap: tr("Escaneo nmap"),
   ha: "Home Assistant",
   adguard: "AdGuard Home",
   tailscale: "Tailscale",
   sentinel: "Sentinel",
-  self: "El server",
-  conntrack: "Conexiones (conntrack)",
+  self: tr("El server"),
+  conntrack: tr("Conexiones (conntrack)"),
 };
 export const sourceLabel = (s: NetSource | string) => SOURCE_LABEL[s] ?? s;
 
 export const NAME_FROM: Record<string, string> = {
-  user: "puesto a mano",
-  sentinel: "host de Sentinel",
+  user: tr("puesto a mano"),
+  sentinel: tr("host de Sentinel"),
   ha: "Home Assistant",
   adguard: "AdGuard",
   tailscale: "Tailscale",
@@ -77,11 +78,11 @@ export function endpointName(e: NetEndpoint): string {
 
 export const ENDPOINT_KIND: Record<string, string> = {
   device: "Device",
-  server: "El server",
+  server: tr("El server"),
   container: "Container",
-  process: "Proceso del server",
+  process: tr("Proceso del server"),
   internet: "Internet",
-  other: "Otro",
+  other: tr("Otro"),
 };
 
 export function endpointIcon(e: NetEndpoint, devs?: Map<string, NetDevice>): Icon {
@@ -99,7 +100,7 @@ export const nodeIcon = (n: NetMapNode): Icon => kindIcon(n.kind);
 export function seenText(ts: number, now: number): string {
   return ts ? ago(ts, now) : "—";
 }
-export const NEVER_SEEN = "Ninguna fuente lo vio desde que Sentinel empezó a mirar la red.";
+export const NEVER_SEEN = tr("Ninguna fuente lo vio desde que Sentinel empezó a mirar la red.");
 
 /** Nombre corto de un container: el servicio de compose, o el nombre sin el prefijo del proyecto. */
 export function serviceName(n: { name: string; project?: string; service?: string }): string {

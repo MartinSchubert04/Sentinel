@@ -2,8 +2,9 @@
   // Ranking con barras horizontales finas de un solo color: el nombre a la izquierda, la barra
   // y el número (en texto, no en la barra) a la derecha.
   import { num } from "../../lib/format";
+  import { tr } from "../../lib/i18n";
 
-  let { items, empty = "Sin datos", label }: { items: { label: string; n: number; title?: string; onclick?: () => void }[]; empty?: string; label: string } = $props();
+  let { items, empty = tr("Sin datos"), label }: { items: { label: string; n: number; title?: string; onclick?: () => void }[]; empty?: string; label: string } = $props();
   const max = $derived(Math.max(1, ...items.map((i) => i.n)));
 </script>
 

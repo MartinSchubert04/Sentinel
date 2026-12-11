@@ -366,7 +366,7 @@ func ptr(f float64) *float64 { return &f }
 func coreSections() []core.Section {
 	return []core.Section{{
 		ID: "core", Title: "General",
-		Help: "Acceso a Sentinel, tamaño de la base y nivel del log.",
+		Help: "Acceso a Sentinel, tamaño de la base, nivel del log e idioma.",
 		Fields: []core.Field{
 			{
 				Key: "core.allowed_hosts", Label: "Nombres permitidos", Type: "list",
@@ -390,6 +390,14 @@ func coreSections() []core.Section {
 					"Logs). En \"debug\" se anota mucho más; sirve para buscar un problema. Vale al instante.",
 				Default: "info",
 				Options: []core.Option{{Value: "debug", Label: "Debug"}, {Value: "info", Label: "Info"}, {Value: "warn", Label: "Warn"}, {Value: "error", Label: "Error"}},
+			},
+			{
+				Key: "core.language", Label: "Idioma", Type: "select",
+				Help: "Idioma de la interfaz y de las notificaciones de alertas. Al guardarlo, la página se " +
+					"recarga en el idioma nuevo (y las demás pestañas abiertas, la próxima vez que se " +
+					"conecten). Lo que ya quedó guardado (alertas y hallazgos viejos) se traduce al mostrarlo.",
+				Default: "es",
+				Options: []core.Option{{Value: "es", Label: "Español"}, {Value: "en", Label: "English"}},
 			},
 		},
 	}}

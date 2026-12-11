@@ -4,6 +4,7 @@
   import { Check, ChevronDown, Search } from "@lucide/svelte";
   import { tick } from "svelte";
   import { pop } from "../lib/motion";
+  import { tr } from "../lib/i18n";
 
   interface Option<V> {
     value: V;
@@ -14,7 +15,7 @@
   let {
     value = $bindable(),
     options,
-    placeholder = "Elegir…",
+    placeholder = tr("Elegir…"),
     disabled = false,
     onchange,
     id,
@@ -165,7 +166,7 @@
     {#if searchable}
       <div class="search">
         <Search size={13} />
-        <input placeholder="Buscar…" bind:value={query} oninput={() => (active = 0)} aria-label="Buscar opción" />
+        <input placeholder={tr("Buscar…")} bind:value={query} oninput={() => (active = 0)} aria-label={tr("Buscar opción")} />
       </div>
     {/if}
     <div class="opts">
@@ -188,7 +189,7 @@
           </span>
         </div>
       {:else}
-        <div class="none">No hay coincidencias.</div>
+        <div class="none">{tr("No hay coincidencias.")}</div>
       {/each}
     </div>
   </div>

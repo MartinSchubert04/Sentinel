@@ -6,6 +6,7 @@
   import Select from "./Select.svelte";
   import Switch from "./Switch.svelte";
   import type { Field } from "../lib/types";
+  import { tr } from "../lib/i18n";
 
   let {
     field,
@@ -83,7 +84,7 @@
             ? `${+(field.default / (field.default >= 1024 ** 3 ? 1024 ** 3 : 1024 ** 2)).toFixed(2)} ${field.default >= 1024 ** 3 ? "GB" : "MB"}`
             : field.type === "bool"
               ? field.default
-                ? "sí"
+                ? tr("sí")
                 : "no"
               : String(field.default),
   );
@@ -96,15 +97,15 @@
     {:else}
       <label for={fid}>{field.label}</label>
     {/if}
-    <button type="button" class="help" title={field.help} aria-label="Ayuda: {field.help}"><CircleHelp size={13} /></button>
-    {#if field.restart}<span class="chip warn" title="El cambio se aplica al reiniciar Sentinel o el módulo.">Requiere reinicio</span>{/if}
+    <button type="button" class="help" title={field.help} aria-label={tr("Ayuda: {0}", field.help)}><CircleHelp size={13} /></button>
+    {#if field.restart}<span class="chip warn" title={tr("El cambio se aplica al reiniciar Sentinel o el módulo.")}>{tr("Requiere reinicio")}</span>{/if}
     {#if dirty && onreset}
-      <button class="icon-btn undo" title="Volver al valor guardado" onclick={onreset}><RotateCcw size={12} /></button>
+      <button class="icon-btn undo" title={tr("Volver al valor guardado")} onclick={onreset}><RotateCcw size={12} /></button>
     {/if}
   </div>
 
   {#if field.type === "bool"}
-    <Switch id={fid} checked={!!value} onchange={(v) => (value = v)} label={field.label}>{value ? "Sí" : "No"}</Switch>
+    <Switch id={fid} checked={!!value} onchange={(v) => (value = v)} label={field.label}>{value ? tr("Sí") : "No"}</Switch>
   {:else if field.type === "select"}
     <Select id={fid} value={value as string} options={(field.options ?? []).map((o) => ({ value: o.value, label: o.label }))} onchange={(v) => (value = v)} label={field.label} />
   {:else if field.type === "number"}
@@ -146,7 +147,7 @@
           value={unit}
           options={UNITS}
           compact
-          label="Unidad"
+          label={tr("Unidad")}
           onchange={(u) => {
             pickedUnit = u;
           }}
@@ -160,23 +161,23 @@
         type="password"
         autocomplete="new-password"
         bind:value={secretValue}
-        placeholder={secretSet ? "Guardado. Escribí para reemplazar." : "Sin cargar"}
+        placeholder={secretSet ? tr("Guardado. Escribí para reemplazar.") : tr("Sin cargar")}
         aria-invalid={!!error}
         aria-describedby="{fid}-hint"
       />
       {#if secretSet && onclearsecret}
-        <button class="btn sm danger" onclick={onclearsecret}>Borrar</button>
+        <button class="btn sm danger" onclick={onclearsecret}>{tr("Borrar")}</button>
       {/if}
     </div>
   {:else if field.type === "list"}
     <div class="chips-input" class:invalid={!!error}>
       {#each list as item, i (item)}
-        <span class="chip item mono">{item}<button title="Quitar {item}" onclick={() => removeItem(i)}><X size={11} /></button></span>
+        <span class="chip item mono">{item}<button title={tr("Quitar {0}", item)} onclick={() => removeItem(i)}><X size={11} /></button></span>
       {/each}
       <input
         id={fid}
         bind:value={draft}
-        placeholder={list.length ? "Agregar…" : "Escribí y apretá Enter"}
+        placeholder={list.length ? tr("Agregar…") : tr("Escribí y apretá Enter")}
         onkeydown={(e) => {
           if (e.key === "Enter" || e.key === ",") {
             e.preventDefault();
@@ -194,7 +195,7 @@
       class:mono={field.type === "duration" || field.type === "url"}
       value={textValue}
       oninput={(e) => (value = (e.currentTarget as HTMLInputElement).value)}
-      placeholder={field.type === "duration" ? "Por ejemplo 10s, 5m, 1h" : field.type === "url" ? "https://…" : ""}
+      placeholder={field.type === "duration" ? tr("Por ejemplo 10s, 5m, 1h") : field.type === "url" ? "https://…" : ""}
       aria-invalid={!!error}
       aria-describedby="{fid}-hint"
     />
@@ -204,9 +205,9 @@
     <span class="error" role="alert"><CircleAlert size={13} />{error}</span>
   {/if}
   <div class="hint-row">
-    <span class="hint" class:clamp={!openHint} id="{fid}-hint" bind:this={hintEl}>{field.help}{#if def}{" "}<span class="def">Por defecto: <span class="mono">{def}{field.unit && field.type !== "duration" && field.type !== "bytes" ? ` ${field.unit}` : ""}</span>.</span>{/if}</span>
+    <span class="hint" class:clamp={!openHint} id="{fid}-hint" bind:this={hintEl}>{field.help}{#if def}{" "}<span class="def">{tr("Por defecto:")} <span class="mono">{def}{field.unit && field.type !== "duration" && field.type !== "bytes" ? ` ${field.unit}` : ""}</span>.</span>{/if}</span>
     {#if longHint || openHint}
-      <button type="button" class="more" onclick={() => (openHint = !openHint)} aria-expanded={openHint} aria-controls="{fid}-hint">{openHint ? "menos" : "más"}</button>
+      <button type="button" class="more" onclick={() => (openHint = !openHint)} aria-expanded={openHint} aria-controls="{fid}-hint">{openHint ? tr("menos") : tr("más")}</button>
     {/if}
   </div>
 </div>

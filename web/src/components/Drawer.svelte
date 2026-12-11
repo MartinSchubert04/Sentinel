@@ -4,6 +4,7 @@
   import type { Snippet } from "svelte";
   import { onMount } from "svelte";
   import { fadeQuick, slideIn, slideOut } from "../lib/motion";
+  import { tr } from "../lib/i18n";
 
   let {
     title,
@@ -45,7 +46,7 @@
 >
   <header>
     <h2>{title}</h2>
-    <button class="icon-btn close" onclick={onclose} title="Cerrar"><X size={16} /></button>
+    <button class="icon-btn close" onclick={onclose} title={tr("Cerrar")}><X size={16} /></button>
   </header>
   <div class="body">{@render children()}</div>
   {#if footer}<footer>{@render footer()}</footer>{/if}

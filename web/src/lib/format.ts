@@ -1,6 +1,8 @@
-// Formatos de números, unidades y fechas (es-AR: coma decimal, punto de miles).
+// Formatos de números, unidades y fechas, según el idioma (lib/i18n): es-AR (coma decimal,
+// punto de miles) o en-US.
+import { tr, locale } from "./i18n";
 
-const nf = (min: number, max: number) => new Intl.NumberFormat("es-AR", { minimumFractionDigits: min, maximumFractionDigits: max });
+const nf = (min: number, max: number) => new Intl.NumberFormat(locale, { minimumFractionDigits: min, maximumFractionDigits: max });
 const n0 = nf(0, 0);
 const n1 = nf(0, 1);
 const n1f = nf(1, 1);
@@ -38,9 +40,10 @@ export const setCurrency = (c: string | undefined) => c && (currency = c);
 /** Plata: sin centavos desde $ 1.000. Devuelve el símbolo como unidad (adelante). */
 export function money(v: number | null | undefined): Parts {
   if (v == null || !isFinite(v)) return { v: "—", u: "" };
-  const f = new Intl.NumberFormat("es-AR", {
+  const f = new Intl.NumberFormat(locale, {
     style: "currency",
     currency,
+    currencyDisplay: "narrowSymbol",
     minimumFractionDigits: Math.abs(v) >= 1000 ? 0 : 2,
     maximumFractionDigits: Math.abs(v) >= 1000 ? 0 : 2,
   });
@@ -55,13 +58,14 @@ export function money(v: number | null | undefined): Parts {
 }
 export const moneyText = (v: number | null | undefined) => {
   const p = money(v);
-  return p.u ? `${p.u} ${p.v}` : p.v;
+  // Espacio que no corta: "$" y el número quedan en el mismo renglón.
+  return p.u ? `${p.u}\u00a0${p.v}` : p.v;
 };
 
 /** Precio por kWh: siempre con centavos. */
 export function price(v: number | null | undefined): string {
   if (v == null || !isFinite(v)) return "—";
-  return new Intl.NumberFormat("es-AR", { style: "currency", currency, minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v).replace(/^-\s*/, "−");
+  return new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay: "narrowSymbol", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v).replace(/^-\s*/, "−");
 }
 
 const UNITS = ["B", "KB", "MB", "GB", "TB", "PB"];
@@ -98,15 +102,15 @@ export function temp(c: number | null | undefined): Parts {
 export const toMs = (t: number) => (t < 1e12 ? t * 1000 : t);
 
 export function ago(ts: number | null | undefined, now = Date.now()): string {
-  if (!ts) return "nunca";
+  if (!ts) return tr("nunca");
   const s = Math.max(0, Math.round((now - toMs(ts)) / 1000));
-  if (s < 5) return "recién";
-  if (s < 60) return `hace ${s} s`;
+  if (s < 5) return tr("recién");
+  if (s < 60) return tr("hace {0} s", s);
   const m = Math.round(s / 60);
-  if (m < 60) return `hace ${m} min`;
+  if (m < 60) return tr("hace {0} min", m);
   const h = Math.round(m / 60);
-  if (h < 48) return `hace ${h} h`;
-  return `hace ${Math.round(h / 24)} días`;
+  if (h < 48) return tr("hace {0} h", h);
+  return tr("hace {0} días", Math.round(h / 24));
 }
 
 /** Como ago, para columnas angostas: "12s", "4m", "6h", "3d" (como mucho 3 caracteres hasta 99 días). */
@@ -131,12 +135,12 @@ export function duration(sec: number | null | undefined): string {
   return `${m} min`;
 }
 
-const tf = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
-const hm = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false });
-const df = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short" });
-const dfy = new Intl.DateTimeFormat("es-AR", { day: "numeric", month: "short", year: "numeric" });
-const mf = new Intl.DateTimeFormat("es-AR", { month: "short", year: "2-digit" });
-const mo = new Intl.DateTimeFormat("es-AR", { month: "short" });
+const tf = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+const hm = new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit", hour12: false });
+const df = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" });
+const dfy = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric" });
+const mf = new Intl.DateTimeFormat(locale, { month: "short", year: "2-digit" });
+const mo = new Intl.DateTimeFormat(locale, { month: "short" });
 
 export const clock = (ts: number) => tf.format(toMs(ts));
 export const hourMin = (ts: number) => hm.format(toMs(ts));

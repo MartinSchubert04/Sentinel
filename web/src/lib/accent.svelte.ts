@@ -3,6 +3,7 @@
 // (--accent-white en themes.css); los demás pisan --accent y --accent-ink en <html>, así
 // sirven con cualquier tema. Las derivadas (hover, muted, anillo de foco) salen de
 // --accent en themes.css, solas.
+import { tr } from "./i18n";
 
 export interface AccentPreset {
   id: string;
@@ -12,12 +13,12 @@ export interface AccentPreset {
 }
 
 export const ACCENTS: AccentPreset[] = [
-  { id: "white", name: "Blanco", hex: null },
-  { id: "mint", name: "Menta", hex: "#6ee7b7" },
-  { id: "blue", name: "Azul", hex: "#7aa2f7" },
-  { id: "amber", name: "Ámbar", hex: "#fbbf24" },
-  { id: "violet", name: "Violeta", hex: "#b392f0" },
-  { id: "red", name: "Rojo", hex: "#f87171" },
+  { id: "white", name: tr("Blanco"), hex: null },
+  { id: "mint", name: tr("Menta"), hex: "#6ee7b7" },
+  { id: "blue", name: tr("Azul"), hex: "#7aa2f7" },
+  { id: "amber", name: tr("Ámbar"), hex: "#fbbf24" },
+  { id: "violet", name: tr("Violeta"), hex: "#b392f0" },
+  { id: "red", name: tr("Rojo"), hex: "#f87171" },
 ];
 
 const KEY = "sentinel.accent";

@@ -7,6 +7,7 @@ import { clearNavCount, setNavCount } from "./navcounts.svelte";
 import { toast } from "./toast.svelte";
 import type { Tone } from "../components/StateBadge.svelte";
 import type { SecCategory, SecSeverity, SecuritySummary } from "./types";
+import { tr } from "./i18n";
 
 export const security = $state({ ready: false, error: "", data: null as SecuritySummary | null });
 
@@ -14,7 +15,7 @@ export const security = $state({ ready: false, error: "", data: null as Security
 function navCount(d: SecuritySummary) {
   const { crit, warn } = d.counts;
   if (!crit && !warn) return clearNavCount("seguridad");
-  setNavCount("seguridad", { text: String(crit + warn), tone: crit ? "crit" : "warn", title: `${crit} critical, ${warn} warn abiertos` });
+  setNavCount("seguridad", { text: String(crit + warn), tone: crit ? "crit" : "warn", title: tr("{0} critical, {1} warn abiertos", crit, warn) });
 }
 
 export function setSecurity(d: SecuritySummary) {
@@ -46,7 +47,7 @@ export async function scanSecurity(opts: { lan_ports?: boolean; cves?: boolean }
   try {
     const d = await post<SecuritySummary>("/api/security/scan", opts.lan_ports || opts.cves ? opts : undefined);
     setSecurity(d);
-    toast(opts.lan_ports ? "Escaneando los puertos de la LAN" : opts.cves ? "Buscando CVEs en las imágenes" : "Escaneando…", "info");
+    toast(opts.lan_ports ? tr("Escaneando los puertos de la LAN") : opts.cves ? tr("Buscando CVEs en las imágenes") : tr("Escaneando…"), "info");
   } catch (e) {
     toast(errText(e), "crit", 5000);
   }
@@ -59,9 +60,9 @@ export const SEC_TONE: Record<SecSeverity | "skip" | "error", Tone> = { ok: "ok"
 export const SEC_CATEGORIES: { id: SecCategory; label: string }[] = [
   { id: "server", label: "Server" },
   { id: "docker", label: "Docker" },
-  { id: "net", label: "Red" },
+  { id: "net", label: tr("Red") },
   { id: "tailscale", label: "Tailscale" },
   { id: "home", label: "Home Assistant" },
   { id: "sentinel", label: "Sentinel" },
-  { id: "agents", label: "Agentes" },
+  { id: "agents", label: tr("Agentes") },
 ];

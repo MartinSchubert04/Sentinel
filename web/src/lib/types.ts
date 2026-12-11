@@ -10,6 +10,8 @@ export interface Info {
   /** null si Tailscale no está o todavía no respondió. */
   tailnet: { suffix: string; host: string } | null;
   modules: string[];
+  /** Idioma de la interfaz (setting core.language). */
+  lang?: "es" | "en";
   /** Líneas de log descartadas por la ingesta (cola llena). */
   ingest_dropped?: number;
 }

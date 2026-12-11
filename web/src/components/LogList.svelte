@@ -8,6 +8,7 @@
   import { LEVEL_COLOR, filterToken } from "../lib/logs";
   import { clock, day, num } from "../lib/format";
   import type { LogLine } from "../lib/types";
+  import { tr, locale } from "../lib/i18n";
 
   let {
     lines,
@@ -99,7 +100,7 @@
     else open.add(id);
   }
 
-  const fullDate = new Intl.DateTimeFormat("es-AR", { dateStyle: "medium", timeStyle: "medium", hour12: false });
+  const fullDate = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "medium", hour12: false });
   const when = (ts: number) => `${fullDate.format(ts)},${String(ts % 1000).padStart(3, "0")}`;
   const short = (ts: number) => (showDate ? `${day(ts)} ${clock(ts)}` : clock(ts));
   /** Las entradas multilínea (stack traces, JSON con sangría de un container): en el renglón va
@@ -115,7 +116,7 @@
   };
 </script>
 
-<div class="list" style="--ts-w: {showDate ? 116 : 64}px" bind:this={el} bind:clientHeight={viewH} onscroll={onScroll} role="log" aria-label="Líneas de log" aria-live="off">
+<div class="list" style="--ts-w: {showDate ? 116 : 64}px" bind:this={el} bind:clientHeight={viewH} onscroll={onScroll} role="log" aria-label={tr("Líneas de log")} aria-live="off">
   <div style="height: {total}px; position: relative">
     {#if head}<div class="head" style="height: {HEAD}px">{@render head()}</div>{/if}
     <div style="position: absolute; left: 0; right: 0; top: {headH + offsets[start]}px">
@@ -128,14 +129,14 @@
             <span class="unit ellipsis" title={l.unit}>{l.unit || "—"}</span>
             <span class="lv"><span class="dot" style="background: var({LEVEL_COLOR[l.level]})"></span>{l.level}</span>
             <span class="msg">{firstLine(l.msg)}</span>
-            {#if extraLines(l.msg)}{@const n = extraLines(l.msg)}<span class="more num" title="{n + 1} renglones: clic para ver todo">+{num(n)} {n === 1 ? "renglón" : "renglones"}</span>{/if}
-            {#if l.repeat}<span class="rep num" title="Se repitió {num(l.repeat)} veces; la última a las {clock(l.last_ts ?? l.ts)}">×{num(l.repeat)}</span>{/if}
+            {#if extraLines(l.msg)}{@const n = extraLines(l.msg)}<span class="more num" title={tr("{0} renglones: clic para ver todo", n + 1)}>+{num(n)} {n === 1 ? tr("renglón") : tr("renglones")}</span>{/if}
+            {#if l.repeat}<span class="rep num" title={tr("Se repitió {0} veces; la última a las {1}", num(l.repeat), clock(l.last_ts ?? l.ts))}>×{num(l.repeat)}</span>{/if}
           </button>
           {#if isOpen}
             <div class="detail" bind:offsetHeight={detailH[l.id]}>
               <pre class="full">{l.msg}</pre>
               <dl class="kv">
-                <dt>Fecha</dt>
+                <dt>{tr("Fecha")}</dt>
                 <dd class="mono">{when(l.ts)}</dd>
                 <dt>Host</dt>
                 <dd class="mono">{l.host}</dd>
@@ -145,8 +146,8 @@
                 <dt>Level</dt>
                 <dd class="mono">{l.level}</dd>
                 {#if l.repeat}
-                  <dt>Repeticiones</dt>
-                  <dd>{num(l.repeat)} veces; la última a las <span class="mono">{clock(l.last_ts ?? l.ts)}</span></dd>
+                  <dt>{tr("Repeticiones")}</dt>
+                  <dd>{tr("{0} veces; la última a las", num(l.repeat))} <span class="mono">{clock(l.last_ts ?? l.ts)}</span></dd>
                 {/if}
                 {#each Object.entries(l.fields ?? {}) as [k, v] (k)}
                   <dt class="mono">{k}</dt>
@@ -154,8 +155,8 @@
                 {/each}
               </dl>
               <div class="acts">
-                <button class="btn sm" onclick={() => onfilter("host", l.host)}>Filtrar <span class="mono">{filterToken("host", l.host)}</span></button>
-                {#if l.unit}<button class="btn sm" onclick={() => onfilter("unit", l.unit)}>Filtrar <span class="mono">{filterToken("unit", l.unit)}</span></button>{/if}
+                <button class="btn sm" onclick={() => onfilter("host", l.host)}>{tr("Filtrar")} <span class="mono">{filterToken("host", l.host)}</span></button>
+                {#if l.unit}<button class="btn sm" onclick={() => onfilter("unit", l.unit)}>{tr("Filtrar")} <span class="mono">{filterToken("unit", l.unit)}</span></button>{/if}
               </div>
             </div>
           {/if}

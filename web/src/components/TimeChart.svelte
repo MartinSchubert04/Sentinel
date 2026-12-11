@@ -12,6 +12,7 @@
 </script>
 
 <script lang="ts">
+  import { tr } from "../lib/i18n";
   // Serie temporal con uPlot. Las actualizaciones en vivo usan setData (sin recrear ni
   // parpadear); se recrea solo si cambian las series. Crosshair + tooltip, umbral como
   // línea punteada, huecos donde no hay datos. Una sola escala Y (nunca doble eje).
@@ -226,7 +227,7 @@
             const t = (u.data[0][i] as number) * 1000;
             const rows = series.map((s, k) => {
               const v = u.data[k + 1][i];
-              return { label: s.label, color: `var(${s.color})`, v: v == null ? "Sin datos" : (fmtTip ?? fmtY)(v as number) };
+              return { label: s.label, color: `var(${s.color})`, v: v == null ? tr("Sin datos") : (fmtTip ?? fmtY)(v as number) };
             });
             const left = u.cursor.left + u.bbox.left / devicePixelRatio;
             hover = { left, top: u.cursor.top ?? 0, t: (fmtX ?? clock)(t), rows };

@@ -5,6 +5,7 @@
   import { bytesText, rateText, num } from "../../lib/format";
   import { endpointIcon } from "../../lib/net";
   import type { NetDevice, NetEndpoint, NetFlow } from "../../lib/types";
+  import { tr } from "../../lib/i18n";
 
   let {
     flows,
@@ -28,7 +29,7 @@
   const MAXW = 18;
 
   const weight = (f: { rate: number | null; bytes: number; conns: number }) => (measure === "rate" ? (f.rate ?? 0) : measure === "bytes" ? f.bytes : f.conns);
-  const fmt = (v: number) => (measure === "rate" ? rateText(v) : measure === "bytes" ? bytesText(v) : `${num(v)} ${v === 1 ? "conexión" : "conexiones"}`);
+  const fmt = (v: number) => (measure === "rate" ? rateText(v) : measure === "bytes" ? bytesText(v) : `${num(v)} ${v === 1 ? tr("conexión") : tr("conexiones")}`);
   const keyOf = (e: NetEndpoint) => (e.kind === "device" && e.device_id ? `d:${e.device_id}` : `${e.kind}:${e.name || e.ip}`);
   const short = (s: string, n = 30) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
@@ -70,8 +71,8 @@
     if (rest.length) {
       const w = rest.reduce((s, f) => s + weight(f), 0);
       const c = rest.reduce((s, f) => s + f.conns, 0);
-      const a = node(left, "otros", `Otros (${rest.length} flujos)`);
-      const b = node(right, "otros", "Otros");
+      const a = node(left, "otros", tr("Otros ({0} flujos)", rest.length));
+      const b = node(right, "otros", tr("Otros"));
       a.w += w;
       b.w += w;
       links.push({ from: a, to: b, w, conns: c });
@@ -114,7 +115,7 @@
         onmouseenter={() => (hover = l)}
         onmouseleave={() => (hover = null)}
       >
-        <title>{l.from.label} → {l.to.label}{l.port ? ` :${l.port}` : ""}: {fmt(l.w)} ({num(l.conns)} {l.conns === 1 ? "conexión" : "conexiones"})</title>
+        <title>{l.from.label} → {l.to.label}{l.port ? ` :${l.port}` : ""}: {fmt(l.w)} ({num(l.conns)} {l.conns === 1 ? tr("conexión") : tr("conexiones")})</title>
       </path>
     {/each}
     {#each layout.L as n (n.key)}
@@ -136,9 +137,9 @@
   </svg>
 </div>
 {#if hover}
-  <p class="readout meta"><strong>{hover.from.label}</strong> → <strong>{hover.to.label}</strong>{hover.port ? ` :${hover.port}` : ""} · <span class="num">{fmt(hover.w)}</span> · {num(hover.conns)} {hover.conns === 1 ? "conexión" : "conexiones"}</p>
+  <p class="readout meta"><strong>{hover.from.label}</strong> → <strong>{hover.to.label}</strong>{hover.port ? ` :${hover.port}` : ""} · <span class="num">{fmt(hover.w)}</span> · {num(hover.conns)} {hover.conns === 1 ? tr("conexión") : tr("conexiones")}</p>
 {:else}
-  <p class="readout meta">Pasá el mouse por una banda para ver el detalle. Los valores de cada conexión están en la tabla de abajo.</p>
+  <p class="readout meta">{tr("Pasá el mouse por una banda para ver el detalle. Los valores de cada conexión están en la tabla de abajo.")}</p>
 {/if}
 
 {#snippet label(n: Node, side: "l" | "r")}

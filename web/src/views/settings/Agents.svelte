@@ -17,6 +17,7 @@
   import { vtag } from "../../lib/agentupdate";
   import AgentVersion from "../../components/AgentVersion.svelte";
   import type { Agent, HostSummary, Plug } from "../../lib/types";
+  import { tr } from "../../lib/i18n";
 
   const agents = resource(() => get<Agent[]>("/api/hosts/agents"), { every: 30_000 });
   // Versión y estado del update de cada agente: el resumen de /api/hosts, en vivo.
@@ -103,15 +104,15 @@
       copied = what;
       setTimeout(() => copied === what && (copied = ""), 2000);
     } catch {
-      toast("No se pudo copiar: seleccionalo y copialo a mano", "crit");
+      toast(tr("No se pudo copiar: seleccionalo y copialo a mano"), "crit");
     }
   }
 
   async function remove(a: Agent) {
-    if (!(await ask({ title: `¿Borrar el host "${a.name}"?`, body: "Su token deja de valer y el agente ya no puede mandar datos. Su historia se borra con el tiempo.", confirm: "Borrar", danger: true }))) return;
+    if (!(await ask({ title: tr("¿Borrar el host \"{0}\"?", a.name), body: tr("Su token deja de valer y el agente ya no puede mandar datos. Su historia se borra con el tiempo."), confirm: tr("Borrar"), danger: true }))) return;
     try {
       await del(`/api/hosts/agents/${encodeURIComponent(a.id)}`);
-      toast("Host borrado");
+      toast(tr("Host borrado"));
       agents.reload();
     } catch (e) {
       toast(errText(e), "crit", 5000);
@@ -122,22 +123,22 @@
 <section class="panel">
   <div class="panel-head">
     <div>
-      <h2>Agentes</h2>
-      <p class="sub">Hosts que mandan sus datos al server (el hub, las PCs). El server se mide solo y no aparece acá. Update baja la última versión del agente en ese host y lo reinicia.</p>
+      <h2>{tr("Agentes")}</h2>
+      <p class="sub">{tr("Hosts que mandan sus datos al server (el hub, las PCs). El server se mide solo y no aparece acá. Update baja la última versión del agente en ese host y lo reinicia.")}</p>
     </div>
     <span class="grow"></span>
-    <button class="btn sm" onclick={start}><Plus size={14} /> Agregar host</button>
+    <button class="btn sm" onclick={start}><Plus size={14} /> {tr("Agregar host")}</button>
   </div>
   {#if agents.loading}
     <div class="panel-body"><span class="skeleton" style="height: 100px"></span></div>
   {:else if agents.error && !agents.data}
-    <div class="panel-body"><Banner text="No se pudo cargar la lista: {agents.error}" retry={agents.reload} /></div>
+    <div class="panel-body"><Banner text={tr("No se pudo cargar la lista: {0}", agents.error)} retry={agents.reload} /></div>
   {:else if !agents.data?.length}
-    <Empty icon={Server} title="No hay agentes" text="Agregá un host para generar su token y el comando para instalarle el agente." />
+    <Empty icon={Server} title={tr("No hay agentes")} text={tr("Agregá un host para generar su token y el comando para instalarle el agente.")} />
   {:else}
     <div class="table-wrap">
       <table class="data">
-        <thead><tr><th>Nombre</th><th>Id</th><th>Versión</th><th title="La versión de agente que pide este server: la última que cambió algo del agente. Desde esa, el agente está al día.">Requerida</th><th>Update</th><th>Último dato</th><th>Alta</th><th><span class="sr-only">Acciones</span></th></tr></thead>
+        <thead><tr><th>{tr("Nombre")}</th><th>Id</th><th>{tr("Versión")}</th><th title={tr("La versión de agente que pide este server: la última que cambió algo del agente. Desde esa, el agente está al día.")}>{tr("Requerida")}</th><th>Update</th><th>{tr("Último dato")}</th><th>{tr("Alta")}</th><th><span class="sr-only">{tr("Acciones")}</span></th></tr></thead>
         <tbody>
           {#each agents.data as a (a.id)}
             <tr>
@@ -149,11 +150,11 @@
                 <td class="mono muted">{vtag(h.required || h.latest || "")}</td>
                 <td><AgentVersion host={h} compact /></td>
               {:else}
-                <td class="muted" colspan="3">Todavía no mandó datos</td>
+                <td class="muted" colspan="3">{tr("Todavía no mandó datos")}</td>
               {/if}
-              <td>{a.last_seen ? ago(a.last_seen, tick.now) : "Nunca"}</td>
+              <td>{a.last_seen ? ago(a.last_seen, tick.now) : tr("Nunca")}</td>
               <td>{dayYear(a.created)}</td>
-              <td class="actions"><button class="icon-btn del" title="Borrar" onclick={() => remove(a)}><Trash2 size={14} /></button></td>
+              <td class="actions"><button class="icon-btn del" title={tr("Borrar")} onclick={() => remove(a)}><Trash2 size={14} /></button></td>
             </tr>
           {/each}
         </tbody>
@@ -163,59 +164,59 @@
 </section>
 
 {#if open}
-  <Drawer title={created ? `${created.name}: datos para el agente` : "Agregar host"} onclose={close} width={560}>
+  <Drawer title={created ? tr("{0}: datos para el agente", created.name) : tr("Agregar host")} onclose={close} width={560}>
     {#if !created}
       {#if error}<Banner text={error} />{/if}
       <label class="field">
-        <span class="label">Nombre</span>
-        <input bind:value={form.name} oninput={onName} placeholder="PC del escritorio" />
+        <span class="label">{tr("Nombre")}</span>
+        <input bind:value={form.name} oninput={onName} placeholder={tr("PC del escritorio")} />
       </label>
       <label class="field">
         <span class="label">Id</span>
-        <input bind:value={form.id} oninput={() => (idTouched = true)} class="mono" placeholder="escritorio" aria-invalid={!!errors.id} />
-        <span class="hint">Minúsculas, números, guiones y guiones bajos. Aparece en los links (#/hosts/<span class="mono">{form.id || "id"}</span>).</span>
+        <input bind:value={form.id} oninput={() => (idTouched = true)} class="mono" placeholder={tr("escritorio")} aria-invalid={!!errors.id} />
+        <span class="hint">{tr("Minúsculas, números, guiones y guiones bajos. Aparece en los links (#/hosts/")}<span class="mono">{form.id || "id"}</span>).</span>
         {#if waiting.length}
           <span class="hint">
-            Para que la potencia de un enchufe aparezca en este host, usá su id:
-            {#each waiting as w, i (w.id)}{i ? ", " : " "}<button class="linkish mono" onclick={() => ((form.id = w.id), (idTouched = true))} title="Enchufe {w.plug}">{w.id}</button>{/each}.
+            {tr("Para que la potencia de un enchufe aparezca en este host, usá su id:")}
+            {#each waiting as w, i (w.id)}{i ? ", " : " "}<button class="linkish mono" onclick={() => ((form.id = w.id), (idTouched = true))} title={tr("Enchufe {0}", w.plug)}>{w.id}</button>{/each}.
           </span>
         {/if}
         {#if errors.id}<span class="error"><CircleAlert size={13} />{errors.id}</span>{/if}
       </label>
     {:else}
-      <Banner tone="warn" text="Copiá el token ahora: no se vuelve a mostrar. Si lo perdés, borrá el host y dalo de alta de nuevo." />
+      <Banner tone="warn" text={tr("Copiá el token ahora: no se vuelve a mostrar. Si lo perdés, borrá el host y dalo de alta de nuevo.")} />
       <div class="field">
         <span class="label"><KeyRound size={13} /> Token</span>
         <div class="copyrow">
           <code class="secret">{created.token}</code>
           <button class="btn sm" onclick={() => copy(created!.token ?? "", "token")}>
-            {#if copied === "token"}<Check size={13} /> Copiado{:else}<Copy size={13} /> Copiar{/if}
+            {#if copied === "token"}<Check size={13} /> {tr("Copiado")}{:else}<Copy size={13} /> {tr("Copiar")}{/if}
           </button>
         </div>
       </div>
       <div class="field">
         <span class="label">Server</span>
         <code class="secret">{serverURL}</code>
-        <span class="hint">El agente manda sus datos a <span class="mono">POST /api/hosts/push</span> con el token en el header <span class="mono">Authorization: Bearer</span>.</span>
+        <span class="hint">{tr("El agente manda sus datos a")} <span class="mono">POST /api/hosts/push</span> {tr("con el token en el header")} <span class="mono">Authorization: Bearer</span>.</span>
       </div>
       <div class="field">
-        <span class="label">Prueba con curl</span>
+        <span class="label">{tr("Prueba con curl")}</span>
         <pre class="cmd">{curl}</pre>
         <div>
           <button class="btn sm" onclick={() => copy(curl, "cmd")}>
-            {#if copied === "cmd"}<Check size={13} /> Copiado{:else}<Copy size={13} /> Copiar comando{/if}
+            {#if copied === "cmd"}<Check size={13} /> {tr("Copiado")}{:else}<Copy size={13} /> {tr("Copiar comando")}{/if}
           </button>
         </div>
-        <span class="hint">Manda un dato de prueba: el host aparece en Hosts y pasa a offline solo si no manda más. Para instalar el agente (<span class="mono">sentinel agent</span>) como servicio, ver <span class="mono">deploy/README.md</span>.</span>
+        <span class="hint">{tr("Manda un dato de prueba: el host aparece en Hosts y pasa a offline solo si no manda más. Para instalar el agente (")}<span class="mono">sentinel agent</span>{tr(") como servicio, ver")} <span class="mono">deploy/README.md</span>.</span>
       </div>
     {/if}
     {#snippet footer()}
       <span style="flex: 1"></span>
       {#if created}
-        <button class="btn primary" onclick={close}>Listo</button>
+        <button class="btn primary" onclick={close}>{tr("Listo")}</button>
       {:else}
-        <button class="btn" onclick={close}>Cancelar</button>
-        <button class="btn primary" onclick={create} disabled={saving || !form.id}>{saving ? "Creando…" : "Crear y ver el token"}</button>
+        <button class="btn" onclick={close}>{tr("Cancelar")}</button>
+        <button class="btn primary" onclick={create} disabled={saving || !form.id}>{saving ? tr("Creando…") : tr("Crear y ver el token")}</button>
       {/if}
     {/snippet}
   </Drawer>

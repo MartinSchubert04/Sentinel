@@ -3,6 +3,7 @@ import { Server, Container, Network, Waypoints, House, Eye, Cpu } from "@lucide/
 import type { Component } from "svelte";
 import type { SecCategory } from "../../lib/types";
 import { num, duration } from "../../lib/format";
+import { tr } from "../../lib/i18n";
 
 export const CAT_ICON: Record<SecCategory, Component<{ size?: number }>> = {
   server: Server,
@@ -23,12 +24,12 @@ export function took(ms: number): string {
 /** Texto del link de un hallazgo según la ruta ("#/hosts/hub" → "Ver hub"). */
 export function linkLabel(link: string): string {
   const [a, b] = link.replace(/^#\/?/, "").split("/");
-  if (a === "hosts" && b) return `Ver el host ${decodeURIComponent(b)}`;
-  if (a === "red") return "Ver en Red";
-  if (a === "apps") return "Ver Apps";
-  if (a === "hogar") return "Ver Hogar";
-  if (a === "settings") return "Ir a Settings";
-  return "Ver en Sentinel";
+  if (a === "hosts" && b) return tr("Ver el host {0}", decodeURIComponent(b));
+  if (a === "red") return tr("Ver en Red");
+  if (a === "apps") return tr("Ver Apps");
+  if (a === "hogar") return tr("Ver Hogar");
+  if (a === "settings") return tr("Ir a Settings");
+  return tr("Ver en Sentinel");
 }
 
-export const TRIGGER: Record<string, string> = { start: "al arrancar", timer: "automático", manual: "a mano" };
+export const TRIGGER: Record<string, string> = { start: tr("al arrancar"), timer: tr("automático"), manual: tr("a mano") };

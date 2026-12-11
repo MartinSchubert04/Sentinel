@@ -11,6 +11,7 @@
   import { bytesText, rateText, num } from "../../lib/format";
   import { endpointIcon, endpointName, ENDPOINT_KIND, fold } from "../../lib/net";
   import type { NetConn, NetConnSnapshot, NetDevice, NetEndpoint } from "../../lib/types";
+  import { tr } from "../../lib/i18n";
 
   let { devices, onopen }: { devices: Map<string, NetDevice>; onopen: (id: string) => void } = $props();
 
@@ -46,73 +47,73 @@
   const measure = $derived<"rate" | "bytes" | "conns">(!snap?.acct ? "conns" : hasRate ? "rate" : "bytes");
   const total = (c: NetConn) => c.bytes_out + c.bytes_in;
   const STATE: Record<string, string> = {
-    ESTABLISHED: "Establecida",
-    TIME_WAIT: "Cerrándose",
-    CLOSE_WAIT: "Cerrándose",
-    FIN_WAIT: "Cerrándose",
-    LAST_ACK: "Cerrándose",
-    CLOSE: "Cerrada",
-    SYN_SENT: "Abriendo",
-    SYN_RECV: "Abriendo",
+    ESTABLISHED: tr("Establecida"),
+    TIME_WAIT: tr("Cerrándose"),
+    CLOSE_WAIT: tr("Cerrándose"),
+    FIN_WAIT: tr("Cerrándose"),
+    LAST_ACK: tr("Cerrándose"),
+    CLOSE: tr("Cerrada"),
+    SYN_SENT: tr("Abriendo"),
+    SYN_RECV: tr("Abriendo"),
   };
-  const stateText = (c: NetConn) => (c.unreplied ? "Sin respuesta" : c.state ? (STATE[c.state] ?? c.state) : c.assured ? "Activa" : "");
+  const stateText = (c: NetConn) => (c.unreplied ? tr("Sin respuesta") : c.state ? (STATE[c.state] ?? c.state) : c.assured ? tr("Activa") : "");
 </script>
 
 <p class="notice meta">
   <Info size={13} />
-  <span>Acá está solo lo que entra, sale o pasa por el server. El tráfico de cada equipo de la LAN no se ve sin el router: los equipos salen a internet por el router, no por el server. El total de la interfaz del server está en Hosts → server.</span>
+  <span>{tr("Acá está solo lo que entra, sale o pasa por el server. El tráfico de cada equipo de la LAN no se ve sin el router: los equipos salen a internet por el router, no por el server. El total de la interfaz del server está en Hosts → server.")}</span>
 </p>
 
 {#if error && !snap}
-  <Banner text="No se pudieron leer las conexiones: {error}" />
+  <Banner text={tr("No se pudieron leer las conexiones: {0}", error)} />
 {:else if !snap}
   <div class="panel"><span class="skeleton" style="height: 260px"></span></div>
 {:else if !snap.available}
-  <Banner text={snap.error || "No se puede leer la tabla de conexiones del server."} />
+  <Banner text={snap.error || tr("No se puede leer la tabla de conexiones del server.")} />
 {:else}
   <section class="panel flow">
     <div class="panel-head">
-      <h2>Flujo de conexiones</h2>
+      <h2>{tr("Flujo de conexiones")}</h2>
       <span class="sub">
-        {#if measure === "rate"}grosor por velocidad (bytes/s en los dos sentidos){:else if measure === "bytes"}grosor por bytes; la velocidad aparece en la próxima lectura{:else}grosor por cantidad de conexiones: el kernel no cuenta bytes (nf_conntrack_acct=0){/if}
+        {#if measure === "rate"}{tr("grosor por velocidad (bytes/s en los dos sentidos)")}{:else if measure === "bytes"}{tr("grosor por bytes; la velocidad aparece en la próxima lectura")}{:else}{tr("grosor por cantidad de conexiones: el kernel no cuenta bytes (nf_conntrack_acct=0)")}{/if}
       </span>
     </div>
     {#if snap.flows.length}
       <FlowChart flows={snap.flows} {measure} {name} {devices} {onopen} />
     {:else}
-      <Empty title="No hay conexiones" text="La tabla del kernel está vacía." />
+      <Empty title={tr("No hay conexiones")} text={tr("La tabla del kernel está vacía.")} />
     {/if}
   </section>
 
   <section class="panel">
     <div class="panel-head">
-      <h2>Conexiones</h2>
-      <span class="sub num">{num(snap.total)} en la tabla{snap.max ? ` (tope ${num(snap.max)})` : ""}{snap.conns.length < snap.total ? `; se muestran las ${num(snap.conns.length)} con más tráfico` : ""}</span>
+      <h2>{tr("Conexiones")}</h2>
+      <span class="sub num">{tr("{0} en la tabla{1}{2}", num(snap.total), snap.max ? tr(" (tope {0})", num(snap.max)) : "", snap.conns.length < snap.total ? tr("; se muestran las {0} con más tráfico", num(snap.conns.length)) : "")}</span>
       <span class="grow"></span>
       <label class="inbox search">
         <Search size={14} />
-        <input placeholder="Buscar" bind:value={q} aria-label="Buscar conexiones" />
+        <input placeholder={tr("Buscar")} bind:value={q} aria-label={tr("Buscar conexiones")} />
       </label>
-      <div class="protos" role="group" aria-label="Protocolo">
-        <button class="chip-btn" aria-pressed={!proto} onclick={() => (proto = "")}>Todas</button>
+      <div class="protos" role="group" aria-label={tr("Protocolo")}>
+        <button class="chip-btn" aria-pressed={!proto} onclick={() => (proto = "")}>{tr("Todas")}</button>
         {#each protos as [p, n] (p)}
           <button class="chip-btn" aria-pressed={proto === p} onclick={() => (proto = proto === p ? "" : p)}>{p} <span class="meta num">{num(n)}</span></button>
         {/each}
       </div>
     </div>
     {#if !conns.length}
-      <Empty title="Nada para mostrar" text="Ninguna conexión coincide con el filtro." />
+      <Empty title={tr("Nada para mostrar")} text={tr("Ninguna conexión coincide con el filtro.")} />
     {:else}
       <div class="table-wrap">
         <table class="data">
           <thead>
             <tr>
               <th>Proto</th>
-              <th>Origen</th>
-              <th>Destino</th>
+              <th>{tr("Origen")}</th>
+              <th>{tr("Destino")}</th>
               <th class="r">Port</th>
-              <th>Estado</th>
-              {#if snap.acct}<th class="r">Tráfico</th><th class="r">Ahora</th>{/if}
+              <th>{tr("Estado")}</th>
+              {#if snap.acct}<th class="r">{tr("Tráfico")}</th><th class="r">{tr("Ahora")}</th>{/if}
             </tr>
           </thead>
           <tbody>
@@ -122,21 +123,21 @@
                 {#each [c.src, c.dst] as e, j (j)}
                   {@const Icon = endpointIcon(e, devices)}
                   <td>
-                    <span class="ep" title="{ENDPOINT_KIND[e.kind] ?? e.kind}{e.ip ? ` · ${e.ip}` : ''}{e.port && j === 0 ? `:${e.port}` : ''}{e.name_from === 'adguard' ? ' · nombre según AdGuard' : e.name_from === 'dns' ? ' · nombre por DNS inverso' : ''}">
+                    <span class="ep" title="{ENDPOINT_KIND[e.kind] ?? e.kind}{e.ip ? ` · ${e.ip}` : ''}{e.port && j === 0 ? `:${e.port}` : ''}{e.name_from === 'adguard' ? tr(" · nombre según AdGuard") : e.name_from === 'dns' ? tr(" · nombre por DNS inverso") : ''}">
                       <Icon size={13} />
                       {#if e.kind === "device" && e.device_id}
                         <button class="link ellipsis" onclick={() => onopen(e.device_id!)}>{name(e)}</button>
                       {:else}
                         <span class="ellipsis" class:mono={!e.name}>{name(e)}</span>
                       {/if}
-                      {#if j === 1 && c.nat}<span class="chip" title="La respuesta viene de otra dirección: un puerto publicado de Docker que atiende un container, o un container que sale a internet.">NAT</span>{/if}
+                      {#if j === 1 && c.nat}<span class="chip" title={tr("La respuesta viene de otra dirección: un puerto publicado de Docker que atiende un container, o un container que sale a internet.")}>NAT</span>{/if}
                     </span>
                   </td>
                 {/each}
                 <td class="r mono">{c.dst.port || ""}</td>
                 <td class="meta">{stateText(c)}</td>
                 {#if snap.acct}
-                  <td class="r num" title="Enviado {bytesText(c.bytes_out)} · recibido {bytesText(c.bytes_in)}">{bytesText(total(c))}</td>
+                  <td class="r num" title={tr("Enviado {0} · recibido {1}", bytesText(c.bytes_out), bytesText(c.bytes_in))}>{bytesText(total(c))}</td>
                   <td class="r num">{c.rate == null ? "—" : rateText(c.rate)}</td>
                 {/if}
               </tr>

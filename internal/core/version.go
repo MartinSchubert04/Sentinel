@@ -1,7 +1,7 @@
 package core
 
 // Version es la versión de Sentinel (la misma que web/package.json).
-const Version = "1.5.3"
+const Version = "1.6.0"
 
 // AgentVersion es la última versión de Sentinel que cambió algo del agente: su código
 // (internal/agent, internal/sysinfo, internal/secfacts), el protocolo (agentproto.go) o lo que

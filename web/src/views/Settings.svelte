@@ -18,6 +18,7 @@
   import { href } from "../lib/router.svelte";
   import { SETTINGS_TABS } from "../lib/nav";
   import type { Section, SettingsDoc } from "../lib/types";
+  import { tr, syncLang } from "../lib/i18n";
 
   let { tab }: { tab?: string } = $props();
 
@@ -77,6 +78,8 @@
           doc.data.values[k] = r.values[k];
           draft[k] = structuredClone(r.values[k]);
         }
+        // El idioma cambia todos los textos: recarga la página (lib/i18n).
+        if ("core.language" in body) syncLang(r.values["core.language"] as string);
       }
       for (const f of s.fields) {
         if (f.type !== "secret" || !secretDraft[f.key]) continue;
@@ -89,13 +92,13 @@
         }
       }
       if (!s.fields.some((f) => errors[f.key])) {
-        toast(`${s.title}: guardado`);
+        toast(tr("{0}: guardado", s.title));
         restartNote[s.id] = needsRestart;
       }
     } catch (e) {
       if (e instanceof ApiError && e.errors) {
         Object.assign(errors, e.errors);
-        sectionError[s.id] = "Hay campos con errores. No se guardó nada de esta sección.";
+        sectionError[s.id] = tr("Hay campos con errores. No se guardó nada de esta sección.");
       } else sectionError[s.id] = errText(e);
     } finally {
       saving[s.id] = false;
@@ -107,7 +110,7 @@
       await put("/api/core/secret", { key, value: "" });
       doc.data!.secrets[key] = false;
       secretDraft[key] = "";
-      toast("Secreto borrado");
+      toast(tr("Secreto borrado"));
     } catch (e) {
       errors[key] = errText(e);
     }
@@ -125,10 +128,10 @@
   }
 </script>
 
-<PageHeader title="Settings" sub="Todo lo que se puede configurar. Pasá el mouse por el (?) de cada campo para ver qué hace." />
+<PageHeader title="Settings" sub={tr("Todo lo que se puede configurar. Pasá el mouse por el (?) de cada campo para ver qué hace.")} />
 
 <div class="layout">
-  <div class="tabs" role="tablist" aria-orientation="vertical" aria-label="Secciones de Settings" tabindex="-1" onkeydown={tabKey}>
+  <div class="tabs" role="tablist" aria-orientation="vertical" aria-label={tr("Secciones de Settings")} tabindex="-1" onkeydown={tabKey}>
     {#each tabs as t (t.id)}
       <a
         class="tab"
@@ -139,7 +142,7 @@
         tabindex={t.id === current ? 0 : -1}
       >
         <span>{t.label}</span>
-        {#if tabDirty(t.id)}<span class="dot" title="Hay cambios sin guardar"></span>{/if}
+        {#if tabDirty(t.id)}<span class="dot" title={tr("Hay cambios sin guardar")}></span>{/if}
       </a>
     {/each}
   </div>
@@ -148,7 +151,7 @@
     {#if doc.loading}
       <div class="panel"><div class="panel-body"><span class="skeleton" style="height: 220px"></span></div></div>
     {:else if doc.error && !doc.data}
-      <Banner text="No se pudieron cargar los settings: {doc.error}" retry={doc.reload} />
+      <Banner text={tr("No se pudieron cargar los settings: {0}", doc.error)} retry={doc.reload} />
     {:else}
       {#if current === "home" && has("home")}{#await import("./settings/HomeStatus.svelte") then { default: HomeStatusPanel }}<HomeStatusPanel />{/await}{/if}
       {#if current === "alerts" && has("alerts")}{#await import("./settings/AlertChannels.svelte") then { default: AlertChannelsPanel }}<AlertChannelsPanel dirty={tabDirty("alerts")} />{/await}{/if}
@@ -163,7 +166,7 @@
           </div>
           <div class="panel-body">
             {#if sectionError[s.id]}<div class="gap"><Banner text={sectionError[s.id]} /></div>{/if}
-            {#if restartNote[s.id]}<div class="gap"><Banner tone="info" text="Guardado. Algunos cambios se aplican recién al reiniciar Sentinel." /></div>{/if}
+            {#if restartNote[s.id]}<div class="gap"><Banner tone="info" text={tr("Guardado. Algunos cambios se aplican recién al reiniciar Sentinel.")} /></div>{/if}
             <div class="form-grid fields">
               {#each s.fields as f (f.key)}
                 <SettingField
@@ -184,9 +187,9 @@
             </div>
           </div>
           <div class="actions" class:on={dirty}>
-            <span class="meta">{dirty ? "Hay cambios sin guardar." : "Sin cambios."}</span>
-            <button class="btn sm" onclick={() => discard(s)} disabled={!dirty || saving[s.id]}>Descartar</button>
-            <button class="btn sm primary" onclick={() => save(s)} disabled={!dirty || saving[s.id]}><Save size={13} /> {saving[s.id] ? "Guardando…" : "Guardar"}</button>
+            <span class="meta">{dirty ? tr("Hay cambios sin guardar.") : tr("Sin cambios.")}</span>
+            <button class="btn sm" onclick={() => discard(s)} disabled={!dirty || saving[s.id]}>{tr("Descartar")}</button>
+            <button class="btn sm primary" onclick={() => save(s)} disabled={!dirty || saving[s.id]}><Save size={13} /> {saving[s.id] ? tr("Guardando…") : tr("Guardar")}</button>
           </div>
         </section>
       {/each}
@@ -197,7 +200,7 @@
       {#if current === "apariencia"}<AppearancePanel />{/if}
 
       {#if !shown.length && !["power", "hosts", "datos", "apariencia"].includes(current)}
-        <div class="panel"><p class="panel-body muted">Este módulo no tiene nada para configurar.</p></div>
+        <div class="panel"><p class="panel-body muted">{tr("Este módulo no tiene nada para configurar.")}</p></div>
       {/if}
     {/if}
   </div>

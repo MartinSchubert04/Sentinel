@@ -3,6 +3,7 @@
   import { TriangleAlert, CircleHelp } from "@lucide/svelte";
   import { confirmState as c } from "../lib/confirm.svelte";
   import { fadeQuick, pop } from "../lib/motion";
+  import { tr } from "../lib/i18n";
 
   let ok = $state<HTMLButtonElement>();
   $effect(() => {
@@ -30,7 +31,7 @@
       {#if c.body}<p class="muted">{c.body}</p>{/if}
     </div>
     <div class="actions">
-      <button class="btn" onclick={() => c.resolve?.(false)}>Cancelar</button>
+      <button class="btn" onclick={() => c.resolve?.(false)}>{tr("Cancelar")}</button>
       <button bind:this={ok} class="btn {c.danger ? 'danger solid' : 'primary'}" onclick={() => c.resolve?.(true)}>{c.confirm}</button>
     </div>
   </div>

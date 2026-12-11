@@ -3,20 +3,21 @@
   import StateBadge from "../../components/StateBadge.svelte";
   import { clock, num } from "../../lib/format";
   import type { NetDevice, NetQuery } from "../../lib/types";
+  import { tr } from "../../lib/i18n";
 
   let { queries, devices, showClient = true, onopen }: { queries: NetQuery[]; devices: Map<string, NetDevice>; showClient?: boolean; onopen?: (id: string) => void } = $props();
 
   const REASON: Record<string, string> = {
-    FilteredBlackList: "Bloqueada por una lista",
-    FilteredSafeBrowsing: "Bloqueada por navegación segura",
-    FilteredParental: "Bloqueada por control parental",
-    FilteredBlockedService: "Bloqueada por servicio",
-    FilteredInvalid: "Consulta inválida",
-    FilteredSafeSearch: "Búsqueda segura",
-    NotFilteredWhiteList: "Permitida por una regla",
-    Rewrite: "Reescrita",
-    RewriteEtcHosts: "Reescrita (hosts)",
-    RewriteRule: "Reescrita por una regla",
+    FilteredBlackList: tr("Bloqueada por una lista"),
+    FilteredSafeBrowsing: tr("Bloqueada por navegación segura"),
+    FilteredParental: tr("Bloqueada por control parental"),
+    FilteredBlockedService: tr("Bloqueada por servicio"),
+    FilteredInvalid: tr("Consulta inválida"),
+    FilteredSafeSearch: tr("Búsqueda segura"),
+    NotFilteredWhiteList: tr("Permitida por una regla"),
+    Rewrite: tr("Reescrita"),
+    RewriteEtcHosts: tr("Reescrita (hosts)"),
+    RewriteRule: tr("Reescrita por una regla"),
   };
 </script>
 
@@ -24,12 +25,12 @@
   <table class="data">
     <thead>
       <tr>
-        <th>Hora</th>
+        <th>{tr("Hora")}</th>
         {#if showClient}<th>Device</th>{/if}
-        <th>Dominio</th>
-        <th>Tipo</th>
-        <th>Resultado</th>
-        <th class="r">Demora</th>
+        <th>{tr("Dominio")}</th>
+        <th>{tr("Tipo")}</th>
+        <th>{tr("Resultado")}</th>
+        <th class="r">{tr("Demora")}</th>
       </tr>
     </thead>
     <tbody>
@@ -42,12 +43,12 @@
               {#if d && onopen}<button class="link" onclick={() => onopen(d.id)}>{d.name}</button>{:else}<span class="mono">{q.client}</span>{/if}
             </td>
           {/if}
-          <td class="mono dom ellipsis" title={q.answer ? `Respuesta: ${q.answer}` : undefined}>{q.domain}</td>
+          <td class="mono dom ellipsis" title={q.answer ? tr("Respuesta: {0}", q.answer) : undefined}>{q.domain}</td>
           <td class="mono meta">{q.type}</td>
           <td>
-            {#if q.blocked}<StateBadge tone="crit" label={REASON[q.reason] ?? "Bloqueada"} />{:else}<span class="meta">{REASON[q.reason] ?? (q.cached ? "Respondida (caché)" : "Respondida")}</span>{/if}
+            {#if q.blocked}<StateBadge tone="crit" label={REASON[q.reason] ?? tr("Bloqueada")} />{:else}<span class="meta">{REASON[q.reason] ?? (q.cached ? tr("Respondida (caché)") : tr("Respondida"))}</span>{/if}
           </td>
-          <td class="r num meta">{q.cached ? "caché" : `${num(q.ms, q.ms < 10 ? 1 : 0)} ms`}</td>
+          <td class="r num meta">{q.cached ? tr("caché") : `${num(q.ms, q.ms < 10 ? 1 : 0)} ms`}</td>
         </tr>
       {/each}
     </tbody>

@@ -5,6 +5,7 @@
 // Los topics son exactos: el server manda `event: <topic>` y acá se escucha cada nombre.
 
 import type { BusEvent } from "./types";
+import { trDeep } from "./i18n";
 
 export type StreamStatus = "connecting" | "live" | "reconnecting";
 
@@ -50,6 +51,8 @@ function onRaw(m: MessageEvent) {
   try {
     const ev = JSON.parse(m.data) as BusEvent;
     if (!ev.topic) ev.topic = m.type;
+    // Los textos del server, en el idioma de la página (salvo las líneas de log).
+    if (!ev.topic.startsWith("logs.")) ev.data = trDeep(ev.data);
     dispatch(ev);
   } catch {
     /* evento roto: se ignora */
