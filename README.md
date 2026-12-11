@@ -13,7 +13,6 @@ Sin cluster, sin base externa, sin nube.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/MartinSchubert04/Sentinel/ci.yml?branch=main&style=flat-square&label=CI&logo=githubactions&logoColor=white)](https://github.com/MartinSchubert04/Sentinel/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/MartinSchubert04/Sentinel?style=flat-square&color=6ee7b7&label=release)](https://github.com/MartinSchubert04/Sentinel/releases/latest)
-[![Last commit](https://img.shields.io/github/last-commit/MartinSchubert04/Sentinel?style=flat-square&color=2a2d33&label=last%20commit)](https://github.com/MartinSchubert04/Sentinel/commits/main)
 ![Go](https://img.shields.io/github/go-mod/go-version/MartinSchubert04/Sentinel?style=flat-square&logo=go&logoColor=white&color=00ADD8&label=Go)
 ![Svelte 5](https://img.shields.io/badge/Svelte-5-FF3E00?style=flat-square&logo=svelte&logoColor=white)
 ![Windows](https://img.shields.io/badge/Windows-agent-0078D6?style=flat-square&logo=windows&logoColor=white)
