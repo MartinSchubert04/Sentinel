@@ -12,8 +12,6 @@ export interface Info {
   modules: string[];
   /** Líneas de log descartadas por la ingesta (cola llena). */
   ingest_dropped?: number;
-  /** Cores del server (para pasar el % de CPU de las apps a milicores). */
-  cores?: number;
 }
 
 export type FieldType = "text" | "number" | "bool" | "select" | "secret" | "list" | "duration" | "bytes" | "url";

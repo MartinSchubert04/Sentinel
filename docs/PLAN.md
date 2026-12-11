@@ -56,7 +56,7 @@ deploy/                Dockerfile de build, sentinel.service, install.sh, ejempl
 ### core (internal/server)
 | Método y ruta | Qué |
 |---|---|
-| GET `/api/core/info` | `{version, hostname, tailnet: {suffix, host} \| null, modules: [name], ingest_dropped, cores}` (`host` es el nombre completo de Tailscale; `cores`, los del server, para pasar el CPU de las apps a milicores) |
+| GET `/api/core/info` | `{version, hostname, tailnet: {suffix, host} \| null, modules: [name], ingest_dropped}` (`host` es el nombre completo de Tailscale) |
 | GET `/api/core/settings` | `{sections: [Section], values: {key: value}, secrets: {key: bool}}` |
 | PUT `/api/core/settings` | `{key: value, ...}` → valida contra el Field; si uno falla no se guarda ninguno: 400 con `{error, errors: {key: msg}}`; si anda, devuelve lo mismo que el GET (valores normalizados) |
 | PUT `/api/core/secret` | `{key, value}` (value vacío borra) → `{key, set}` |

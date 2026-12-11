@@ -31,7 +31,6 @@ export const info: Info = {
   tailnet: { suffix: "example.ts.net", host: "server.example.ts.net" },
   modules: ["power", "hosts", "billing", "apps", "logs", "home", "net", "security", "alerts"],
   ingest_dropped: 0,
-  cores: 8,
 };
 
 const GB = 1024 ** 3;
@@ -169,7 +168,7 @@ export const apps: App[] = [
   app({ id: "qbittorrent", name: "qBittorrent", desc: "Descargas", icon: icon("#2f67ba", "qB"), url: ts("descargas"), kind: "docker", state: "stopped", ports: [port(8080)], container: "qbittorrent", image: "linuxserver/qbittorrent" }),
   app({ id: "paperless", name: "Paperless-ngx", desc: "Documentos escaneados", icon: icon("#17541f", "P"), url: ts("papeles"), kind: "docker", ports: [port(8000)], container: "paperless", image: "ghcr.io/paperless-ngx/paperless-ngx", project: "paperless", ramMB: 310 }),
   app({ id: "n8n", name: "n8n", desc: "Automatizaciones", icon: icon("#ea4b71", "n8n"), url: ts("n8n"), kind: "docker", state: "restarting", ports: [port(5678)], container: "n8n", image: "n8nio/n8n", days: 0.01 }),
-  app({ id: "mosquitto", name: "Mosquitto", desc: "Broker MQTT", icon: null, url: "", kind: "docker", web: false, ports: [port(1883, false)], container: "mosquitto", image: "eclipse-mosquitto", ramMB: 8, cpu: 0.004 }),
+  app({ id: "mosquitto", name: "Mosquitto", desc: "Broker MQTT", icon: null, url: "", kind: "docker", web: false, ports: [port(1883, false)], container: "mosquitto", image: "eclipse-mosquitto", ramMB: 8 }),
   app({ id: "zigbee2mqtt", name: "Zigbee2MQTT", desc: "Sensores Zigbee", icon: icon("#ffc135", "Z"), url: ts("zigbee"), kind: "docker", ports: [port(8099)], container: "zigbee2mqtt", image: "koenkk/zigbee2mqtt", ramMB: 110 }),
   app({ id: "ollama", name: "Ollama", desc: "Modelos de lenguaje locales para probar", icon: null, url: "", kind: "service", ports: [port(11434, true, "local")], unit: "ollama.service", ramMB: 1400 }),
   app({ id: "samba", name: "Samba", desc: "Carpetas compartidas", icon: null, url: "", kind: "service", web: false, ports: [port(445, false)], unit: "smbd.service", ramMB: 30 }),

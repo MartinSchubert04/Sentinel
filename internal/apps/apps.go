@@ -429,9 +429,7 @@ func (m *Module) measure(apps []*App) {
 		if prev, ok := m.cpuPrev[cg]; ok && usec >= prev.usec {
 			if el := now.Sub(prev.at).Microseconds(); el > 0 {
 				v := float64(usec-prev.usec) / float64(el) / ncpu * 100
-				// Cuatro decimales: lo que da menos de 0,05 % la UI lo muestra en milicores, y con
-				// un decimal casi todas las apps quietas llegarían como 0.
-				v = float64(int64(v*1e4+0.5)) / 1e4
+				v = float64(int(v*10+0.5)) / 10
 				cpu = &v
 			}
 		}
@@ -468,7 +466,7 @@ func (m *Module) measure(apps []*App) {
 			add(a, cpu, ram)
 		}
 		if a.CPU != nil {
-			v := float64(int64(*a.CPU*1e4+0.5)) / 1e4 // cuatro decimales, como cada parte
+			v := float64(int(*a.CPU*10+0.5)) / 10
 			a.CPU = &v
 		}
 	}
