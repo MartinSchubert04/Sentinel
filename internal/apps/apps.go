@@ -468,7 +468,7 @@ func (m *Module) measure(apps []*App) {
 			add(a, cpu, ram)
 		}
 		if a.CPU != nil {
-			v := float64(int(*a.CPU*10+0.5)) / 10
+			v := float64(int64(*a.CPU*1e4+0.5)) / 1e4 // cuatro decimales, como cada parte
 			a.CPU = &v
 		}
 	}
