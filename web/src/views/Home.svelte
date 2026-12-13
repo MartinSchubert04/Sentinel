@@ -20,6 +20,7 @@
   import { domainLabel, entityIcon, entityValue, noData, shortName, activeState } from "../lib/home";
   import type { HomeArea, HomeDevice, HomeEntity, HomeStatesDelta, HomeStatus, HomeSummary } from "../lib/types";
   import { tr } from "../lib/i18n";
+  import { masonry } from "../lib/masonry";
 
   const status = resource(() => get<HomeStatus>("/api/home/status"), { every: 15_000 });
   const list = resource(() => get<HomeEntity[]>("/api/home/entities"), { every: 300_000 });
@@ -370,7 +371,7 @@
     {#each sections as s (s.id)}
       <section class="area-sec">
         {#if st.caps.areas && (sections.length > 1 || !area)}<h2 class="section-label">{s.name}</h2>{/if}
-        <div class="grid">
+        <div class="grid devs" use:masonry>
           {#each s.groups as g (g.key)}
             {@const k = `${s.id}/${g.key}`}
             <div class="panel card">
@@ -593,6 +594,11 @@
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     gap: 10px;
     align-items: start;
+  }
+  /* Masonry (lib/masonry.ts): filas de 2 px y el gap vertical lo pone cada tarjeta. */
+  .devs {
+    grid-auto-rows: 2px;
+    row-gap: 0;
   }
   .card {
     display: flex;
