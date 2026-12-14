@@ -147,6 +147,11 @@
   });
 
   let open = $state<Record<string, boolean>>({});
+  // Tarjetas largas: se ven las primeras CARD_MAX entidades y el resto con "Ver todas". Si
+  // quedarían afuera solo una o dos, se muestran todas (no vale la pena un botón por eso).
+  let full = $state<Record<string, boolean>>({});
+  const CARD_MAX = 8;
+  const cut = (n: number) => n > CARD_MAX + 2;
   let selected = $state<string | null>(null);
   const sel = $derived(selected ? ents[selected] : undefined);
 
@@ -383,7 +388,7 @@
                 {#if g.device?.unavailable}<StateBadge tone={g.device.unavailable >= g.device.entities ? "crit" : "warn"} label={g.device.unavailable >= g.device.entities ? "Offline" : tr("{0} sin dato", g.device.unavailable)} title={g.device.unavailable >= g.device.entities ? tr("Ninguna entidad del dispositivo tiene dato: HA no lo ve") : undefined} />{/if}
               </div>
               <ul class="ents">
-                {#each open[k] ? [...g.main, ...g.extra] : g.main as e (e.id)}
+                {#each [...(cut(g.main.length) && !full[k] ? g.main.slice(0, CARD_MAX) : g.main), ...(open[k] ? g.extra : [])] as e (e.id)}
                   {@const Icon = entityIcon(e)}
                   {@const v = entityValue(e)}
                   <li>
@@ -396,8 +401,15 @@
                   </li>
                 {/each}
               </ul>
-              {#if g.extra.length}
-                <button class="more" onclick={() => (open[k] = !open[k])}>{open[k] ? tr("Ocultar diagnóstico y configuración") : tr("+{0} de diagnóstico y configuración", g.extra.length)}</button>
+              {#if cut(g.main.length) || g.extra.length}
+                <div class="foot">
+                  {#if cut(g.main.length)}
+                    <button class="more" aria-expanded={!!full[k]} onclick={() => (full[k] = !full[k])}>{full[k] ? tr("Ver menos") : tr("Ver todas ({0})", g.main.length)}</button>
+                  {/if}
+                  {#if g.extra.length}
+                    <button class="more" aria-expanded={!!open[k]} onclick={() => (open[k] = !open[k])}>{open[k] ? tr("Ocultar diagnóstico y configuración") : tr("+{0} de diagnóstico y configuración", g.extra.length)}</button>
+                  {/if}
+                </div>
               {/if}
             </div>
           {/each}
@@ -687,9 +699,13 @@
   .nodata .ename {
     color: var(--text-3);
   }
-  .more {
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
     margin: 0 12px 10px;
-    align-self: flex-start;
+  }
+  .more {
     background: none;
     border: 0;
     padding: 0;
