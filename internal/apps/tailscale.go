@@ -186,6 +186,13 @@ func localPort(target string) int {
 	return n
 }
 
+// shortName es el nombre del equipo sin el sufijo del tailnet ("server"): MagicDNS lo
+// resuelve igual en los equipos del tailnet.
+func (ti *tsInfo) shortName() string {
+	s, _, _ := strings.Cut(ti.DNSName, ".")
+	return s
+}
+
 // hasIP dice si ip es una de las IPs de Tailscale del equipo.
 func (ti *tsInfo) hasIP(ip string) bool {
 	for _, x := range ti.IPs {

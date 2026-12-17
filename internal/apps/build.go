@@ -503,10 +503,11 @@ func portLink(p *Port, ts tsInfo, linkHost string) string {
 		scheme = "https"
 	}
 	if f, ok := ts.TCP[p.Port]; ok && ts.DNSName != "" {
-		if f.TLS {
-			scheme = "https"
+		host := ts.shortName()
+		if f.TLS { // el certificado es para el nombre completo
+			scheme, host = "https", ts.DNSName
 		}
-		return scheme + "://" + ts.DNSName + ":" + strconv.Itoa(f.Port)
+		return scheme + "://" + host + ":" + strconv.Itoa(f.Port)
 	}
 	reach := p.Scope == "all"
 	for _, a := range p.addrs {

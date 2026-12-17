@@ -205,7 +205,7 @@ func TestBuildApps(t *testing.T) {
 	ts := fixtureTS(t)
 	opts := buildOpts{exclude: map[string]bool{"sshd": true, "docker-proxy": true}, selfPid: testSelfPid}
 	apps := buildApps(fixtureContainers(t), ls, opts)
-	resolveLinks(context.Background(), apps, ts, ts.DNSName, fakeProbe("http://127.0.0.1:1"))
+	resolveLinks(context.Background(), apps, ts, ts.shortName(), fakeProbe("http://127.0.0.1:1"))
 
 	ids := []string{}
 	for _, a := range apps {
@@ -217,17 +217,17 @@ func TestBuildApps(t *testing.T) {
 		parts                  []string
 	}
 	wants := map[string]want{
-		"docker-media-web":                    {"media", "docker", "running", "http://server.example.ts.net:7820", true, []string{"media-web-1", "media-flaresolverr", "media-worker-1"}},
+		"docker-media-web":                    {"media", "docker", "running", "http://server:7820", true, []string{"media-web-1", "media-flaresolverr", "media-worker-1"}},
 		"docker-home-assistant-homeassistant": {"Home Assistant", "docker", "running", "https://server.example.ts.net", true, []string{"homeassistant", "ssh-key-init"}},
 		"docker-home-assistant-mosquitto":     {"Mosquitto", "docker", "running", "", false, []string{"mosquitto"}},
 		"docker-home-assistant-frigate":       {"Frigate", "docker", "stopped", "", false, []string{"frigate"}},
-		"docker-monitoring-beszel":            {"Beszel", "docker", "running", "http://server.example.ts.net:8090", true, []string{"beszel", "beszel-agent"}},
-		"docker-monitoring-dozzle":            {"Dozzle", "docker", "running", "http://server.example.ts.net:8080", true, []string{"dozzle", "monitoring-socket-proxy"}},
+		"docker-monitoring-beszel":            {"Beszel", "docker", "running", "http://server:8090", true, []string{"beszel", "beszel-agent"}},
+		"docker-monitoring-dozzle":            {"Dozzle", "docker", "running", "http://server:8080", true, []string{"dozzle", "monitoring-socket-proxy"}},
 		"docker-notes":                        {"notes", "docker", "unhealthy", "https://server.example.ts.net:7721", true, []string{"notes"}},
 		"docker-deploy-hostapp":               {"hostapp", "docker", "running", "https://server.example.ts.net:7700", true, []string{"hostapp"}},
 		"docker-lonely":                       {"lonely", "docker", "stopped", "", false, []string{"lonely"}},
-		"svc-glances":                         {"Glances", "service", "running", "http://server.example.ts.net:61208", true, nil},
-		"svc-meter":                           {"meter", "service", "running", "http://server.example.ts.net:8787", true, nil},
+		"svc-glances":                         {"Glances", "service", "running", "http://server:61208", true, nil},
+		"svc-meter":                           {"meter", "service", "running", "http://server:8787", true, nil},
 		"proc-weatherdash":                    {"weatherdash", "process", "running", "", false, nil},
 		"svc-iperf3":                          {"iPerf3", "service", "running", "", false, nil},
 		"svc-coolercontrold":                  {"CoolerControl", "service", "running", "", true, nil},
@@ -291,6 +291,19 @@ func TestBuildApps(t *testing.T) {
 	}
 	if a := findApp(apps, "svc-glances"); a != nil && (a.Pid != 1163 || a.Since != 1767225600+3600 || a.Unit != "glances.service") {
 		t.Errorf("glances: pid %d since %d unit %q", a.Pid, a.Since, a.Unit)
+	}
+}
+
+func TestPortLinkTCPForward(t *testing.T) {
+	ts := tsInfo{DNSName: "server.example.ts.net", TCP: map[int]tcpFwd{3002: {Port: 3002}, 4000: {Port: 4443, TLS: true}}}
+	for port, want := range map[int]string{
+		3002: "http://server:3002",
+		4000: "https://server.example.ts.net:4443", // TLS de tailscale: certificado del nombre completo
+	} {
+		p := &Port{Port: port, Proto: "tcp", Scope: "local", Web: true}
+		if got := portLink(p, ts, ts.shortName()); got != want {
+			t.Errorf("puerto %d: %q, esperaba %q", port, got, want)
+		}
 	}
 }
 

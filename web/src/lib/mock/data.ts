@@ -108,7 +108,7 @@ function icon(bg: string, glyph: string): string {
 }
 
 const ts = (s: string) => `https://${s}.example.ts.net`;
-const port = (p: number, web = true, scope: AppPort["scope"] = "all", proto: AppPort["proto"] = "tcp"): AppPort => ({ port: p, proto, scope, web, ...(web && scope !== "local" ? { url: `http://server.example.ts.net:${p}` } : {}) });
+const port = (p: number, web = true, scope: AppPort["scope"] = "all", proto: AppPort["proto"] = "tcp"): AppPort => ({ port: p, proto, scope, web, ...(web && scope !== "local" ? { url: `http://server:${p}` } : {}) });
 
 interface AppSeed {
   id: string;
@@ -164,7 +164,7 @@ export const apps: App[] = [
   app({ id: "jellyfin", name: "Jellyfin", desc: "Películas y series", icon: icon("#7b3fe4", "J"), url: ts("tv"), kind: "docker", ports: [port(8096)], container: "jellyfin", image: "jellyfin/jellyfin", cpu: 1.2, ramMB: 480 }),
   app({ id: "immich", name: "Immich", desc: "Fotos de la familia", icon: icon("#4250af", "I"), url: ts("fotos"), kind: "docker", state: "unhealthy", ports: [port(2283)], container: "immich_server", image: "ghcr.io/immich-app/immich-server", project: "immich", cpu: 3.4, ramMB: 900 }),
   app({ id: "vaultwarden", name: "Vaultwarden", desc: "Contraseñas", icon: icon("#175ddc", "V"), url: ts("vault"), kind: "docker", ports: [port(8081)], container: "vaultwarden", image: "vaultwarden/server", ramMB: 40 }),
-  app({ id: "syncthing", name: "Syncthing", desc: "Sincroniza carpetas entre la PC, la notebook y el server", icon: null, url: "http://server.example.ts.net:8384", kind: "service", ports: [port(8384), port(22000, false)], unit: "syncthing@usuario.service", ramMB: 70 }),
+  app({ id: "syncthing", name: "Syncthing", desc: "Sincroniza carpetas entre la PC, la notebook y el server", icon: null, url: "http://server:8384", kind: "service", ports: [port(8384), port(22000, false)], unit: "syncthing@usuario.service", ramMB: 70 }),
   app({ id: "qbittorrent", name: "qBittorrent", desc: "Descargas", icon: icon("#2f67ba", "qB"), url: ts("descargas"), kind: "docker", state: "stopped", ports: [port(8080)], container: "qbittorrent", image: "linuxserver/qbittorrent" }),
   app({ id: "paperless", name: "Paperless-ngx", desc: "Documentos escaneados", icon: icon("#17541f", "P"), url: ts("papeles"), kind: "docker", ports: [port(8000)], container: "paperless", image: "ghcr.io/paperless-ngx/paperless-ngx", project: "paperless", ramMB: 310 }),
   app({ id: "n8n", name: "n8n", desc: "Automatizaciones", icon: icon("#ea4b71", "n8n"), url: ts("n8n"), kind: "docker", state: "restarting", ports: [port(5678)], container: "n8n", image: "n8nio/n8n", days: 0.01 }),
@@ -749,10 +749,10 @@ export const settings: SettingsDoc = {
           type: "select",
           default: "auto",
           options: [
-            { value: "auto", label: "Automático (nombre de Tailscale)" },
+            { value: "auto", label: "Automático (nombre corto de Tailscale)" },
             { value: "manual", label: "Manual" },
           ],
-          help: 'De dónde sale el nombre del server en los links del tipo http://<host>:<puerto>. Automático: el nombre MagicDNS del server, que se lee de `tailscale status`. Manual: el que se escribe en "Host manual". Los links de tailscale serve (https) siempre usan el nombre de Tailscale, porque el certificado es para ese nombre.',
+          help: 'De dónde sale el nombre del server en los links del tipo http://<host>:<puerto>. Automático: el nombre corto del server en Tailscale (server, sin .example.ts.net), que se lee de `tailscale status`; para abrirlos, el equipo tiene que usar el DNS de Tailscale (MagicDNS). Manual: el que se escribe en "Host manual". Los links https de tailscale serve siempre usan el nombre completo, porque el certificado es para ese nombre; los puertos TCP que reenvía usan siempre el corto.',
         },
         {
           key: "apps.link_host",

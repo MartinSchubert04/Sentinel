@@ -40,8 +40,8 @@ var settingsSection = core.Section{
 		},
 		{
 			Key: "apps.link_mode", Label: "Host para los links", Type: "select", Default: "auto",
-			Options: []core.Option{{Value: "auto", Label: "Automático (nombre de Tailscale)"}, {Value: "manual", Label: "Manual"}},
-			Help:    "De dónde sale el nombre del server en los links del tipo http://<host>:<puerto>. Automático: el nombre MagicDNS del server, que se lee de `tailscale status`. Manual: el que se escribe en \"Host manual\". Los links de tailscale serve (https) siempre usan el nombre de Tailscale, porque el certificado es para ese nombre.",
+			Options: []core.Option{{Value: "auto", Label: "Automático (nombre corto de Tailscale)"}, {Value: "manual", Label: "Manual"}},
+			Help:    "De dónde sale el nombre del server en los links del tipo http://<host>:<puerto>. Automático: el nombre corto del server en Tailscale (server, sin .example.ts.net), que se lee de `tailscale status`; para abrirlos, el equipo tiene que usar el DNS de Tailscale (MagicDNS). Manual: el que se escribe en \"Host manual\". Los links https de tailscale serve siempre usan el nombre completo, porque el certificado es para ese nombre; los puertos TCP que reenvía usan siempre el corto.",
 		},
 		{
 			Key: "apps.link_host", Label: "Host manual", Type: "text", Default: "",

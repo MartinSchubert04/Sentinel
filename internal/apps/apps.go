@@ -146,7 +146,7 @@ func (m *Module) Refresh(ctx context.Context) {
 	ts := m.readTS(ctx)
 
 	apps := buildApps(conts, ls, buildOpts{exclude: m.excludeSet(), selfPid: m.selfPid, selfCgroup: m.selfCG})
-	host := ts.DNSName
+	host := ts.shortName()
 	if m.str("apps.link_mode") == "manual" {
 		host = strings.TrimSpace(m.str("apps.link_host"))
 	}
