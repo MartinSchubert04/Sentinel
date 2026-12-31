@@ -148,7 +148,7 @@
         <div>
           <button class="btn sm" onclick={copy}>{#if copied}<Check size={13} /> {tr("Copiado")}{:else}<Copy size={13} /> {tr("Copiar")}{/if}</button>
         </div>
-        <span class="hint">{tr("Guardalo en el proyecto con tu red de 2,4 GHz, sumalo al .gitignore y flasheá la placa una vez por USB. Después alcanza con \"pio run -t ota\".")} <a href="https://github.com/MartinSchubert04/sentinel-esp" target="_blank" rel="noreferrer">sentinel-esp</a></span>
+        <span class="hint">{tr("Guardalo en el proyecto con tu red de 2,4 GHz, sumalo al .gitignore y flasheá la placa una vez por USB. Después alcanza con \"pio run -t ota\".")} <a href="https://github.com/MartinSchubert04/Sentinel-ESP" target="_blank" rel="noreferrer">Sentinel-ESP</a></span>
       </div>
     {/if}
     {#snippet footer()}

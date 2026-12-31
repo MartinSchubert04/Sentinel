@@ -33,7 +33,7 @@ Alert notifications follow the same setting.
 - **Hosts.** Per-core CPU, memory breakdown, GPU, temperatures, fans, disks, network,
   processes and containers. The server measures itself; other machines run `sentinel agent`,
   which is light enough for a Raspberry Pi.
-- **ESP32 boards.** Boards running [sentinel-esp](https://github.com/MartinSchubert04/sentinel-esp)
+- **ESP32 boards.** Boards running [Sentinel-ESP](https://github.com/MartinSchubert04/Sentinel-ESP)
   show up as hosts, with their logs, and update over WiFi: send the firmware from PlatformIO,
   upload a `.bin`, build it from GitHub or go back to an earlier one. A firmware that can't
   reach Sentinel rolls back by itself.
