@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Hosts: una tarjeta por host con lo básico en vivo. La tarjeta lleva al detalle.
+  // Hosts: una tarjeta por host con lo básico en vivo, y abajo las placas en su propia sección.
+  // La tarjeta lleva al detalle.
   import { Server, Thermometer, Cpu, MemoryStick, Zap, Download, LoaderCircle, Wifi, Timer } from "@lucide/svelte";
   import PageHeader from "../components/PageHeader.svelte";
   import Banner from "../components/Banner.svelte";
@@ -49,6 +50,9 @@
       .sort((a, b) => Number(b.host.online) - Number(a.host.online) || (a.host.kind === "server" ? -1 : 1)),
   );
 
+  const machines = $derived(cards.filter((c) => c.host.kind !== "device"));
+  const boards = $derived(cards.filter((c) => c.host.kind === "device"));
+
   // Agentes atrasados que se pueden actualizar desde acá.
   const outdated = $derived(cards.map((c) => c.host).filter(canUpdate));
   let updatingAll = $state(false);
@@ -90,8 +94,18 @@
     <Empty icon={Server} title={tr("No hay hosts")} text={tr("El server se mide solo. Para sumar otra PC o el hub, dalo de alta en Settings y corré el comando de instalación del agente.")} action={tr("Agregar un host")} href={href("settings", "hosts")} />
   </div>
 {:else}
+  {@render grid(machines)}
+  {#if boards.length}
+    <section class="boards" aria-labelledby="boards-title">
+      <h2 id="boards-title">{tr("Placas")} <span class="meta">{tr("{0} de {1} online", boards.filter((c) => c.host.online).length, boards.length)}</span></h2>
+      {@render grid(boards)}
+    </section>
+  {/if}
+{/if}
+
+{#snippet grid(list: typeof cards)}
   <div class="grid">
-    {#each cards as s (s.host.id)}
+    {#each list as s (s.host.id)}
       {@const h = s.host}
       {@const st = hostStatus(h, tick.now)}
       {@const av = agentVer(h)}
@@ -159,9 +173,21 @@
       </a>
     {/each}
   </div>
-{/if}
+{/snippet}
 
 <style>
+  .boards {
+    margin-top: 28px;
+  }
+  h2 {
+    margin-bottom: 10px;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  h2 .meta {
+    margin-left: 6px;
+    font-weight: 400;
+  }
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
