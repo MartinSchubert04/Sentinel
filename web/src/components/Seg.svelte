@@ -71,4 +71,10 @@
   button:focus-visible {
     outline-offset: 0;
   }
+  /* En un celular, botones más angostos: si no, el selector se sale de la pantalla. */
+  @media (max-width: 420px) {
+    button {
+      padding: 0 6px;
+    }
+  }
 </style>

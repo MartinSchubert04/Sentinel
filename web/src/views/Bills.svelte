@@ -147,19 +147,21 @@
         </dl>
         {#if t.history.length > 1}
           <h3 class="section-label sub-h">{tr("Precios por factura")}</h3>
-          <table class="data hist">
-            <thead><tr><th>{tr("Período")}</th><th class="r" title={tr("Precio del kWh fuera del subsidio, sin impuestos")}>{tr("kWh sin subs.")}</th><th class="r" title={tr("Precio del kWh con subsidio, sin impuestos")}>{tr("kWh con subs.")}</th><th class="r">{tr("Fijo por día")}</th></tr></thead>
-            <tbody>
-              {#each t.history.slice(0, 4) as h (h.bill_id)}
-                <tr>
-                  <td>{monthOf(h.to)}</td>
-                  <td class="r">{h.kwh_unsubsidized.last ? price(h.kwh_unsubsidized.last) : "—"}</td>
-                  <td class="r">{h.kwh_subsidized.last ? price(h.kwh_subsidized.last) : "—"}</td>
-                  <td class="r">{price(h.fixed_day)}</td>
-                </tr>
-              {/each}
-            </tbody>
-          </table>
+          <div class="table-wrap">
+            <table class="data hist">
+              <thead><tr><th>{tr("Período")}</th><th class="r" title={tr("Precio del kWh fuera del subsidio, sin impuestos")}>{tr("kWh sin subs.")}</th><th class="r" title={tr("Precio del kWh con subsidio, sin impuestos")}>{tr("kWh con subs.")}</th><th class="r">{tr("Fijo por día")}</th></tr></thead>
+              <tbody>
+                {#each t.history.slice(0, 4) as h (h.bill_id)}
+                  <tr>
+                    <td>{monthOf(h.to)}</td>
+                    <td class="r">{h.kwh_unsubsidized.last ? price(h.kwh_unsubsidized.last) : "—"}</td>
+                    <td class="r">{h.kwh_subsidized.last ? price(h.kwh_subsidized.last) : "—"}</td>
+                    <td class="r">{price(h.fixed_day)}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
         {/if}
       {/if}
     </div>
@@ -205,29 +207,31 @@
             {capText}.{#if fc.subsidy.passed} {tr("Cada kWh más se paga sin subsidio.")}{/if}
           </p>
         </div>
-        <table class="data compact">
-          <tbody>
-            <tr><td>{tr("Cargo fijo")}</td><td class="r">{moneyText(fc.lines.fixed)}</td></tr>
-            {#if fc.lines.variable_subsidized.kwh > 0}
-              {@const l = fc.lines.variable_subsidized}
-              <tr><td>{tr("Con subsidio")} <span class="meta">· {num(l.kwh, 1)} kWh × {price(l.price)}</span></td><td class="r">{moneyText(l.amount)}</td></tr>
-            {/if}
-            {#if fc.lines.variable_unsubsidized.kwh > 0}
-              {@const l = fc.lines.variable_unsubsidized}
-              <tr><td>{tr("Sin subsidio")} <span class="meta">· {num(l.kwh, 1)} kWh × {price(l.price)}</span></td><td class="r">{moneyText(l.amount)}</td></tr>
-            {/if}
-            {#if fc.lines.bonuses}
-              <tr><td>{tr("Bonificaciones")}</td><td class="r">{moneyText(fc.lines.bonuses)}</td></tr>
-            {/if}
-            {#each fc.lines.taxes as tx (tx.name)}
-              <tr><td>{tx.name} <span class="meta">· {pctText(tx.pct, 2)}</span></td><td class="r">{moneyText(tx.amount)}</td></tr>
-            {/each}
-            {#if fc.lines.public_lighting}
-              <tr><td>{tr("Alumbrado público")}</td><td class="r">{moneyText(fc.lines.public_lighting)}</td></tr>
-            {/if}
-          </tbody>
-          <tfoot><tr><td>{tr("Total estimado")}</td><td class="r">{moneyText(fc.lines.total)}</td></tr></tfoot>
-        </table>
+        <div class="table-wrap">
+          <table class="data compact">
+            <tbody>
+              <tr><td>{tr("Cargo fijo")}</td><td class="r">{moneyText(fc.lines.fixed)}</td></tr>
+              {#if fc.lines.variable_subsidized.kwh > 0}
+                {@const l = fc.lines.variable_subsidized}
+                <tr><td>{tr("Con subsidio")} <span class="meta">· {num(l.kwh, 1)} kWh × {price(l.price)}</span></td><td class="r">{moneyText(l.amount)}</td></tr>
+              {/if}
+              {#if fc.lines.variable_unsubsidized.kwh > 0}
+                {@const l = fc.lines.variable_unsubsidized}
+                <tr><td>{tr("Sin subsidio")} <span class="meta">· {num(l.kwh, 1)} kWh × {price(l.price)}</span></td><td class="r">{moneyText(l.amount)}</td></tr>
+              {/if}
+              {#if fc.lines.bonuses}
+                <tr><td>{tr("Bonificaciones")}</td><td class="r">{moneyText(fc.lines.bonuses)}</td></tr>
+              {/if}
+              {#each fc.lines.taxes as tx (tx.name)}
+                <tr><td>{tx.name} <span class="meta">· {pctText(tx.pct, 2)}</span></td><td class="r">{moneyText(tx.amount)}</td></tr>
+              {/each}
+              {#if fc.lines.public_lighting}
+                <tr><td>{tr("Alumbrado público")}</td><td class="r">{moneyText(fc.lines.public_lighting)}</td></tr>
+              {/if}
+            </tbody>
+            <tfoot><tr><td>{tr("Total estimado")}</td><td class="r">{moneyText(fc.lines.total)}</td></tr></tfoot>
+          </table>
+        </div>
         {#if fc.notes.length}
           <ul class="notes">
             {#each fc.notes as n (n)}<li>{n[0].toUpperCase() + n.slice(1)}.</li>{/each}
@@ -298,7 +302,7 @@
   }
   .cards {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
     gap: 12px;
     margin-bottom: 12px;
     align-items: start;
@@ -373,7 +377,7 @@
   }
   .fc-top {
     display: grid;
-    grid-template-columns: 1fr 160px;
+    grid-template-columns: 1fr minmax(100px, 160px);
     gap: 16px;
     align-items: end;
     margin-bottom: 14px;

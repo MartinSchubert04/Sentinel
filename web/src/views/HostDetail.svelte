@@ -241,7 +241,7 @@
 
 {#snippet historyPanel()}
   <section class="panel gap">
-    <div class="panel-head">
+    <div class="panel-head wrap">
       <h2>{tr("Historia")}</h2>
       <span class="grow"></span>
       <Seg bind:value={range} label={tr("Rango de la historia")} options={[{ value: "1h", label: "1 h" }, { value: "24h", label: "24 h" }, { value: "7d", label: "7 d" }, { value: "30d", label: "30 d" }, { value: "12m", label: "12 m" }]} />
@@ -444,8 +444,8 @@
       </div>
     </div>
 
-    <section class="panel gap">
-      <div class="panel-head">
+    <section class="panel gap procs">
+      <div class="panel-head wrap">
         <h2>{tr("Procesos")}</h2>
         <span class="sub">{tr("{0} de los que más usan", procs.length)}</span>
         <span class="grow"></span>
@@ -464,7 +464,7 @@
       {#if procs.length}
         <VirtualList items={procs} key={(p) => p.pid} rowHeight={24} height={300}>
           {#snippet row(p)}
-            <div class="proc" role="row">
+            <div class="proc" role="row" title="PID {p.pid}{p.container ? ` · ${p.container}` : ''}">
               <span class="num meta">{p.pid}</span>
               <span class="ellipsis">{p.name}</span>
               <span class="ellipsis muted">{p.container ?? ""}</span>
@@ -598,7 +598,7 @@
   }
   .two {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
     gap: 12px;
   }
   .col {
@@ -644,7 +644,7 @@
   }
   .charts {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
     gap: 18px 20px;
   }
   .ch {
@@ -742,6 +742,12 @@
   .mv {
     font-size: 17px;
   }
+  .wrap {
+    flex-wrap: wrap;
+  }
+  .procs {
+    container-type: inline-size;
+  }
   .filter {
     width: 280px;
     height: 28px;
@@ -835,6 +841,22 @@
   }
   .tone {
     width: 70px;
+  }
+  /* Sin lugar para todo, el PID y el container quedan en el tooltip (el filtro los busca igual). */
+  @container (max-width: 520px) {
+    .proc-head,
+    .proc {
+      grid-template-columns: minmax(0, 1fr) 62px 76px;
+    }
+    .proc-head > :nth-child(1),
+    .proc-head > :nth-child(3),
+    .proc > :nth-child(1),
+    .proc > :nth-child(3) {
+      display: none;
+    }
+    .filter {
+      width: 100%;
+    }
   }
   /* En una columna angosta el disco y el sistema de archivos quedan en el tooltip. */
   @container (max-width: 700px) {

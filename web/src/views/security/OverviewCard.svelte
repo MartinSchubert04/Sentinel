@@ -40,6 +40,7 @@
 
 <style>
   .card .panel-head {
+    flex-wrap: wrap;
     border-bottom: 0;
     border-radius: var(--radius);
     gap: 12px;
