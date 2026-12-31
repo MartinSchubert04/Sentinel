@@ -278,12 +278,13 @@ function hostHistory(h: HostSummary, range: HostRange): { range: HostRange; poin
   for (let t = Math.floor((now - span) / step) * step; t <= now; t += step) {
     // El equipo apagado no tiene puntos desde que dejó de mandar.
     if (!h.online && t > now - 27 * HOUR) continue;
+    const dev = h.kind === "device";
     const cpu = Math.max(1, (h.cpu || 8) + 10 * Math.sin(t / 3_600_000 + h.id.length) + 6 * noise(t, h.id.length));
     const ram = (h.ram || 40) + 3 * Math.sin(t / 9_000_000);
     const s = plug ? curves[plug.id]?.(t) : undefined;
     points.push({
       t: t / 1000,
-      cpu: r1(cpu),
+      cpu: dev ? null : r1(cpu),
       load1: r2(cpu / 20),
       ram_used: Math.round((total * ram) / 100),
       ram_total: total,
@@ -294,7 +295,7 @@ function hostHistory(h: HostSummary, range: HostRange): { range: HostRange; poin
       disk_used: h.metrics.disk_used,
       disk_total: h.metrics.disk_total,
       w: s ? r1(s.w) : null,
-      cpu_w: h.id === "hub" ? null : r1(s?.cpu_w ?? 14 + 4 * noise(t, 2)),
+      cpu_w: h.id === "hub" || dev ? null : r1(s?.cpu_w ?? 14 + 4 * noise(t, 2)),
       gpu_w: h.id === "escritorio" ? r1(s?.gpu_w ?? 0) : null,
       gpu_util: h.id === "escritorio" ? r1(Math.min(100, (s?.gpu_w ?? 0) / 2)) : null,
       gpu_temp: h.id === "escritorio" ? r1(45 + (s?.gpu_w ?? 0) / 10) : null,
@@ -436,7 +437,7 @@ function hostLoop() {
   for (const h of D.hosts) {
     if (h.online || hostTick === 1) publish(`hosts.live.${h.id}`, h);
     const topic = `hosts.detail.${h.id}`;
-    if (h.online && watching(topic)) {
+    if (h.online && h.kind !== "device" && watching(topic)) {
       const d = D.detail(h);
       detailTs[h.id] = Math.round(Date.now() / 1000);
       lastDetail[h.id] = d;
@@ -700,15 +701,15 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
   if (p === "/api/hosts") return json(D.hosts);
   if (p === "/api/hosts/agents" && method === "GET") return json([...D.agents].sort((a, b) => a.name.localeCompare(b.name)));
   if (p === "/api/hosts/agents" && method === "POST") {
-    const b = (body ?? {}) as { id?: string; name?: string };
+    const b = (body ?? {}) as { id?: string; name?: string; kind?: Agent["kind"] };
     const id = (b.id ?? "").trim().toLowerCase();
     if (!ID_RE.test(id)) return fail(400, "id inválido: minúsculas, números, - y _, hasta 32");
     if (id === "server") return fail(400, '"server" es el id del server mismo');
     if (D.agents.some((a) => a.id === id)) return fail(400, `ya existe un host con id "${id}"`);
-    const agent: Agent = { id, name: (b.name ?? "").trim() || id, created: Math.round(Date.now() / 1000), last_seen: 0 };
+    const agent: Agent = { id, name: (b.name ?? "").trim() || id, kind: b.kind ?? "agent", created: Math.round(Date.now() / 1000), last_seen: 0 };
     D.agents.push(agent);
     const token = "snt_" + Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) => x.toString(16).padStart(2, "0")).join("");
-    return json({ ...agent, token }, 201);
+    return json({ ...agent, token, ...(agent.kind === "device" ? { device_url: "http://192.0.2.10:8790" } : {}) }, 201);
   }
   m = p.match(/^\/api\/hosts\/agents\/([^/]+)$/);
   if (m && method === "DELETE") {
@@ -718,6 +719,27 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
     const h = D.hosts.findIndex((x) => x.id === m![1]);
     if (h >= 0) D.hosts.splice(h, 1);
     return json({ ok: true });
+  }
+  if (p === "/api/hosts/eink/firmware" && method === "GET") return json(D.firmware);
+  if (p === "/api/hosts/eink/repo" && method === "PUT") return json((D.firmware.repo = body as typeof D.firmware.repo));
+  if (p === "/api/hosts/eink/build" && method === "POST") {
+    const b = { state: "building" as const, started: Math.round(Date.now() / 1000), log: ["compilando 81dc046 Lista de imágenes", "Compiling .pio/build/c3/src/main.cpp.o"] };
+    D.firmware.build = b;
+    setTimeout(() => publish("hosts.build.eink", (D.firmware.build = { ...b, state: "done", finished: Math.round(Date.now() / 1000), log: [...b.log, "[SUCCESS] Took 62.10 seconds"] })), 5000);
+    return json(b, 202);
+  }
+  m = p.match(/^\/api\/hosts\/eink\/firmware\/([^/]+)\/install$/);
+  if (m && method === "POST") {
+    const h = D.hosts.find((x) => x.id === "eink")!;
+    const f = D.firmware.items.find((x) => x.id === m![1])!;
+    h.update = { version: f.version, firmware: f.id, state: "updating", requested: Math.round(Date.now() / 1000) };
+    setTimeout(() => {
+      h.version = f.version;
+      h.device = { ...h.device!, firmware: f.id };
+      h.update = { ...h.update!, state: "done" };
+    }, 6000);
+    publish("hosts.live.eink", h);
+    return json(h, 202);
   }
   m = p.match(/^\/api\/hosts\/([^/]+)\/agent-update$/);
   if (m && method === "POST") {
@@ -767,7 +789,7 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
       return json(hostHistory(h, range));
     }
     // El último detalle que llegó (puede ser viejo, o nulo si nadie miró el equipo todavía).
-    if (h.online && !lastDetail[h.id]) {
+    if (h.online && h.kind !== "device" && !lastDetail[h.id]) {
       lastDetail[h.id] = D.detail(h);
       detailTs[h.id] = Math.round(Date.now() / 1000) - 40;
     }

@@ -41,9 +41,10 @@ const releaseURL = "https://api.github.com/repos/MartinSchubert04/sentinel/relea
 
 // AgentUpdate es el último pedido de actualización de un agente.
 type AgentUpdate struct {
-	Version   string `json:"version"`         // la pedida (X.Y.Z)
-	State     string `json:"state"`           // updating | done | failed
-	Error     string `json:"error,omitempty"` // por qué falló
+	Version   string `json:"version"`            // la pedida (X.Y.Z; en una placa, la del firmware)
+	Firmware  string `json:"firmware,omitempty"` // id del firmware pedido (solo placas)
+	State     string `json:"state"`              // updating | done | failed
+	Error     string `json:"error,omitempty"`    // por qué falló
 	Requested int64  `json:"requested"`
 	Finished  int64  `json:"finished,omitempty"`
 }
@@ -75,7 +76,7 @@ func (m *Module) latestLocked() string {
 
 // loadUpdates lee los pedidos guardados (al arrancar).
 func (m *Module) loadUpdates() error {
-	rows, err := m.env.DB.Query(`SELECT id, version, state, error, requested, finished FROM hosts_updates`)
+	rows, err := m.env.DB.Query(`SELECT id, version, state, error, requested, finished, firmware FROM hosts_updates`)
 	if err != nil {
 		return err
 	}
@@ -83,7 +84,7 @@ func (m *Module) loadUpdates() error {
 	for rows.Next() {
 		var id string
 		u := &AgentUpdate{}
-		if err := rows.Scan(&id, &u.Version, &u.State, &u.Error, &u.Requested, &u.Finished); err != nil {
+		if err := rows.Scan(&id, &u.Version, &u.State, &u.Error, &u.Requested, &u.Finished, &u.Firmware); err != nil {
 			return err
 		}
 		m.updates[id] = u
@@ -92,9 +93,9 @@ func (m *Module) loadUpdates() error {
 }
 
 func (m *Module) saveUpdate(id string, u AgentUpdate) {
-	_, err := m.env.DB.Exec(`INSERT INTO hosts_updates(id, version, state, error, requested, finished) VALUES(?,?,?,?,?,?)
+	_, err := m.env.DB.Exec(`INSERT INTO hosts_updates(id, version, state, error, requested, finished, firmware) VALUES(?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET version=excluded.version, state=excluded.state, error=excluded.error,
-		requested=excluded.requested, finished=excluded.finished`, id, u.Version, u.State, u.Error, u.Requested, u.Finished)
+		requested=excluded.requested, finished=excluded.finished, firmware=excluded.firmware`, id, u.Version, u.State, u.Error, u.Requested, u.Finished, u.Firmware)
 	if err != nil {
 		m.env.Log.Log("warn", "hosts", "no se pudo guardar el pedido de update", "id", id, "err", err)
 	}
@@ -127,6 +128,8 @@ func (m *Module) requestUpdate(id string) (Summary, error) {
 		err = errUpdate{400, "el server no tiene agente propio: se actualiza con el deploy"}
 	case h == nil:
 		err = errUpdate{404, "host desconocido"}
+	case m.kinds[id] == kindDevice:
+		err = errUpdate{400, "es una placa: elegí un firmware para instalar"}
 	}
 	if err != nil {
 		m.mu.Unlock()
@@ -180,6 +183,8 @@ func (m *Module) stepUpdateLocked(id string, p *core.AgentPayload, now time.Time
 		return finish(updDone, "")
 	case p != nil && p.UpdateError != "":
 		return finish(updFailed, truncate(p.UpdateError, 500))
+	case now.After(deadline) && u.Firmware != "":
+		return finish(updFailed, "la placa no volvió con el firmware nuevo a tiempo")
 	case now.After(deadline):
 		return finish(updFailed, fmt.Sprintf("el agente no volvió con la versión %s en %d minutos", u.Version, int(updateTimeout.Minutes())))
 	}

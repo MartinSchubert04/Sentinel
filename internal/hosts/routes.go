@@ -26,12 +26,12 @@ func (m *Module) Routes(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, a)
 	})
 	mux.HandleFunc("POST /api/hosts/agents", func(w http.ResponseWriter, r *http.Request) {
-		var in struct{ ID, Name string }
+		var in struct{ ID, Name, Kind string }
 		if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in) != nil {
 			writeErr(w, http.StatusBadRequest, "hace falta {id, name}")
 			return
 		}
-		a, err := m.createAgent(in.ID, in.Name)
+		a, err := m.createAgent(in.ID, in.Name, in.Kind)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err.Error())
 			return
@@ -65,6 +65,7 @@ func (m *Module) Routes(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, map[string]any{"range": rng, "points": pts})
 	})
 	mux.HandleFunc("POST /api/hosts/push", m.handlePush)
+	m.firmwareRoutes(mux)
 	mux.HandleFunc("POST /api/hosts/{id}/agent-update", func(w http.ResponseWriter, r *http.Request) {
 		s, err := m.requestUpdate(r.PathValue("id"))
 		var eu errUpdate
@@ -99,7 +100,7 @@ func (m *Module) handleHost(w http.ResponseWriter, r *http.Request) {
 // handlePush recibe a un agente remoto: el token dice qué equipo es.
 func (m *Module) handlePush(w http.ResponseWriter, r *http.Request) {
 	tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	id, found := m.agentFor(strings.TrimSpace(tok))
+	id, found := m.tokenFor(strings.TrimSpace(tok), kindAgent)
 	if !ok || !found {
 		writeErr(w, http.StatusUnauthorized, "token inválido")
 		return

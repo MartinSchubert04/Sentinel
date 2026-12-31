@@ -241,7 +241,7 @@
     { key: "source", title: "Source", field: "sources" },
     { key: "unit", title: tr("Unit o container"), field: "units" },
   ];
-  const SOURCE_LABEL: Record<string, string> = { journald: "journald", docker: "Docker", sentinel: "Sentinel" };
+  const SOURCE_LABEL: Record<string, string> = { journald: "journald", docker: "Docker", sentinel: "Sentinel", device: tr("Placas") };
   const dropped = $derived(facets ? Object.entries(facets.dropped.rate).filter(([, n]) => n > 0) : []);
 
   const EXAMPLES: { q: string; text: string }[] = [

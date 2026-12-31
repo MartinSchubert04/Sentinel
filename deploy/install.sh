@@ -19,6 +19,9 @@ esac
 echo "compilando $VERSION..."
 docker build -f deploy/Dockerfile --build-arg VERSION="$VERSION" --output type=local,dest=bin .
 
+# Compila el firmware de las placas a pedido (internal/hosts/builder.go).
+docker build -t sentinel-builder deploy/builder
+
 install -m 0755 "bin/sentinel-linux-$ARCH" /usr/local/bin/sentinel
 install -d -m 0750 "$DATA"
 install -m 0644 deploy/sentinel.service /etc/systemd/system/sentinel.service

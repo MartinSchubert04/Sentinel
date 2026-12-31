@@ -90,12 +90,18 @@ amount}]`), `adjustments`, `previous_balance`, `subtotal`, `public_lighting`,
 `subsidy_informed`, `total`, `due_dates`. Sin titular, dirección ni número de cuenta.
 
 ### hosts (equipos)
-| GET `/api/hosts` | `[{id, name, hostname, os, arch, version, kind: server\|agent, online, last_seen, interval, cpu, ram, temp, power_w, addr, metrics: HostMetrics, self_update: bool\|null, latest?, required?, update?: {version, state: updating\|done\|failed, error?, requested, finished?}}]` (`latest`, `required` y `update` solo en los agentes; ver "Auto-update del agente") |
+| GET `/api/hosts` | `[{id, name, hostname, os, arch, version, kind: server\|agent\|device, online, last_seen, interval, cpu, ram, temp, power_w, addr, metrics: HostMetrics, self_update: bool\|null, latest?, required?, update?: {version, state: updating\|done\|failed, error?, requested, finished?}}]` (`latest`, `required` y `update` solo en los agentes; ver "Auto-update del agente") |
 | GET `/api/hosts/{id}` | `{host: <resumen>, detail: HostDetail \| null, detail_ts, temp_warn}` (el último detalle que llegó; `temp_warn` es el setting `hosts.temp_warn`) |
 | GET `/api/hosts/{id}/history?range=1h\|24h\|7d\|30d\|12m` | `{range, points: [{t, w, cpu, load1, ram_used, ram_total, swap_used, temp, net_rx, net_tx, disk_used, disk_total, cpu_w, gpu_w, gpu_util, gpu_temp, containers, fan_rpm}]}`: un punto por minuto (1h), 10 min (24h), hora (7d), 6 h (30d) o día (12m). `w` es la potencia del enchufe asociado al equipo (`core.Hooks.HostPower`; null sin enchufe); `cpu_w` y `gpu_w` se completan con lo del enchufe donde el equipo no los tiene |
 | GET/POST `/api/hosts/agents` · DELETE `/api/hosts/agents/{id}` | agentes `[{id, name, created, last_seen}]`; el alta (`{id, name}`) devuelve además `token`, una sola vez |
 | POST `/api/hosts/push` | ingesta de agentes (ver abajo) |
 | POST `/api/hosts/{id}/agent-update` | pide actualizar el agente a la última versión: 202 con el resumen (`update.state: updating`; si ya había uno corriendo, el mismo). 400 para `server`, 404 si no existe, 409 si está offline, si no tiene auto-update (`self_update` false o null: el mensaje trae el comando manual) o si ya está en la última |
+| POST `/api/hosts/agents` con `kind: "device"` | alta de una placa: devuelve `token` y `device_url`; 400 si falta `hosts.device_listen` |
+| GET `/api/hosts/{id}/firmware` | `{items: [{id, version, source: upload\|build, size, created}], repo: {url, branch, dir, env} \| null, build: Build \| null}` (solo placas) |
+| POST `/api/hosts/{id}/firmware[?install=1]` | sube un `firmware.bin` (cuerpo crudo, versión en `X-Firmware-Version`); con `install=1` además lo instala. Se rechaza si está dañado, es de otro chip, no entra o no incluye sentinel-esp |
+| POST `/api/hosts/{id}/firmware/{fw}/install` | pide instalar uno guardado: 202 con el resumen (`update.firmware`) |
+| PUT `/api/hosts/{id}/repo` · POST `/api/hosts/{id}/build` | repo público de GitHub de la placa y compilarlo en un contenedor (`sentinel-builder`), de a uno |
+| topic `hosts.build.<id>` | Build `{state: building\|done\|failed, started, finished, error, firmware, log: []}` |
 | topic `hosts.agent_update` | `{id, name, version, state, error}` en cada cambio de un pedido (también va al log de Sentinel; los fallos como error) |
 | topic `hosts.live.<id>` | el resumen, en cada push |
 | topic `hosts.removed` | `{id}` al borrar un agente (y se olvida su `hosts.live.<id>`) |
@@ -408,6 +414,25 @@ mandan en el push; el agente de Linux corre con `DynamicUser`, así que lo que n
 ### compat
 `GET /api/live` con el formato de consumo-pc (lo leen sensores REST de Home Assistant). Para
 equipos nuevos, mejor `/api/hosts/{id}/ha` y su package.
+
+## Protocolo de las placas
+
+Una placa ESP32 no puede entrar a Tailscale, así que `hosts.device_listen` abre un puerto aparte
+en la LAN con solo dos rutas, las dos con `Authorization: Bearer <token de la placa>`. El tipo es
+`core.DevicePush` (`internal/core/deviceproto.go`); la otra punta es sentinel-esp.
+
+- `POST /device/push`: estado y logs cada `hosts.device_interval`. La respuesta trae `interval` y,
+  si hay un firmware para instalar, `update: {id, md5, size}`. Con alguien mirando el detalle o un
+  firmware pendiente, el intervalo baja a 5 s.
+- `GET /device/firmware/{id}`: el `.bin` pedido.
+
+El id de un firmware son los primeros 8 bytes del SHA-256 del `.elf`, que viene dentro del `.bin` y
+la placa informa en cada push: así se sabe qué corre de verdad. El firmware nuevo queda a prueba
+hasta que un push llega bien; si no lo logra en 5 minutos (o se cuelga antes), el bootloader vuelve
+al anterior y el pedido termina en `failed`.
+
+La red, la dirección y el token quedan en la NVS de la placa después del primer push. Por eso un
+firmware compilado por el server, que no los trae, sigue conectando.
 
 ## Protocolo del agente
 

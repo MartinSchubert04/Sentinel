@@ -11,7 +11,7 @@
   import { ask } from "../../lib/confirm.svelte";
   import { toast } from "../../lib/toast.svelte";
   import { tick } from "../../lib/now.svelte";
-  import { ago, dayYear } from "../../lib/format";
+  import { ago, dayYear, slugId } from "../../lib/format";
   import { app, has } from "../../lib/app.svelte";
   import { hostsLive, seedHosts, watchHosts } from "../../lib/live.svelte";
   import { vtag } from "../../lib/agentupdate";
@@ -20,13 +20,14 @@
   import { tr } from "../../lib/i18n";
 
   const agents = resource(() => get<Agent[]>("/api/hosts/agents"), { every: 30_000 });
+  const list = $derived((agents.data ?? []).filter((a) => a.kind !== "device"));
   // Versión y estado del update de cada agente: el resumen de /api/hosts, en vivo.
   const hosts = resource(() => get<HostSummary[]>("/api/hosts"), { every: 60_000 });
   $effect(() => {
-    const list = hosts.data;
-    if (!list) return;
-    seedHosts(list);
-    return watchHosts(list.filter((h) => h.kind === "agent").map((h) => h.id));
+    const all = hosts.data;
+    if (!all) return;
+    seedHosts(all);
+    return watchHosts(all.filter((h) => h.kind === "agent").map((h) => h.id));
   });
   // Enchufes que esperan su equipo: asociados a un id que no es de ningún agente, o sin
   // equipo (su propio id se sugiere, como "pc_main" para el enchufe "PC main").
@@ -65,14 +66,7 @@
   // El id sale del nombre si no lo tocaron.
   let idTouched = false;
   function onName() {
-    if (!idTouched)
-      form.id = form.name
-        .normalize("NFD")
-        .replace(/[̀-ͯ]/g, "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "")
-        .slice(0, 32);
+    if (!idTouched) form.id = slugId(form.name);
   }
 
   async function create() {
@@ -133,14 +127,14 @@
     <div class="panel-body"><span class="skeleton" style="height: 100px"></span></div>
   {:else if agents.error && !agents.data}
     <div class="panel-body"><Banner text={tr("No se pudo cargar la lista: {0}", agents.error)} retry={agents.reload} /></div>
-  {:else if !agents.data?.length}
+  {:else if !list.length}
     <Empty icon={Server} title={tr("No hay agentes")} text={tr("Agregá un host para generar su token y el comando para instalarle el agente.")} />
   {:else}
     <div class="table-wrap">
       <table class="data">
         <thead><tr><th>{tr("Nombre")}</th><th>Id</th><th>{tr("Versión")}</th><th title={tr("La versión de agente que pide este server: la última que cambió algo del agente. Desde esa, el agente está al día.")}>{tr("Requerida")}</th><th>Update</th><th>{tr("Último dato")}</th><th>{tr("Alta")}</th><th><span class="sr-only">{tr("Acciones")}</span></th></tr></thead>
         <tbody>
-          {#each agents.data as a (a.id)}
+          {#each list as a (a.id)}
             <tr>
               <td>{a.name}</td>
               <td class="mono muted">{a.id}</td>

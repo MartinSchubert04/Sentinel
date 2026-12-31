@@ -18,8 +18,7 @@ import type {
   SettingsDoc,
   Storage,
   SubsidyCap,
-  Tariff,
-} from "../types";
+  Tariff, FirmwareList } from "../types";
 import { homeSettingsSection } from "./home";
 import { netSettingsSection } from "./net";
 import { alertsSections, seedAlertSettings } from "./alerts";
@@ -42,12 +41,12 @@ const r4 = (v: number) => Math.round(v * 10000) / 10000;
 
 // ---------- equipos ----------
 
-export const RAM_TOTAL: Record<string, number> = { server: 32 * GB, hub: 8 * GB, escritorio: 64 * GB, notebook: 16 * GB, nas: 16 * GB };
+export const RAM_TOTAL: Record<string, number> = { server: 32 * GB, hub: 8 * GB, escritorio: 64 * GB, notebook: 16 * GB, nas: 16 * GB, eink: 320 * 1024 };
 
 /** Última versión de los agentes en el mock (la del server). */
 export const AGENT_LATEST = "1.2.1";
 
-function host(id: string, name: string, os: string, arch: string, kind: "server" | "agent", online: boolean, cpu: number, ram: number, temp: number | null): HostSummary {
+function host(id: string, name: string, os: string, arch: string, kind: HostSummary["kind"], online: boolean, cpu: number, ram: number, temp: number | null): HostSummary {
   const h: HostSummary = {
     id,
     name,
@@ -81,7 +80,22 @@ export const hosts: HostSummary[] = [
   agentState(host("escritorio", "Desktop", "windows", "amd64", "agent", true, 22, 61, 44), "1.1.4", true),
   agentState(host("nas", "NAS", "linux", "amd64", "agent", true, 3, 44, 39), "1.2.0", true, { version: AGENT_LATEST, state: "updating", requested: Math.round(Date.now() / 1000) - 40 }),
   agentState(host("notebook", "Notebook", "windows", "amd64", "agent", false, 0, 0, null), "1.1.0", false),
+  {
+    ...host("eink", "E-ink", "esp32", "esp32-c3", "device", true, 0, 46, 41),
+    version: "v1.1.0",
+    interval: 30,
+    device: { library: "sentinel-esp/0.1.0", firmware: "ab12cd34ab12cd34", reset: "software", app_size: 1079152, app_max: 1310720, heap_min: 141 * 1024, heap_block: 110 * 1024, rssi: -58, info: [{ name: "Imágenes", value: "4 de 41" }] },
+  },
 ];
+
+export const firmware: FirmwareList = {
+  items: [
+    { id: "ab12cd34ab12cd34", version: "v1.1.0", source: "build", size: 1079552, created: Math.round(Date.now() / 1000 - 3600 * 5) },
+    { id: "77aa00ff77aa00ff", version: "v1.0.0-3-g81dc046", source: "upload", size: 1071040, created: Math.round(Date.now() / 1000 - 86400 * 3) },
+  ],
+  repo: { url: "https://github.com/ejemplo/eink", branch: "", dir: "", env: "" },
+  build: null,
+};
 
 // ---------- enchufes ----------
 
@@ -94,10 +108,11 @@ export const plugs: Plug[] = [
 ];
 
 export const agents: Agent[] = [
-  { id: "hub", name: "Hub", created: Math.round(Date.now() / 1000 - 86400 * 40), last_seen: 0 },
-  { id: "escritorio", name: "Desktop", created: Math.round(Date.now() / 1000 - 86400 * 20), last_seen: 0 },
-  { id: "notebook", name: "Notebook", created: Math.round(Date.now() / 1000 - 86400 * 9), last_seen: Math.round(Date.now() / 1000 - 3600 * 27) },
-  { id: "nas", name: "NAS", created: Math.round(Date.now() / 1000 - 86400 * 60), last_seen: 0 },
+  { id: "hub", name: "Hub", kind: "agent", created: Math.round(Date.now() / 1000 - 86400 * 40), last_seen: 0 },
+  { id: "escritorio", name: "Desktop", kind: "agent", created: Math.round(Date.now() / 1000 - 86400 * 20), last_seen: 0 },
+  { id: "notebook", name: "Notebook", kind: "agent", created: Math.round(Date.now() / 1000 - 86400 * 9), last_seen: Math.round(Date.now() / 1000 - 3600 * 27) },
+  { id: "nas", name: "NAS", kind: "agent", created: Math.round(Date.now() / 1000 - 86400 * 60), last_seen: 0 },
+  { id: "eink", name: "E-ink", kind: "device", created: Math.round(Date.now() / 1000 - 86400 * 3), last_seen: 0 },
 ];
 
 // ---------- apps ----------
@@ -910,7 +925,7 @@ export function metrics(h: HostSummary): HostMetrics {
     containers: h.id === "server" ? 13 : h.id === "hub" ? 3 : 0,
   };
   if (h.temp != null) m.temp_c = h.temp;
-  if (h.id !== "hub") m.cpu_w = r1(clamp(jit(h.id === "server" ? 14 : 48, 6), 3, 200));
+  if (h.id !== "hub" && h.kind !== "device") m.cpu_w = r1(clamp(jit(h.id === "server" ? 14 : 48, 6), 3, 200));
   if (h.id === "escritorio") {
     m.gpu = { name: "GPU de ejemplo 8 GB", util: r1(clamp(jit(35, 25), 0, 100)), temp_c: r1(jit(56, 4)), mem_used: Math.round(3.1 * GB), mem_total: 8 * GB, power_w: r1(clamp(jit(90, 50), 12, 220)), fan_pct: 38 };
     m.fan_rpm = Math.round(jit(980, 40));

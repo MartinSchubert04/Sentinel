@@ -33,6 +33,10 @@ Alert notifications follow the same setting.
 - **Hosts.** Per-core CPU, memory breakdown, GPU, temperatures, fans, disks, network,
   processes and containers. The server measures itself; other machines run `sentinel agent`,
   which is light enough for a Raspberry Pi.
+- **ESP32 boards.** Boards running [sentinel-esp](https://github.com/MartinSchubert04/sentinel-esp)
+  show up as hosts, with their logs, and update over WiFi: send the firmware from PlatformIO,
+  upload a `.bin`, build it from GitHub or go back to an earlier one. A firmware that can't
+  reach Sentinel rolls back by itself.
 - **Apps.** Everything running on the server, in Docker or not, grouped by Compose project,
   with a Tailscale link to open each one and its status.
 - **Home Assistant.** Live entity states over the WebSocket API, plus which integrations or

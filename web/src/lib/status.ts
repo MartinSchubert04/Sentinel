@@ -49,7 +49,22 @@ export function containerStatus(state: string, health: string): { tone: Tone; la
   return { tone: "info", label: state || "Unknown" };
 }
 
-export const OS_LABEL: Record<string, string> = { linux: "Linux", windows: "Windows", darwin: "macOS" };
+export const OS_LABEL: Record<string, string> = { linux: "Linux", windows: "Windows", darwin: "macOS", esp32: "ESP32" };
+
+/** Señal WiFi de una placa, en palabras. */
+export const wifiLabel = (rssi: number) => (rssi >= -60 ? tr("Muy buena") : rssi >= -67 ? tr("Buena") : rssi >= -75 ? tr("Regular") : tr("Mala"));
+
+const RESET: Record<string, string> = {
+  "power on": tr("Arrancó al enchufarla"),
+  "reset pin": tr("Arrancó con el botón de reset"),
+  software: tr("Se reinició sola (por programa)"),
+  panic: tr("Se reinició por un error del programa"),
+  watchdog: tr("Se reinició porque se colgó"),
+  "deep sleep": tr("Se despertó"),
+  brownout: tr("Se reinició por falta de tensión"),
+};
+/** Motivo del último arranque de una placa. */
+export const resetLabel = (r: string) => RESET[r] ?? tr("Arranque sin motivo conocido");
 
 export const MODULE_LABEL: Record<string, string> = {
   core: "General",

@@ -29,12 +29,16 @@ func colDefs() string {
 	return sb.String()
 }
 
-func values(m core.HostMetrics) [ncols]*float64 {
+// values: de una placa solo valen la RAM y la temperatura; el resto no se mide.
+func values(m core.HostMetrics, device bool) [ncols]*float64 {
 	f := func(x float64) *float64 { return &x }
 	u := func(x uint64) *float64 { return f(float64(x)) }
 	v := [ncols]*float64{
 		f(m.CPU), f(m.Load1), u(m.RAMUsed), u(m.RAMTotal), u(m.SwapUsed), m.TempC, f(m.NetRX), f(m.NetTX),
 		u(m.DiskUsed), u(m.DiskTotal), m.CPUW, nil, nil, nil, f(float64(m.Containers)), m.FanRPM,
+	}
+	if device {
+		return [ncols]*float64{2: v[2], 3: v[3], 5: v[5]}
 	}
 	if g := m.GPU; g != nil {
 		v[11], v[12], v[13] = f(g.PowerW), f(g.Util), f(g.TempC)
@@ -51,7 +55,7 @@ type acc struct {
 }
 
 // add suma un push; si empezó otro minuto devuelve el anterior, ya cerrado, para guardarlo.
-func (a *acc) add(ts int64, m core.HostMetrics) (done acc, ok bool) {
+func (a *acc) add(ts int64, m core.HostMetrics, device bool) (done acc, ok bool) {
 	minute := ts / 60 * 60
 	if a.n > 0 && a.ts != minute {
 		done, ok = *a, true
@@ -59,7 +63,7 @@ func (a *acc) add(ts int64, m core.HostMetrics) (done acc, ok bool) {
 	}
 	a.ts = minute
 	a.n++
-	for i, v := range values(m) {
+	for i, v := range values(m, device) {
 		if v != nil {
 			a.sum[i] += *v
 			a.cnt[i]++

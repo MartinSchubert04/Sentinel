@@ -188,3 +188,13 @@ export function shortCpu(name: string): string {
     .trim();
   return s || name.trim();
 }
+
+/** Id a partir de un nombre: "PC del escritorio" → "pc-del-escritorio". */
+export const slugId = (name: string) =>
+  name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 32);

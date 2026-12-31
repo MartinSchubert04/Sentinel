@@ -399,7 +399,7 @@ export interface HostSummary {
   os: string;
   arch: string;
   version: string;
-  kind: "server" | "agent";
+  kind: "server" | "agent" | "device";
   last_seen: number;
   /** Segundos entre pushes. */
   interval: number;
@@ -418,11 +418,61 @@ export interface HostSummary {
   required?: string;
   /** Último pedido de actualización del agente, si hubo. */
   update?: AgentUpdate | null;
+  /** Lo propio de una placa (kind "device"); falta hasta que manda algo. */
+  device?: DeviceInfo;
+}
+
+/** Una placa ESP32 con sentinel-esp. */
+export interface DeviceInfo {
+  library: string;
+  /** Id del firmware que corre (Firmware.id). */
+  firmware: string;
+  /** Motivo del último reinicio, como lo manda la placa. */
+  reset: string;
+  app_size: number;
+  app_max: number;
+  heap_min: number;
+  heap_block: number;
+  rssi: number;
+  info: { name: string; value: string }[];
+}
+
+export interface Firmware {
+  id: string;
+  version: string;
+  source: "upload" | "build";
+  size: number;
+  created: number;
+}
+
+export interface DeviceRepo {
+  url: string;
+  branch: string;
+  dir: string;
+  env: string;
+}
+
+export interface FirmwareBuild {
+  state: "building" | "done" | "failed";
+  started: number;
+  finished?: number;
+  error?: string;
+  firmware?: string;
+  log: string[];
+}
+
+/** GET /api/hosts/{id}/firmware. */
+export interface FirmwareList {
+  items: Firmware[];
+  repo: DeviceRepo | null;
+  build: FirmwareBuild | null;
 }
 
 /** Pedido de actualización de un agente (POST /api/hosts/{id}/agent-update). */
 export interface AgentUpdate {
   version: string;
+  /** Id del firmware pedido (solo placas). */
+  firmware?: string;
   state: "updating" | "done" | "failed";
   error?: string;
   requested: number;
@@ -531,9 +581,12 @@ export interface HostHistory {
 export interface Agent {
   id: string;
   name: string;
+  kind: "agent" | "device";
   created: number;
   last_seen: number;
   token?: string;
+  /** A dónde manda sus datos la placa; solo en el alta. */
+  device_url?: string;
 }
 
 // ---------- apps ----------

@@ -429,12 +429,11 @@ func (m *Module) analyzeAll(now time.Time, server *core.SecurityFacts, hosts map
 		}
 		runs = append(runs, hostRuns(m.hostCtx(id, hosts, now, nil), f)...)
 	}
-	// Discos de los agentes sin informe (el disco viene en hosts.live).
+	// Discos de los agentes sin informe (el disco viene en hosts.live). Una placa no tiene disco.
 	for id, h := range hosts {
-		if id != "server" && facts[id] == nil {
+		if id != "server" && h.Kind != "device" && facts[id] == nil {
 			c := m.hostCtx(id, hosts, now, nil)
 			runs = append(runs, diskRun(newRun("disk", catAgents, id), c))
-			_ = h
 		}
 	}
 	runs = append(runs, m.cveToolRun())

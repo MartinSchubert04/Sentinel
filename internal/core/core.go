@@ -43,7 +43,7 @@ type Env struct {
 type LogLine struct {
 	TS     int64             `json:"ts"`             // epoch en milisegundos
 	Host   string            `json:"host"`           // id del equipo: "server", "hub", "main"...
-	Source string            `json:"source"`         // journald, docker, ha, adguard, mqtt, sentinel, windows
+	Source string            `json:"source"`         // journald, docker, ha, adguard, mqtt, sentinel, windows, device
 	Unit   string            `json:"unit,omitempty"` // unidad de systemd, contenedor, integración de HA, canal de Windows
 	Level  string            `json:"level"`          // debug, info, notice, warn, error, crit
 	Msg    string            `json:"msg"`

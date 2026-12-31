@@ -124,8 +124,10 @@ func buildHA(s Summary, det *core.HostDetail, detTS, boot int64, fan string) haV
 		return v
 	}
 	mt := s.Metrics
-	v.CPU = pf(round(mt.CPU, 1))
-	if s.OS != "windows" { // Windows no tiene carga promedio: null y no 0
+	if s.Kind != kindDevice {
+		v.CPU = pf(round(mt.CPU, 1))
+	}
+	if s.OS != "windows" && s.Kind != kindDevice { // Windows no tiene carga promedio: null y no 0
 		v.Load1 = pf(round(mt.Load1, 2))
 	}
 	v.RAM, v.Swap = pct(mt.RAMUsed, mt.RAMTotal), pct(mt.SwapUsed, mt.SwapTotal)

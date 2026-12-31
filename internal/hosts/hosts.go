@@ -20,6 +20,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -40,6 +42,7 @@ type Module struct {
 	hosts  map[string]*host
 	tokens map[string]string // sha256 del token -> id del agente
 	names  map[string]string // id del agente -> nombre que le dieron al crearlo
+	kinds  map[string]string // id del agente -> agent | device
 	powerW map[string]float64
 	// haUntil: hasta cuándo un equipo cuenta como mirado por Home Assistant (ver ha.go).
 	haUntil map[string]time.Time
@@ -52,6 +55,11 @@ type Module struct {
 	ghChecked  time.Time // última consulta a GitHub
 	ghBusy     bool
 	releaseURL string
+
+	// Placas (devices.go, builder.go).
+	deviceMoved chan struct{} // cambió hosts.device_listen
+	builds      map[string]*Build
+	ctx         context.Context // el de Start: corta la compilación en curso al apagar
 }
 
 type host struct {
@@ -61,7 +69,7 @@ type host struct {
 	OS       string           `json:"os"`
 	Arch     string           `json:"arch"`
 	Version  string           `json:"version"`
-	Kind     string           `json:"kind"` // server | agent
+	Kind     string           `json:"kind"` // server | agent | device
 	LastSeen int64            `json:"last_seen"`
 	Interval int              `json:"interval"`
 	Metrics  core.HostMetrics `json:"metrics"`
@@ -71,6 +79,8 @@ type host struct {
 	// SelfUpdate: el agente se puede actualizar desde la UI (lo informa en cada push). nil si
 	// todavía no mandó nada desde que arrancó el server o si es un agente viejo.
 	SelfUpdate *bool `json:"self_update"`
+	// Device: lo propio de una placa (nil en los demás, y hasta que manda algo).
+	Device *core.DeviceInfo `json:"device,omitempty"`
 
 	detail   *core.HostDetail
 	detailTS int64
@@ -82,7 +92,16 @@ type host struct {
 func New(env core.Env) core.Module {
 	m := &Module{env: env, hosts: map[string]*host{}, tokens: map[string]string{}, names: map[string]string{},
 		powerW: map[string]float64{}, haUntil: map[string]time.Time{}, now: time.Now,
-		updates: map[string]*AgentUpdate{}, releaseURL: releaseURL}
+		updates: map[string]*AgentUpdate{}, releaseURL: releaseURL,
+		kinds: map[string]string{}, builds: map[string]*Build{}, deviceMoved: make(chan struct{}, 1), ctx: context.Background()}
+	if env.Settings != nil && env.Settings.OnChange != nil {
+		env.Settings.OnChange("hosts.device_listen", func(string) {
+			select {
+			case m.deviceMoved <- struct{}{}:
+			default:
+			}
+		})
+	}
 	if m.err = m.init(); m.err != nil {
 		env.Log.Log("error", "hosts", "no se pudo preparar la base", "err", m.err)
 	}
@@ -100,6 +119,12 @@ var migrations = []string{
 	// Un renglón por agente: el último pedido de actualización (update.go).
 	`CREATE TABLE hosts_updates (id TEXT PRIMARY KEY, version TEXT NOT NULL, state TEXT NOT NULL,
 		error TEXT NOT NULL DEFAULT '', requested INTEGER NOT NULL, finished INTEGER NOT NULL DEFAULT 0);`,
+	// Placas: su firmware (firmware.go) y el repo del que se compila (builder.go).
+	`ALTER TABLE hosts_agents ADD COLUMN kind TEXT NOT NULL DEFAULT 'agent';
+	ALTER TABLE hosts_updates ADD COLUMN firmware TEXT NOT NULL DEFAULT '';
+	CREATE TABLE hosts_firmware (host TEXT NOT NULL, id TEXT NOT NULL, version TEXT NOT NULL, source TEXT NOT NULL,
+		size INTEGER NOT NULL, md5 TEXT NOT NULL, created INTEGER NOT NULL, PRIMARY KEY(host, id));
+	CREATE TABLE hosts_repos (host TEXT PRIMARY KEY, url TEXT NOT NULL, branch TEXT NOT NULL, dir TEXT NOT NULL, env TEXT NOT NULL);`,
 }
 
 func ptr(f float64) *float64 { return &f }
@@ -163,6 +188,24 @@ func (m *Module) Settings() []core.Section {
 					"cambio vale desde la próxima consulta (en menos de un minuto).",
 				Default: false,
 			},
+			{
+				Key: "hosts.device_listen", Label: "Dirección para las placas", Type: "text",
+				Help: "Dónde escucha Sentinel a las placas (ESP32 con sentinel-esp), que no pueden " +
+					"entrar a Tailscale: la IP del server en la red de tu casa y un puerto libre, por " +
+					"ejemplo 192.0.2.10:8790. Ahí solo se reciben sus datos y se les manda el firmware, " +
+					"siempre con token; la interfaz no se ve. Los datos viajan sin cifrar por tu red. " +
+					"Vacío, no se escucha. Si la cambiás, las placas que ya tenés siguen usando la " +
+					"anterior hasta que las flashees con la nueva.",
+				Default: "",
+			},
+			{
+				Key: "hosts.device_interval", Label: "Intervalo de las placas", Type: "duration", Unit: "s",
+				Help: "Cada cuánto manda sus datos y sus logs cada placa, y pregunta si hay firmware " +
+					"nuevo. Una placa pasa a offline después de 3 intervalos sin noticias. Mientras " +
+					"alguien mira su detalle o hay un firmware para instalar, manda cada 5 s. El cambio " +
+					"vale desde el próximo envío.",
+				Default: 30, Min: ptr(5), Max: ptr(3600),
+			},
 		},
 	}}
 }
@@ -172,6 +215,10 @@ func (m *Module) Start(ctx context.Context) error {
 		return m.err
 	}
 	m.env.Prune.Register("hosts", 0.05, func() int64 { return store.PrefixSize(ctx, m.env.DB, "hosts_") }, m.prune)
+	m.mu.Lock()
+	m.ctx = ctx
+	m.mu.Unlock()
+	go m.serveDevices(ctx)
 	ch, unsub := m.env.Bus.Subscribe("power.live")
 	defer unsub()
 	tick := time.NewTicker(30 * time.Second)
@@ -204,7 +251,7 @@ func (m *Module) init() error {
 	if err := store.Migrate(m.env.DB, "hosts", migrations); err != nil {
 		return err
 	}
-	rows, err := m.env.DB.Query(`SELECT id, name, token_hash FROM hosts_agents`)
+	rows, err := m.env.DB.Query(`SELECT id, name, token_hash, kind FROM hosts_agents`)
 	if err != nil {
 		return err
 	}
@@ -212,11 +259,11 @@ func (m *Module) init() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for rows.Next() {
-		var id, name, hash string
-		if err := rows.Scan(&id, &name, &hash); err != nil {
+		var id, name, hash, kind string
+		if err := rows.Scan(&id, &name, &hash, &kind); err != nil {
 			return err
 		}
-		m.tokens[hash], m.names[id] = id, name
+		m.tokens[hash], m.names[id], m.kinds[id] = id, name, kind
 	}
 	known, err := m.env.DB.Query(`SELECT id, hostname, os, arch, version, last_seen FROM hosts_known`)
 	if err != nil {
@@ -269,11 +316,20 @@ func (m *Module) Accept(p core.AgentPayload) core.AgentResponse { return m.accep
 
 // acceptFrom es Accept con la IP de origen del push (vacía si no se sabe).
 func (m *Module) acceptFrom(p core.AgentPayload, addr string) core.AgentResponse {
+	return m.accept(p, addr, nil)
+}
+
+// accept es el camino común de los agentes y las placas; dev es el envío original si es una
+// placa. Para una placa, Update es el id del firmware a instalar.
+func (m *Module) accept(p core.AgentPayload, addr string, dev *core.DevicePush) core.AgentResponse {
 	if p.ID == "" {
 		p.ID = LocalID
 	}
 	now := m.now()
 	iv := m.interval()
+	if dev != nil {
+		iv = m.deviceInterval()
+	}
 	m.mu.Lock()
 	h := m.hosts[p.ID]
 	isNew := h == nil
@@ -295,8 +351,15 @@ func (m *Module) acceptFrom(p core.AgentPayload, addr string) core.AgentResponse
 		v := *p.SelfUpdate
 		h.SelfUpdate = &v
 	}
-	updateTo, updCh := m.stepUpdateLocked(p.ID, &p, now)
-	done, ok := h.acc.add(now.Unix(), p.Metrics)
+	var updateTo string
+	var updCh *updChange
+	if dev != nil {
+		h.Device = deviceInfo(dev)
+		updateTo, updCh = m.stepDeviceLocked(p.ID, dev, now)
+	} else {
+		updateTo, updCh = m.stepUpdateLocked(p.ID, &p, now)
+	}
+	done, ok := h.acc.add(now.Unix(), p.Metrics, dev != nil)
 	sum := m.summaryLocked(h, now)
 	m.mu.Unlock()
 
@@ -338,7 +401,7 @@ func (m *Module) acceptFrom(p core.AgentPayload, addr string) core.AgentResponse
 	}
 	// Seguridad: el módulo security decide cuándo pedir los hechos y los recibe (el server
 	// mismo los junta en proceso, sin pasar por acá).
-	if sec := core.Hooks.AgentSecurity; sec != nil && p.ID != LocalID {
+	if sec := core.Hooks.AgentSecurity; sec != nil && p.ID != LocalID && dev == nil {
 		resp.Security = sec(p.ID, p.Security)
 	}
 	return resp
@@ -371,13 +434,18 @@ func (m *Module) summaryLocked(h *host, now time.Time) Summary {
 	if s.Name == "" {
 		s.Name = h.ID
 	}
-	s.Kind = "agent"
+	s.Kind = kindAgent
 	if h.ID == LocalID {
 		s.Kind = "server"
+	} else if m.kinds[h.ID] == kindDevice {
+		s.Kind = kindDevice
 	}
 	iv := h.Interval
 	if iv == 0 {
 		iv = m.interval()
+		if s.Kind == kindDevice {
+			iv = m.deviceInterval()
+		}
 	}
 	s.Interval = iv
 	s.Online = h.LastSeen > 0 && now.Unix()-h.LastSeen <= int64(3*iv)
@@ -387,9 +455,11 @@ func (m *Module) summaryLocked(h *host, now time.Time) Summary {
 	if w, ok := m.powerW[h.ID]; ok {
 		s.PowerW = &w
 	}
-	if s.Kind == "agent" {
+	if s.Kind == kindAgent {
 		s.Latest = m.latestLocked()
 		s.Required = core.TrimV(core.AgentVersion)
+	}
+	if s.Kind != "server" {
 		if u := m.updates[h.ID]; u != nil {
 			c := *u
 			s.Update = &c
@@ -496,9 +566,12 @@ var idRe = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
 type agentInfo struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
+	Kind     string `json:"kind"` // agent | device
 	Created  int64  `json:"created"`
 	LastSeen int64  `json:"last_seen"`
 	Token    string `json:"token,omitempty"` // solo en la respuesta de alta
+	// DeviceURL: a dónde manda sus datos la placa; solo en la respuesta de alta.
+	DeviceURL string `json:"device_url,omitempty"`
 }
 
 func hashToken(t string) string {
@@ -506,7 +579,7 @@ func hashToken(t string) string {
 	return hex.EncodeToString(h[:])
 }
 
-func (m *Module) createAgent(id, name string) (agentInfo, error) {
+func (m *Module) createAgent(id, name, kind string) (agentInfo, error) {
 	id = strings.ToLower(strings.TrimSpace(id))
 	name = strings.TrimSpace(name)
 	if !idRe.MatchString(id) {
@@ -518,11 +591,23 @@ func (m *Module) createAgent(id, name string) (agentInfo, error) {
 	if name == "" {
 		name = id
 	}
+	var url string
+	switch kind {
+	case "", kindAgent:
+		kind = kindAgent
+	case kindDevice:
+		var err error
+		if url, err = m.deviceURL(); err != nil {
+			return agentInfo{}, err
+		}
+	default:
+		return agentInfo{}, errors.New("tipo de host inválido")
+	}
 	b := make([]byte, 32)
 	rand.Read(b)
 	token := "snt_" + hex.EncodeToString(b)
 	now := m.now().Unix()
-	_, err := m.env.DB.Exec(`INSERT INTO hosts_agents(id, name, token_hash, created) VALUES(?,?,?,?)`, id, name, hashToken(token), now)
+	_, err := m.env.DB.Exec(`INSERT INTO hosts_agents(id, name, token_hash, created, kind) VALUES(?,?,?,?,?)`, id, name, hashToken(token), now, kind)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return agentInfo{}, fmt.Errorf("ya existe un host con id %q", id)
@@ -530,10 +615,10 @@ func (m *Module) createAgent(id, name string) (agentInfo, error) {
 		return agentInfo{}, err
 	}
 	m.mu.Lock()
-	m.tokens[hashToken(token)], m.names[id] = id, name
+	m.tokens[hashToken(token)], m.names[id], m.kinds[id] = id, name, kind
 	m.mu.Unlock()
-	m.env.Log.Log("info", "hosts", "agente dado de alta", "id", id)
-	return agentInfo{ID: id, Name: name, Created: now, Token: token}, nil
+	m.env.Log.Log("info", "hosts", "agente dado de alta", "id", id, "kind", kind)
+	return agentInfo{ID: id, Name: name, Kind: kind, Created: now, Token: token, DeviceURL: url}, nil
 }
 
 func (m *Module) deleteAgent(id string) (bool, error) {
@@ -544,6 +629,11 @@ func (m *Module) deleteAgent(id string) (bool, error) {
 	n, _ := res.RowsAffected()
 	m.env.DB.Exec(`DELETE FROM hosts_known WHERE id=?`, id)
 	m.env.DB.Exec(`DELETE FROM hosts_updates WHERE id=?`, id)
+	m.env.DB.Exec(`DELETE FROM hosts_firmware WHERE host=?`, id)
+	m.env.DB.Exec(`DELETE FROM hosts_repos WHERE host=?`, id)
+	if n > 0 && idRe.MatchString(id) {
+		os.RemoveAll(filepath.Join(m.env.DataDir, "firmware", id))
+	}
 	m.mu.Lock()
 	for h, a := range m.tokens {
 		if a == id {
@@ -551,6 +641,8 @@ func (m *Module) deleteAgent(id string) (bool, error) {
 		}
 	}
 	delete(m.names, id)
+	delete(m.kinds, id)
+	delete(m.builds, id)
 	delete(m.hosts, id)
 	delete(m.haUntil, id)
 	delete(m.updates, id)
@@ -565,7 +657,7 @@ func (m *Module) deleteAgent(id string) (bool, error) {
 }
 
 func (m *Module) agents() ([]agentInfo, error) {
-	rows, err := m.env.DB.Query(`SELECT id, name, created FROM hosts_agents ORDER BY name`)
+	rows, err := m.env.DB.Query(`SELECT id, name, kind, created FROM hosts_agents ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -575,7 +667,7 @@ func (m *Module) agents() ([]agentInfo, error) {
 	defer m.mu.Unlock()
 	for rows.Next() {
 		var a agentInfo
-		if err := rows.Scan(&a.ID, &a.Name, &a.Created); err != nil {
+		if err := rows.Scan(&a.ID, &a.Name, &a.Kind, &a.Created); err != nil {
 			return nil, err
 		}
 		if h := m.hosts[a.ID]; h != nil {
@@ -586,9 +678,17 @@ func (m *Module) agents() ([]agentInfo, error) {
 	return out, rows.Err()
 }
 
-func (m *Module) agentFor(token string) (string, bool) {
+// tokenFor es el equipo del token, si es de ese tipo: el de una placa no sirve como agente ni
+// al revés.
+func (m *Module) tokenFor(token, kind string) (string, bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	id, ok := m.tokens[hashToken(token)]
-	return id, ok
+	return id, ok && m.kinds[id] == kind
+}
+
+func (m *Module) isDevice(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.kinds[id] == kindDevice
 }

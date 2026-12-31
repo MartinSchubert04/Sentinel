@@ -16,6 +16,10 @@ sudo sh deploy/install.sh     # compila, instala /usr/local/bin/sentinel y habil
   Nombres permitidos). Para entrar desde el tailnet: `tailscale serve --bg 8787`.
 - **Agentes** (hub, PCs): dar de alta el equipo en Settings → Equipos (muestra el token una sola
   vez) y correr `sentinel agent` en ese equipo como servicio (abajo).
+- **Placas** (ESP32 con [sentinel-esp](https://github.com/MartinSchubert04/sentinel-esp)): en
+  Settings → Hosts cargar la dirección para las placas (la IP del server en la LAN y un puerto
+  libre, por ejemplo `192.0.2.10:8790`) y agregar la placa: muestra su `sentinel_config.h`.
+  Compilar desde GitHub usa la imagen `sentinel-builder`, que arma `install.sh`.
 - **Release:** el `docker build` de arriba deja también `sentinel-windows-amd64.exe` y
   `SHA256SUMS`. Esos cuatro archivos son los assets de una release de GitHub: de ahí baja
   `sentinel agent update`.

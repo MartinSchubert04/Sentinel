@@ -10,6 +10,7 @@
   import Banner from "../components/Banner.svelte";
   import Empty from "../components/Empty.svelte";
   import StateBadge from "../components/StateBadge.svelte";
+  import DeviceDetail from "./DeviceDetail.svelte";
   import AgentVersion from "../components/AgentVersion.svelte";
   import Meter from "../components/Meter.svelte";
   import VirtualList from "../components/VirtualList.svelte";
@@ -55,6 +56,7 @@
 
   const live = $derived(hostsLive[id]);
   const host = $derived(live?.host ?? full.data?.host ?? null);
+  const isDevice = $derived(host?.kind === "device");
   const m = $derived<HostMetrics | null>(live?.metrics ?? full.data?.host.metrics ?? null);
   const st = $derived(host ? hostStatus(host, tick.now) : null);
   const detailStale = $derived(detailTs > 0 && tick.now - detailTs > Math.max(3 * (host?.interval ?? 10), 15) * 1000);
@@ -66,6 +68,7 @@
   $effect(() => {
     if (live?.host.last_seen && hp.length < 2 && !history.busy && Date.now() - history.at > 30_000) untrack(() => history.reload());
   });
+  const ramPct = $derived(hp.map((p) => (p.ram_used != null && p.ram_total ? (p.ram_used / p.ram_total) * 100 : null)));
   const hx = $derived(hp.map((p) => toMs(p.t)));
   // Temperatura: CPU y GPU en el mismo gráfico (misma unidad); cada una solo si tiene datos.
   // Los colores siguen a la entidad, como en el de potencia: CPU --s1, GPU --s2.
@@ -74,7 +77,7 @@
     const series: { label: string; color: string }[] = [];
     if (hp.some((p) => p.temp != null)) {
       ys.push(hp.map((p) => p.temp));
-      series.push({ label: "CPU", color: "--s1" });
+      series.push({ label: isDevice ? "Chip" : "CPU", color: "--s1" });
     }
     if (hp.some((p) => p.gpu_temp != null)) {
       ys.push(hp.map((p) => p.gpu_temp));
@@ -204,12 +207,60 @@
   back={{ href: href("hosts"), label: "Hosts" }}
 >
   {#if st}<StateBadge tone={st.tone} label={st.label} />{/if}
-  {#if host}<AgentVersion {host} />{/if}
+  {#if host && !isDevice}<AgentVersion {host} />{/if}
   {#if has("logs")}<a class="btn sm" href={logsHref(`host:${id}`)}>{tr("Ver logs")}</a>{/if}
 </PageHeader>
 
+{#snippet historyPanel()}
+  <section class="panel gap">
+    <div class="panel-head">
+      <h2>{tr("Historia")}</h2>
+      <span class="grow"></span>
+      <Seg bind:value={range} label={tr("Rango de la historia")} options={[{ value: "1h", label: "1 h" }, { value: "24h", label: "24 h" }, { value: "7d", label: "7 d" }, { value: "30d", label: "30 d" }, { value: "12m", label: "12 m" }]} />
+    </div>
+    <div class="panel-body charts">
+      {#if history.loading}
+        <span class="skeleton" style="height: 180px"></span>
+      {:else if history.error && !history.data}
+        <Banner text={tr("No se pudo cargar la historia: {0}", history.error)} retry={history.reload} />
+      {:else if hp.length < 2}
+        <Empty
+          title={tr("Todavía no hay historia")}
+          text={hp.length === 1 && range !== "1h"
+            ? tr("Hay un solo punto en este rango ({0}): el gráfico aparece con el segundo. En 1 h se ve antes.", range === "24h" ? tr("uno cada 10 minutos") : range === "7d" ? tr("uno por hora") : range === "30d" ? tr("uno cada 6 horas") : tr("uno por día"))
+            : tr("Se guarda un punto por minuto desde que el host empezó a mandar datos.")}
+        />
+      {:else}
+        <div>
+          {#if isDevice}
+          <h3 class="ch">RAM</h3>
+          <TimeChart label={tr("RAM en porcentaje")} x={hx} ys={[ramPct]} series={[{ label: "RAM", color: "--s2" }]} height={170} yMax={100} fmtY={(v) => num(v)} fmtTip={(v) => pctText(v, 1)} {fmtX} unit="%" />
+          {:else}
+          <h3 class="ch">{tr("CPU y RAM")}</h3>
+          <TimeChart label={tr("CPU y RAM en porcentaje")} x={hx} ys={[hp.map((p) => p.cpu), ramPct]} series={[{ label: "CPU", color: "--s1" }, { label: "RAM", color: "--s2" }]} height={170} yMax={100} fmtY={(v) => num(v)} fmtTip={(v) => pctText(v, 1)} {fmtX} unit="%" />
+          {/if}
+        </div>
+        {#if tempChart.series.length}
+        <div>
+          <h3 class="ch">Temp</h3>
+          <TimeChart label={tr("Temperatura de la CPU y de la GPU")} x={hx} ys={tempChart.ys} series={tempChart.series} height={170} yMin={20} threshold={{ value: tempWarn, label: `${tempWarn} °C` }} fmtY={(v) => num(v)} fmtTip={(v) => join(temp(v))} {fmtX} unit="°C" />
+        </div>
+        {/if}
+        {#if powerChart.series.length}
+        <div>
+          <h3 class="ch">{tr("Potencia")}</h3>
+          <TimeChart label={tr("Potencia del enchufe del host y de CPU y GPU que informa el host")} x={hx} ys={powerChart.ys} series={powerChart.series} height={170} fmtY={(v) => num(v)} fmtTip={(v) => join(watts(v))} {fmtX} unit="W" />
+        </div>
+        {/if}
+      {/if}
+    </div>
+  </section>
+{/snippet}
+
 {#if full.error && !full.data}
   <Banner text={full.error.includes("404") || full.error.includes("No existe") ? tr("No hay ningún host \"{0}\".", id) : tr("No se pudo cargar el host: {0}", full.error)} retry={full.reload} />
+{:else if host && isDevice}
+  <DeviceDetail {host} history={historyPanel} />
 {:else}
   <div class="tiles" class:stale={host && !host.online}>
     <StatTile
@@ -247,44 +298,7 @@
     <div class="gap"><Banner tone="warn" text={tr("El host no manda datos {0}. Lo que ves es lo último que llegó.", host.last_seen ? ago(host.last_seen, tick.now) : tr("desde hace un rato"))} /></div>
   {/if}
 
-  <section class="panel gap">
-    <div class="panel-head">
-      <h2>{tr("Historia")}</h2>
-      <span class="grow"></span>
-      <Seg bind:value={range} label={tr("Rango de la historia")} options={[{ value: "1h", label: "1 h" }, { value: "24h", label: "24 h" }, { value: "7d", label: "7 d" }, { value: "30d", label: "30 d" }, { value: "12m", label: "12 m" }]} />
-    </div>
-    <div class="panel-body charts">
-      {#if history.loading}
-        <span class="skeleton" style="height: 180px"></span>
-      {:else if history.error && !history.data}
-        <Banner text={tr("No se pudo cargar la historia: {0}", history.error)} retry={history.reload} />
-      {:else if hp.length < 2}
-        <Empty
-          title={tr("Todavía no hay historia")}
-          text={hp.length === 1 && range !== "1h"
-            ? tr("Hay un solo punto en este rango ({0}): el gráfico aparece con el segundo. En 1 h se ve antes.", range === "24h" ? tr("uno cada 10 minutos") : range === "7d" ? tr("uno por hora") : range === "30d" ? tr("uno cada 6 horas") : tr("uno por día"))
-            : tr("Se guarda un punto por minuto desde que el host empezó a mandar datos.")}
-        />
-      {:else}
-        <div>
-          <h3 class="ch">{tr("CPU y RAM")}</h3>
-          <TimeChart label={tr("CPU y RAM en porcentaje")} x={hx} ys={[hp.map((p) => p.cpu), hp.map((p) => (p.ram_used != null && p.ram_total ? (p.ram_used / p.ram_total) * 100 : null))]} series={[{ label: "CPU", color: "--s1" }, { label: "RAM", color: "--s2" }]} height={170} yMax={100} fmtY={(v) => num(v)} fmtTip={(v) => pctText(v, 1)} {fmtX} unit="%" />
-        </div>
-        {#if tempChart.series.length}
-        <div>
-          <h3 class="ch">Temp</h3>
-          <TimeChart label={tr("Temperatura de la CPU y de la GPU")} x={hx} ys={tempChart.ys} series={tempChart.series} height={170} yMin={20} threshold={{ value: tempWarn, label: `${tempWarn} °C` }} fmtY={(v) => num(v)} fmtTip={(v) => join(temp(v))} {fmtX} unit="°C" />
-        </div>
-        {/if}
-        {#if powerChart.series.length}
-        <div>
-          <h3 class="ch">{tr("Potencia")}</h3>
-          <TimeChart label={tr("Potencia del enchufe del host y de CPU y GPU que informa el host")} x={hx} ys={powerChart.ys} series={powerChart.series} height={170} fmtY={(v) => num(v)} fmtTip={(v) => join(watts(v))} {fmtX} unit="W" />
-        </div>
-        {/if}
-      {/if}
-    </div>
-  </section>
+  {@render historyPanel()}
 
   {#if !detail}
     <section class="panel gap">

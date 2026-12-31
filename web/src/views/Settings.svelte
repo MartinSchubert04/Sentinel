@@ -8,6 +8,7 @@
   import SettingField from "../components/SettingField.svelte";
   import PlugsPanel from "./settings/Plugs.svelte";
   import AgentsPanel from "./settings/Agents.svelte";
+  import DevicesPanel from "./settings/Devices.svelte";
   import HomeAssistantPanel from "./settings/HomeAssistant.svelte";
   import StoragePanel from "./settings/Storage.svelte";
   import AppearancePanel from "./settings/Appearance.svelte";
@@ -195,7 +196,7 @@
       {/each}
 
       {#if current === "power" && has("power")}<PlugsPanel />{/if}
-      {#if current === "hosts" && has("hosts")}<AgentsPanel /><HomeAssistantPanel />{/if}
+      {#if current === "hosts" && has("hosts")}<AgentsPanel /><DevicesPanel /><HomeAssistantPanel />{/if}
       {#if current === "datos"}<StoragePanel />{/if}
       {#if current === "apariencia"}<AppearancePanel />{/if}
 

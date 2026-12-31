@@ -230,10 +230,10 @@
               <a href={href("hosts", s.host.id)} class:stale={!s.host.online}>
                 <span class="hname ellipsis">{s.host.name}</span>
                 <StateBadge tone={st.tone} label={s.host.online ? "Online" : "Offline"} title={st.label} />
-                <span class="num cell" title="CPU">{s.host.online ? pctText(s.host.cpu) : "—"}</span>
+                <span class="num cell" title={s.host.kind === "device" ? "RAM" : "CPU"}>{s.host.online ? pctText(s.host.kind === "device" ? s.host.ram : s.host.cpu) : "—"}</span>
                 <span class="num cell" title={s.host.metrics?.gpu ? tr("Temperatura de la CPU y de la GPU") : tr("Temperatura de la CPU")}>{s.host.online ? tempsText(s.host) : "—"}</span>
                 <span class="num cell" title={tr("Potencia")}>{s.host.online ? join(watts(s.host.power_w)) : "—"}</span>
-                <span class="spark"><Sparkline values={s.cpu.map((p) => p.v)} min={0} max={100} label={tr("CPU de {0}", s.host.name)} /></span>
+                <span class="spark">{#if s.host.kind !== "device"}<Sparkline values={s.cpu.map((p) => p.v)} min={0} max={100} label={tr("CPU de {0}", s.host.name)} />{/if}</span>
               </a>
             </li>
           {/each}
