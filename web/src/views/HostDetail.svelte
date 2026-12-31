@@ -2,7 +2,7 @@
   // Detalle de un equipo. Mientras está abierto se escucha hosts.detail.<id>: el server le
   // pide al agente el detalle (caro) solo si alguien lo está mirando.
   import { untrack } from "svelte";
-  import { Search, ArrowDownUp, ChevronDown, ChevronRight } from "@lucide/svelte";
+  import { Search, ArrowDownUp, ArrowUp, ArrowDown, ChevronDown, ChevronRight } from "@lucide/svelte";
   import PageHeader from "../components/PageHeader.svelte";
   import StatTile from "../components/StatTile.svelte";
   import TimeChart from "../components/TimeChart.svelte";
@@ -24,7 +24,7 @@
   import { logsHref } from "../lib/logs";
   import { bytes, bytesText, rate, rateText, pct, pctText, temp, watts, join, duration, num, toMs, day, hourMin, dayYear, ago, shortCpu } from "../lib/format";
   import { containerStatus, hostStatus, OS_LABEL } from "../lib/status";
-  import type { HostDetail, HostFull, HostHistory, HostMetrics, HostRange, Sensor } from "../lib/types";
+  import type { Container, HostDetail, HostFull, HostHistory, HostMetrics, HostRange, Sensor } from "../lib/types";
   import { tr } from "../lib/i18n";
 
   let { id }: { id: string } = $props();
@@ -163,6 +163,34 @@
       .filter((p) => !procQ || `${p.name} ${p.pid} ${p.container ?? ""}`.toLowerCase().includes(procQ.toLowerCase()))
       .sort((a, b) => (procSort === "cpu" ? b.cpu - a.cpu : b.rss - a.rss)),
   );
+
+  // ---------- containers ----------
+  // Sin tocar un encabezado, el orden de Docker. El primer clic pone arriba lo que más interesa
+  // (el mayor consumo, los que tienen problemas o la A); el segundo da vuelta el orden.
+  type CtCol = "name" | "state" | "image" | "cpu" | "mem" | "net_rx" | "net_tx" | "uptime";
+  const CT_COLS: { col: CtCol; label: string; text?: boolean }[] = [
+    { col: "name", label: tr("Nombre"), text: true },
+    { col: "state", label: tr("Estado"), text: true },
+    { col: "image", label: tr("Imagen"), text: true },
+    { col: "cpu", label: "CPU" },
+    { col: "mem", label: "RAM" },
+    { col: "net_rx", label: "RX" },
+    { col: "net_tx", label: "TX" },
+    { col: "uptime", label: "Uptime" },
+  ];
+  let ctSort = $state<{ col: CtCol; asc: boolean } | null>(null);
+  const setCtSort = (col: CtCol, text = false) => (ctSort = ctSort?.col === col ? { col, asc: !ctSort.asc } : { col, asc: text });
+  const TONES = ["crit", "warn", "info", "ok", "off"];
+  const stateRank = (c: Container) => TONES.indexOf(containerStatus(c.state, c.health).tone);
+  const containers = $derived.by(() => {
+    const list = detail?.containers ?? [];
+    if (!ctSort) return list;
+    const { col, asc } = ctSort;
+    const cmp = (a: Container, b: Container) =>
+      col === "state" ? stateRank(a) - stateRank(b) : col === "name" || col === "image" ? a[col].localeCompare(b[col], "es", { numeric: true }) : a[col] - b[col];
+    // A igual valor, por nombre: los que están en 0 no cambian de lugar entre sí.
+    return [...list].sort((a, b) => (asc ? cmp(a, b) : cmp(b, a)) || a.name.localeCompare(b.name));
+  });
 
   const root = $derived(detail?.disks.find((d) => d.mount === "/" || d.mount === "C:") ?? null);
   const coreMax = $derived(detail ? Math.max(...detail.cores, 0) : 0);
@@ -457,10 +485,21 @@
           <span class="sub">{tr("{0} de {1} running", detail.containers.filter((c) => c.state === "running").length, detail.containers.length)}</span>
         </div>
         <div class="table-wrap">
-          <table class="data">
-            <thead><tr><th>{tr("Nombre")}</th><th>{tr("Estado")}</th><th>{tr("Imagen")}</th><th class="r">CPU</th><th class="r">RAM</th><th class="r">RX</th><th class="r">TX</th><th class="r">Uptime</th></tr></thead>
+          <table class="data containers">
+            <thead>
+              <tr>
+                {#each CT_COLS as c (c.col)}
+                  {@const on = ctSort?.col === c.col}
+                  <th class:r={!c.text} aria-sort={on ? (ctSort?.asc ? "ascending" : "descending") : undefined}>
+                    <button class="sort" class:on class:num={!c.text} onclick={() => setCtSort(c.col, c.text)}>
+                      {c.label}<span class="arrow">{#if on}{#if ctSort?.asc}<ArrowUp size={11} />{:else}<ArrowDown size={11} />{/if}{/if}</span>
+                    </button>
+                  </th>
+                {/each}
+              </tr>
+            </thead>
             <tbody>
-              {#each detail.containers as c (c.id)}
+              {#each containers as c (c.id)}
                 {@const cs = containerStatus(c.state, c.health)}
                 <tr>
                   <td>{c.name}</td>
@@ -747,6 +786,25 @@
     text-decoration: underline;
     text-decoration-color: var(--accent);
     text-underline-offset: 4px;
+  }
+  /* La flecha tiene su lugar reservado; en las columnas de números va a la izquierda, así el
+     título sigue alineado con los valores. */
+  .arrow {
+    display: inline-flex;
+    width: 11px;
+  }
+  .containers .sort {
+    vertical-align: middle;
+  }
+  .containers .sort:hover {
+    color: var(--text);
+  }
+  .containers .sort.num {
+    flex-direction: row-reverse;
+  }
+  /* Las filas se mueven solas al ordenar por consumo: que el scroll de la página no las siga. */
+  .containers {
+    overflow-anchor: none;
   }
   .r {
     text-align: right;
