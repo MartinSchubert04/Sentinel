@@ -37,8 +37,11 @@
 </div>
 
 <style>
+  /* Sin anclaje: cuando la lista se reordena, el navegador seguiría al renglón que se movió y
+     el scroll saltaría solo. */
   .vl {
     overflow: auto;
+    overflow-anchor: none;
   }
   .vrow {
     overflow: hidden;

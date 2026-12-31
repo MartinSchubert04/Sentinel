@@ -320,9 +320,9 @@
                 <tr>
                   <td title="{d.dev} · {d.fs}"><span class="mono">{d.mount}</span> <span class="meta dmeta">{d.dev} · {d.fs}</span></td>
                   <td class="use"><Meter value={d.used} max={d.total} label={tr("Uso de {0}", d.mount)} height={5} /><span class="num">{pctText(d.total ? (d.used / d.total) * 100 : 0)}</span></td>
-                  <td class="r">{bytesText(d.total - d.used)}</td>
-                  <td class="r">{rateText(d.read)}</td>
-                  <td class="r">{rateText(d.write)}</td>
+                  <td class="r wb">{bytesText(d.total - d.used)}</td>
+                  <td class="r wr">{rateText(d.read)}</td>
+                  <td class="r wr">{rateText(d.write)}</td>
                 </tr>
               {/each}
             </tbody>
@@ -466,10 +466,10 @@
                   <td>{c.name}</td>
                   <td><StateBadge tone={cs.tone} label={cs.label} /></td>
                   <td class="mono muted ellipsis img" title={c.image}>{c.image}</td>
-                  <td class="r">{pctText(c.cpu, 1)}</td>
-                  <td class="r">{bytesText(c.mem)}</td>
-                  <td class="r">{rateText(c.net_rx)}</td>
-                  <td class="r">{rateText(c.net_tx)}</td>
+                  <td class="r wp">{pctText(c.cpu, 1)}</td>
+                  <td class="r wb">{bytesText(c.mem)}</td>
+                  <td class="r wr">{rateText(c.net_rx)}</td>
+                  <td class="r wr">{rateText(c.net_tx)}</td>
                   <td class="r">{c.uptime ? duration(c.uptime) : "—"}</td>
                 </tr>
               {/each}
@@ -517,8 +517,8 @@
                 <td class="mono">{f.name}</td>
                 <td><StateBadge tone={f.up ? "ok" : "off"} label={f.up ? "Up" : "Down"} /></td>
                 <td class="mono muted">{f.ips?.join(", ") || "—"}</td>
-                <td class="r">{rateText(f.rx)}</td>
-                <td class="r">{rateText(f.tx)}</td>
+                <td class="r wr">{rateText(f.rx)}</td>
+                <td class="r wr">{rateText(f.tx)}</td>
               </tr>
             {/snippet}
             {#each ifaces as f (f.name)}{@render ifrow(f)}{/each}
@@ -751,6 +751,16 @@
   .r {
     text-align: right;
   }
+  /* Lugar para el número más largo: si no, las columnas cambian de ancho con cada dato. */
+  .wp {
+    min-width: calc(7ch + 20px);
+  }
+  .wb {
+    min-width: calc(9ch + 20px);
+  }
+  .wr {
+    min-width: calc(11ch + 20px);
+  }
   .img {
     max-width: 260px;
   }
@@ -769,7 +779,7 @@
     width: 70px;
   }
   /* En una columna angosta el disco y el sistema de archivos quedan en el tooltip. */
-  @container (max-width: 560px) {
+  @container (max-width: 700px) {
     .dmeta {
       display: none;
     }
@@ -780,7 +790,8 @@
       padding-left: 6px;
       padding-right: 6px;
     }
-    .disks .use {
+    .disks .use,
+    .disks .r {
       min-width: 0;
     }
     .disks .use :global(.meter) {
