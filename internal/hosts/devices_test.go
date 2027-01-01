@@ -239,6 +239,28 @@ func TestFirmwareInstall(t *testing.T) {
 		t.Error("ya está instalado: no se ofrece más")
 	}
 	state(updDone, "")
+	// El paso a paso: lo que cuenta el server y los logs de la placa, en orden y solo los de esta vez.
+	d.now = d.now.Add(5 * time.Second)
+	d.push(core.DevicePush{Firmware: fw.ID, UptimeMS: 10_000, Logs: []core.DeviceLog{{MS: 9_000, Level: "info", Msg: "firmware nuevo confirmado"}, {MS: -60_000, Level: "info", Msg: "vieja"}}})
+	d.now = d.now.Add(time.Minute)
+	d.push(core.DevicePush{Firmware: fw.ID, UptimeMS: 70_000, Logs: []core.DeviceLog{{MS: 69_000, Level: "info", Msg: "tarde"}}})
+	var list struct{ Install *Install }
+	json.Unmarshal(req(d.ui, "GET", "/api/hosts/eink/firmware", "", nil, false).Body.Bytes(), &list)
+	if list.Install == nil || list.Install.State != updDone {
+		t.Fatalf("instalación: %+v", list.Install)
+	}
+	var got []string
+	for _, l := range list.Install.Log {
+		got = append(got, l.Msg)
+	}
+	for i, want := range []string{"pedido: instalar", "ahora corre", "recibió el pedido", "empezó a bajar", "descarga completa", "instalado", "nuevo confirmado"} {
+		if i >= len(got) || !strings.Contains(got[i], want) {
+			t.Fatalf("paso %d, esperaba %q: %q", i, want, got)
+		}
+	}
+	if len(got) != 7 || !list.Install.Log[6].Device {
+		t.Errorf("líneas de más: %q", got)
+	}
 
 	// Error al bajar.
 	d.push(old)
@@ -249,6 +271,9 @@ func TestFirmwareInstall(t *testing.T) {
 		t.Error("después de un error no se reintenta solo")
 	}
 	state(updFailed, "se cortó")
+	if in := d.m.installOf("eink"); in.State != updFailed || in.Log[len(in.Log)-1].Level != "error" {
+		t.Errorf("la falla no quedó en el paso a paso: %+v", in)
+	}
 
 	// Vuelta atrás. Rejected queda del intento anterior: solo cuenta si reinició después del pedido.
 	back := old

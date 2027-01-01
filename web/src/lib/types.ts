@@ -461,11 +461,24 @@ export interface FirmwareBuild {
   log: string[];
 }
 
+/** El paso a paso de la última instalación (topic hosts.install.<id>). ts en milisegundos. */
+export interface FirmwareInstall {
+  state: "updating" | "done" | "failed";
+  firmware: string;
+  version: string;
+  started: number;
+  finished?: number;
+  error?: string;
+  /** device: la línea la escribió la placa; las demás, el server. */
+  log: { ts: number; level: string; msg: string; device?: boolean }[];
+}
+
 /** GET /api/hosts/{id}/firmware. */
 export interface FirmwareList {
   items: Firmware[];
   repo: DeviceRepo | null;
   build: FirmwareBuild | null;
+  install: FirmwareInstall | null;
 }
 
 /** Pedido de actualización de un agente (POST /api/hosts/{id}/agent-update). */

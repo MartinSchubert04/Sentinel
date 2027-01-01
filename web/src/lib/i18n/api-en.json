@@ -1112,5 +1112,14 @@
  "tardó más de 30 minutos": "it took more than 30 minutes",
  "PlatformIO terminó con error: mirá las últimas líneas": "PlatformIO ended with an error: check the last lines",
  "la compilación no dejó un firmware.bin": "the build left no firmware.bin",
- "falta la imagen sentinel-builder de Docker: la arma deploy/install.sh": "the sentinel-builder Docker image is missing: deploy/install.sh builds it"
+ "falta la imagen sentinel-builder de Docker: la arma deploy/install.sh": "the sentinel-builder Docker image is missing: deploy/install.sh builds it",
+ "pedido: instalar %s (%d KB)": "request: install %s (%d KB)",
+ "ahora corre %s: se espera su próximo envío": "now running %s: waiting for its next report",
+ "la placa recibió el pedido": "the board got the request",
+ "la placa todavía no empezó a bajarlo: puede estar ocupada": "the board hasn't started downloading it yet: it may be busy",
+ "la placa empezó a bajar el firmware": "the board started downloading the firmware",
+ "bajó %d de %d KB": "downloaded %d of %d KB",
+ "se cortó la descarga: %d de %d KB": "the download was cut off: %d of %d KB",
+ "descarga completa en %d s: la placa lo verifica y se reinicia": "download finished in %d s: the board checks it and restarts",
+ "la placa volvió con el firmware nuevo: instalado": "the board came back with the new firmware: installed"
 }

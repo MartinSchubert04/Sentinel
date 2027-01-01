@@ -53,7 +53,14 @@ func (m *Module) serveDevices(ctx context.Context) {
 				m.env.Log.Log("error", "hosts", "no se pudo escuchar para las placas", "addr", addr, "err", err)
 				retry = time.After(time.Minute) // al arrancar, la red puede no estar lista
 			} else {
-				srv = &http.Server{Handler: m.deviceHandler(), ReadTimeout: 30 * time.Second, WriteTimeout: 5 * time.Minute, MaxHeaderBytes: 8 << 10}
+				srv = &http.Server{Handler: m.deviceHandler(), ReadTimeout: 30 * time.Second, WriteTimeout: 5 * time.Minute, MaxHeaderBytes: 8 << 10,
+					// Con un buffer grande, el avance de una descarga diría lo que salió de acá y no lo que llegó.
+					ConnContext: func(ctx context.Context, c net.Conn) context.Context {
+						if t, ok := c.(*net.TCPConn); ok {
+							t.SetWriteBuffer(16 << 10)
+						}
+						return ctx
+					}}
 				go srv.Serve(ln)
 				m.env.Log.Log("info", "hosts", "escuchando a las placas", "addr", addr)
 			}
@@ -141,6 +148,7 @@ func (m *Module) acceptDevice(id string, p core.DevicePush, addr string) core.De
 			out.Interval = deviceWatch
 		}
 	}
+	m.installPush(id, in.Logs, out.Update != nil)
 	return out
 }
 

@@ -95,6 +95,7 @@ export const firmware: FirmwareList = {
   ],
   repo: { url: "https://github.com/ejemplo/eink", branch: "", dir: "", env: "" },
   build: null,
+  install: null,
 };
 
 // ---------- enchufes ----------

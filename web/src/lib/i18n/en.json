@@ -1448,5 +1448,9 @@
  "Pantalla e-ink": "E-ink display",
  "Minúsculas, números, guiones y guiones bajos.": "Lowercase letters, numbers, hyphens and underscores.",
  "Copiá esto ahora: el token no se vuelve a mostrar.": "Copy this now: the token is not shown again.",
- "Guardalo en el proyecto con tu red de 2,4 GHz, sumalo al .gitignore y flasheá la placa una vez por USB. Después alcanza con \"pio run -t ota\".": "Save it in the project with your 2.4 GHz network, add it to .gitignore and flash the board once over USB. After that, \"pio run -t ota\" is enough."
+ "Guardalo en el proyecto con tu red de 2,4 GHz, sumalo al .gitignore y flasheá la placa una vez por USB. Después alcanza con \"pio run -t ota\".": "Save it in the project with your 2.4 GHz network, add it to .gitignore and flash the board once over USB. After that, \"pio run -t ota\" is enough.",
+ "Se instaló {0}, {1}": "Installed {0}, {1}",
+ "No se instaló {0}, {1}": "{0} was not installed, {1}",
+ "Log de la instalación": "Install log",
+ "placa": "board"
 }

@@ -56,9 +56,10 @@ type Module struct {
 	ghBusy     bool
 	releaseURL string
 
-	// Placas (devices.go, builder.go).
+	// Placas (devices.go, builder.go, install.go).
 	deviceMoved chan struct{} // cambió hosts.device_listen
 	builds      map[string]*Build
+	installs    map[string]*Install
 	ctx         context.Context // el de Start: corta la compilación en curso al apagar
 }
 
@@ -93,7 +94,7 @@ func New(env core.Env) core.Module {
 	m := &Module{env: env, hosts: map[string]*host{}, tokens: map[string]string{}, names: map[string]string{},
 		powerW: map[string]float64{}, haUntil: map[string]time.Time{}, now: time.Now,
 		updates: map[string]*AgentUpdate{}, releaseURL: releaseURL,
-		kinds: map[string]string{}, builds: map[string]*Build{}, deviceMoved: make(chan struct{}, 1), ctx: context.Background()}
+		kinds: map[string]string{}, builds: map[string]*Build{}, installs: map[string]*Install{}, deviceMoved: make(chan struct{}, 1), ctx: context.Background()}
 	if env.Settings != nil && env.Settings.OnChange != nil {
 		env.Settings.OnChange("hosts.device_listen", func(string) {
 			select {
@@ -643,6 +644,7 @@ func (m *Module) deleteAgent(id string) (bool, error) {
 	delete(m.names, id)
 	delete(m.kinds, id)
 	delete(m.builds, id)
+	delete(m.installs, id)
 	delete(m.hosts, id)
 	delete(m.haUntil, id)
 	delete(m.updates, id)

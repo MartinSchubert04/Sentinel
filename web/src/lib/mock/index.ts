@@ -733,11 +733,30 @@ async function handle(method: string, url: URL, body: unknown): Promise<Response
     const h = D.hosts.find((x) => x.id === "eink")!;
     const f = D.firmware.items.find((x) => x.id === m![1])!;
     h.update = { version: f.version, firmware: f.id, state: "updating", requested: Math.round(Date.now() / 1000) };
+    // Los mismos pasos que internal/hosts/install.go.
+    const kb = Math.floor(f.size / 1024);
+    const inst: NonNullable<typeof D.firmware.install> = { state: "updating", firmware: f.id, version: f.version, started: h.update.requested, log: [] };
+    const step = (ms: number, msg: string, device = false) =>
+      setTimeout(() => {
+        inst.log.push({ ts: Date.now(), level: "info", msg, device });
+        publish("hosts.install.eink", (D.firmware.install = structuredClone(inst)));
+      }, ms);
+    step(0, `pedido: instalar ${f.version} (${kb} KB)`);
+    step(0, `ahora corre ${h.version}: se espera su próximo envío`);
+    step(1500, "la placa recibió el pedido");
+    step(1600, "la placa empezó a bajar el firmware");
+    for (let i = 1; i < 10; i++) step(1600 + i * 300, `bajó ${Math.floor((kb * i) / 10)} de ${kb} KB`);
+    step(4600, "descarga completa en 3 s: la placa lo verifica y se reinicia");
     setTimeout(() => {
       h.version = f.version;
       h.device = { ...h.device!, firmware: f.id };
       h.update = { ...h.update!, state: "done" };
+      inst.state = "done";
+      inst.finished = Math.round(Date.now() / 1000);
     }, 6000);
+    step(6010, "arranque (software)", true);
+    step(6020, "la placa volvió con el firmware nuevo: instalado");
+    step(8000, "firmware nuevo confirmado", true);
     publish("hosts.live.eink", h);
     return json(h, 202);
   }

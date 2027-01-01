@@ -97,11 +97,12 @@ amount}]`), `adjustments`, `previous_balance`, `subtotal`, `public_lighting`,
 | POST `/api/hosts/push` | ingesta de agentes (ver abajo) |
 | POST `/api/hosts/{id}/agent-update` | pide actualizar el agente a la última versión: 202 con el resumen (`update.state: updating`; si ya había uno corriendo, el mismo). 400 para `server`, 404 si no existe, 409 si está offline, si no tiene auto-update (`self_update` false o null: el mensaje trae el comando manual) o si ya está en la última |
 | POST `/api/hosts/agents` con `kind: "device"` | alta de una placa: devuelve `token` y `device_url`; 400 si falta `hosts.device_listen` |
-| GET `/api/hosts/{id}/firmware` | `{items: [{id, version, source: upload\|build, size, created}], repo: {url, branch, dir, env} \| null, build: Build \| null}` (solo placas) |
+| GET `/api/hosts/{id}/firmware` | `{items: [{id, version, source: upload\|build, size, created}], repo: {url, branch, dir, env} \| null, build: Build \| null, install: Install \| null}` (solo placas) |
 | POST `/api/hosts/{id}/firmware[?install=1]` | sube un `firmware.bin` (cuerpo crudo, versión en `X-Firmware-Version`); con `install=1` además lo instala. Se rechaza si está dañado, es de otro chip, no entra o no incluye sentinel-esp |
 | POST `/api/hosts/{id}/firmware/{fw}/install` | pide instalar uno guardado: 202 con el resumen (`update.firmware`) |
 | PUT `/api/hosts/{id}/repo` · POST `/api/hosts/{id}/build` | repo público de GitHub de la placa y compilarlo en un contenedor (`sentinel-builder`), de a uno |
 | topic `hosts.build.<id>` | Build `{state: building\|done\|failed, started, finished, error, firmware, log: []}` |
+| topic `hosts.install.<id>` | Install, el paso a paso de la última instalación en una placa: `{state: updating\|done\|failed, firmware, version, started, finished, error, log: [{ts, level, msg, device}]}` (`device`: la línea la escribió la placa; las demás, el server). Solo en memoria |
 | topic `hosts.agent_update` | `{id, name, version, state, error}` en cada cambio de un pedido (también va al log de Sentinel; los fallos como error) |
 | topic `hosts.live.<id>` | el resumen, en cada push |
 | topic `hosts.removed` | `{id}` al borrar un agente (y se olvida su `hosts.live.<id>`) |

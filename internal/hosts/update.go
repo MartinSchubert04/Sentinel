@@ -220,6 +220,9 @@ func (m *Module) expireUpdates() {
 // announce guarda el pedido y avisa: topic hosts.agent_update y log de Sentinel.
 func (m *Module) announce(ch updChange, from string) {
 	m.saveUpdate(ch.id, ch.u)
+	if ch.u.Firmware != "" && ch.u.State != updUpdating {
+		m.installEnd(ch.id, ch.u)
+	}
 	m.env.Bus.Publish(TopicAgentUpdate, map[string]string{
 		"id": ch.id, "name": ch.name, "version": ch.u.Version, "state": ch.u.State, "error": ch.u.Error,
 	})

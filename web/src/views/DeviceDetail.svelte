@@ -3,7 +3,7 @@
   // en vivo y la historia. Lo propio es el firmware: subir un .bin, compilarlo desde GitHub e
   // instalar cualquiera de los guardados, también uno anterior.
   import { Upload, Hammer, Download, LoaderCircle, Pencil, CircleAlert } from "@lucide/svelte";
-  import type { Snippet } from "svelte";
+  import { untrack, type Snippet } from "svelte";
   import StatTile from "../components/StatTile.svelte";
   import Meter from "../components/Meter.svelte";
   import Banner from "../components/Banner.svelte";
@@ -15,9 +15,9 @@
   import { ask } from "../lib/confirm.svelte";
   import { toast } from "../lib/toast.svelte";
   import { tick } from "../lib/now.svelte";
-  import { ago, bytes, bytesText, duration, pct, temp } from "../lib/format";
+  import { ago, bytes, bytesText, clock, duration, pct, temp } from "../lib/format";
   import { resetLabel, wifiLabel } from "../lib/status";
-  import type { DeviceRepo, Firmware, FirmwareBuild, FirmwareList, HostSummary } from "../lib/types";
+  import type { DeviceRepo, Firmware, FirmwareBuild, FirmwareInstall, FirmwareList, HostSummary } from "../lib/types";
   import { tr } from "../lib/i18n";
 
   let { host, history }: { host: HostSummary; history: Snippet } = $props();
@@ -28,9 +28,11 @@
 
   const fw = resource(() => get<FirmwareList>(`${base}/firmware`));
   let build = $state<FirmwareBuild | null>(null);
+  let inst = $state<FirmwareInstall | null>(null);
   $effect(() => {
-    if (fw.data) build = fw.data.build;
+    if (fw.data) ({ build, install: inst } = fw.data);
   });
+  $effect(() => subscribe<FirmwareInstall>(`hosts.install.${host.id}`, (i) => (inst = i)));
   $effect(() =>
     subscribe<FirmwareBuild>(`hosts.build.${host.id}`, (b) => {
       build = b;
@@ -38,6 +40,18 @@
     }),
   );
   const building = $derived(build?.state === "building");
+
+  // Los logs se abren solos cuando empieza algo (o si falló); después manda quien mira.
+  let buildOpen = $state(false);
+  let instOpen = $state(false);
+  const buildStart = $derived(build?.started);
+  const instStart = $derived(inst?.started);
+  $effect(() => {
+    if (buildStart) buildOpen = untrack(() => build?.state !== "done");
+  });
+  $effect(() => {
+    if (instStart) instOpen = untrack(() => inst?.state !== "done");
+  });
 
   // ---------- firmware ----------
   const upd = $derived(host.update ?? null);
@@ -102,11 +116,28 @@
     }
   }
 
-  // El log de la compilación sigue abajo de todo mientras llegan líneas.
-  let logEl = $state<HTMLElement>();
-  $effect(() => {
-    if (build?.log.length && logEl) logEl.scrollTop = logEl.scrollHeight;
-  });
+  // Un log sigue abajo de todo mientras llegan líneas, salvo que se haya subido a leer algo.
+  function follow(el: HTMLElement, _log: unknown) {
+    let stick = true;
+    let last = 0;
+    const down = () => requestAnimationFrame(() => stick && (el.scrollTop = el.scrollHeight));
+    const scrolled = () => {
+      if (el.scrollTop < last) stick = false;
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 24) stick = true;
+      last = el.scrollTop;
+    };
+    const box = el.closest("details");
+    el.addEventListener("scroll", scrolled);
+    box?.addEventListener("toggle", down);
+    down();
+    return {
+      update: down,
+      destroy() {
+        el.removeEventListener("scroll", scrolled);
+        box?.removeEventListener("toggle", down);
+      },
+    };
+  }
 </script>
 
 <div class="tiles" class:stale={!host.online}>
@@ -184,13 +215,22 @@
       {/if}
     </div>
   {/if}
+  {#if inst}
+    <div class="build">
+      <details bind:open={instOpen}>
+        <summary>{inst.state === "updating" ? tr("Instalando {0}", inst.version) : inst.state === "failed" ? tr("No se instaló {0}, {1}", inst.version, ago(inst.finished, tick.now)) : tr("Se instaló {0}, {1}", inst.version, ago(inst.finished, tick.now))}</summary>
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+        <pre use:follow={inst.log} tabindex="0" aria-label={tr("Log de la instalación")}>{#each inst.log as l, i (i)}<span class="line {l.level}"><span class="muted">{clock(l.ts)}</span> {#if l.device}<span class="from">{tr("placa")}</span> {/if}{l.msg}</span>{/each}</pre>
+      </details>
+    </div>
+  {/if}
   {#if build}
     <div class="build">
       {#if build.state === "failed"}<Banner text={tr("Falló la compilación: {0}", build.error ?? "")} />{/if}
-      <details open={build.state !== "done"}>
+      <details bind:open={buildOpen}>
         <summary>{building ? tr("Compilando…") : tr("Última compilación, {0}", ago(build.finished ?? build.started, tick.now))}</summary>
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-        <pre bind:this={logEl} tabindex="0" aria-label={tr("Log de la compilación")}>{build.log.join("\n") || tr("Preparando el contenedor…")}</pre>
+        <pre use:follow={build.log} tabindex="0" aria-label={tr("Log de la compilación")}>{build.log.join("\n") || tr("Preparando el contenedor…")}</pre>
       </details>
     </div>
   {/if}
@@ -313,6 +353,18 @@
     line-height: 1.5;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
+  }
+  .line {
+    display: block;
+  }
+  .line.error {
+    color: var(--crit);
+  }
+  .line.warn {
+    color: var(--warn);
+  }
+  .from {
+    color: var(--info);
   }
   .fields {
     display: grid;

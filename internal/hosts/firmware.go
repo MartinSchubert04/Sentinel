@@ -202,8 +202,13 @@ func (m *Module) installFirmware(host, id string) (Summary, error) {
 	s := m.summaryLocked(h, now)
 	ch := updChange{host, m.nameLocked(host), u}
 	from := h.Version
+	m.installs[host] = &Install{State: updUpdating, Firmware: id, Version: fw.Version, Started: now.Unix(), Log: []InstallLine{}}
 	m.mu.Unlock()
 	m.announce(ch, from)
+	m.installStep(host, id, func(_ *Install, say func(level, msg string)) {
+		say("info", fmt.Sprintf("pedido: instalar %s (%d KB)", fw.Version, fw.Size/1024))
+		say("info", fmt.Sprintf("ahora corre %s: se espera su próximo envío", from))
+	})
 	m.env.Bus.Publish(TopicLive(host), s)
 	return s, nil
 }
@@ -238,7 +243,7 @@ func (m *Module) firmwareRoutes(mux *http.ServeMux) {
 		if err != nil {
 			return err
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"items": list, "repo": repo, "build": m.buildOf(host)})
+		writeJSON(w, http.StatusOK, map[string]any{"items": list, "repo": repo, "build": m.buildOf(host), "install": m.installOf(host)})
 		return nil
 	})
 	handle("POST /api/hosts/{id}/firmware", func(w http.ResponseWriter, r *http.Request) error {
@@ -294,5 +299,27 @@ func (m *Module) serveFirmware(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Length", fmt.Sprint(len(b)))
-	w.Write(b)
+	say := func(level, format string, args ...any) {
+		m.installStep(host, id, func(in *Install, say func(level, msg string)) {
+			in.fetched = true
+			say(level, fmt.Sprintf(format, args...))
+		})
+	}
+	say("info", "la placa empezó a bajar el firmware")
+	start, step := time.Now(), 1
+	for off := 0; off < len(b); {
+		n, err := w.Write(b[off:min(off+4<<10, len(b))])
+		if err != nil {
+			say("error", "se cortó la descarga: %d de %d KB", off/1024, len(b)/1024)
+			return
+		}
+		if off += n; off < len(b) && off*10/len(b) >= step {
+			say("info", "bajó %d de %d KB", off/1024, len(b)/1024)
+			step = off*10/len(b) + 1
+		}
+	}
+	if http.NewResponseController(w).Flush() != nil {
+		return
+	}
+	say("info", "descarga completa en %d s: la placa lo verifica y se reinicia", int(time.Since(start).Seconds()+0.5))
 }
