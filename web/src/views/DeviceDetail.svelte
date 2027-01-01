@@ -199,7 +199,7 @@
 {#if d?.info.length}
   <section class="panel gap">
     <div class="panel-head"><h2>{tr("Datos del programa")}</h2></div>
-    <dl class="info">
+    <dl class="fields">
       {#each d.info as f (f.name)}<div><dt>{f.name}</dt><dd>{f.value}</dd></div>{/each}
     </dl>
   </section>
@@ -266,6 +266,11 @@
     width: 130px;
     text-align: right;
   }
+  /* Alto fijo: la fila no cambia cuando el botón pasa a ser una etiqueta. */
+  td.act {
+    height: 32px;
+    padding-block: 0;
+  }
   .spin {
     display: inline-flex;
     animation: spin 1s linear infinite;
@@ -309,7 +314,7 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
-  .info {
+  .fields {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
     gap: 10px 20px;
